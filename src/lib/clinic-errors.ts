@@ -19,6 +19,7 @@ export type ClinicErrorCode =
   | "already_paid"
   | "invoice_not_found"
   | "plan_not_found"
+  | "not_found"
   | "already_approved"
   | "invalid_reference"
   | "request_failed"

@@ -43,6 +43,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
+import { AlertErrorWithEverything } from "@/components/shared/alert-error";
+import { PatientGoogleCalendarBanner } from "./patient-google-banner";
 
 function downloadIcsFile(appointment: Appointment, serviceTitle: string, doctorName: string) {
   const start = new Date(`${appointment.date}T${appointment.time}:00Z`);
@@ -124,6 +126,7 @@ function PatientAppointmentsContent() {
 
   // Syncing state tracker
   const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [calendarSyncError, setCalendarSyncError] = useState("");
 
   // React to URL query params
   useEffect(() => {
@@ -214,7 +217,7 @@ function PatientAppointmentsContent() {
         doctorId: resolvedDoctorId,
         date: selectedDate,
         time: selectedTime,
-        patientName: name || "Mariam Ahmed",
+        patientName: name || t.patient.nav.defaultUserName,
         email,
         phone: patientPhone,
         note: symptomNote.trim() || undefined,
@@ -232,27 +235,40 @@ function PatientAppointmentsContent() {
   // Google Calendar Sync
   const handleCalendarSync = async (apt: Appointment) => {
     setSyncingId(apt.id);
+    setCalendarSyncError("");
     const s = clinic.services.find((it) => it.id === apt.serviceId);
     const d = clinic.doctors.find((it) => it.id === apt.doctorId);
     try {
       const res = await fetch("/api/google/calendar", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          appointmentId: apt.id,
           title: `Dental Visit - ${s?.title || "Consultation"}`,
           description: `Appointment with ${d?.name || "Dentist"} at BlueHaven Dental.`,
           date: apt.date,
           time: apt.time,
           durationMinutes: s?.durationMinutes ?? 45,
+          doctorName: d?.name,
         }),
       });
-      const data = await res.json();
-      await clinic.markAppointmentCalendarSynced(apt.id, data.eventId);
-      if (data.templateUrl) {
+      const data = (await res.json().catch(() => ({}))) as {
+        synced?: boolean;
+        eventId?: string | null;
+        templateUrl?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || "google_sync_failed");
+      }
+      if (data.synced) {
+        await clinic.markAppointmentCalendarSynced(apt.id, data.eventId ?? undefined);
+      } else if (data.templateUrl) {
         window.open(data.templateUrl, "_blank", "noopener,noreferrer");
       }
-    } catch (err) {
-      console.error("Sync error:", err);
+    } catch {
+      setCalendarSyncError(t.patient.overview.googleSyncError);
     } finally {
       setSyncingId(null);
     }
@@ -329,6 +345,16 @@ function PatientAppointmentsContent() {
             </TabsList>
           </Tabs>
         </motion.div>
+
+        <PatientGoogleCalendarBanner callbackURL="/patient/appointments" />
+
+        {calendarSyncError && (
+          <AlertErrorWithEverything
+            description={calendarSyncError}
+            onDismiss={() => setCalendarSyncError("")}
+            dismissLabel={t.patient.booking.dismiss}
+          />
+        )}
 
         <AnimatePresence initial={false}>
           {bookingSuccess && (
@@ -843,7 +869,7 @@ function PatientAppointmentsContent() {
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/80 bg-muted/40 p-4 text-xs">
                       <div className="space-y-0.5">
                         <p className="font-semibold text-foreground">
-                          {interpolate(t.patient.booking.bookingForLabel, { name: name || "Mariam Ahmed" })}
+                          {interpolate(t.patient.booking.bookingForLabel, { name: name || t.patient.nav.defaultUserName })}
                         </p>
                         <p className="text-muted-foreground">
                           {email} · {patientPhone}

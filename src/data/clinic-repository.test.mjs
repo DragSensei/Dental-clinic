@@ -242,3 +242,98 @@ test("per-doctor workingHours filter off-days and shift bounds while any-doctor 
   const anySlots = repository.getAvailableSlotsForAnyDoctor(doc4ServiceId, anyDates[0]);
   assert.ok(anySlots.some((s) => s.doctorId));
 });
+
+test("hydratePatientData clears fake defaults for newly hydrated patients with empty DB records", async () => {
+  repository.resetDemo();
+  const prevFetch = globalThis.fetch;
+  const hadWindow = "window" in globalThis;
+  const prevWindow = globalThis.window;
+
+  globalThis.window = globalThis;
+  globalThis.fetch = async (url) => {
+    const s = String(url);
+    if (s.startsWith("/api/patient/intake")) {
+      return { ok: true, status: 200, json: async () => ({ intakeForm: null }) };
+    }
+    if (s.startsWith("/api/patient/treatment-plan")) {
+      return { ok: false, status: 404, json: async () => ({ error: "not_found" }) };
+    }
+    if (s.startsWith("/api/patient/care")) {
+      return { ok: true, status: 200, json: async () => ({ careSummaries: [] }) };
+    }
+    if (s.startsWith("/api/patient/billing")) {
+      return { ok: true, status: 200, json: async () => ({ invoices: [] }) };
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+
+  try {
+    const freshEmail = "brandnew.patient@example.com";
+    await repository.hydratePatientData(freshEmail);
+    assert.equal(repository.findPatientTreatmentPlan(freshEmail), null);
+    assert.deepEqual(repository.getPatientVisitSummaries(freshEmail), []);
+    assert.deepEqual(repository.getPatientInvoices(freshEmail), []);
+    assert.ok(repository.getPatientTreatmentPlan(freshEmail));
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (hadWindow) {
+      globalThis.window = prevWindow;
+    } else {
+      delete globalThis.window;
+    }
+    repository.resetDemo();
+  }
+});
+
+test("createAccount forwards optional password only when provided", async () => {
+  repository.resetDemo();
+  const prevFetch = globalThis.fetch;
+  const capturedBodies = [];
+
+  globalThis.fetch = async (url, init = {}) => {
+    if (url === "/api/admin/accounts" && init.method === "POST") {
+      const parsed = JSON.parse(init.body);
+      capturedBodies.push(parsed);
+      return {
+        ok: true,
+        status: 201,
+        json: async () => ({
+          account: {
+            id: `acc-${capturedBodies.length}`,
+            name: parsed.name,
+            email: parsed.email,
+            phone: parsed.phone || "",
+            role: parsed.role,
+            status: parsed.status || "active",
+            createdAt: "2026-11-17",
+          },
+        }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+
+  try {
+    await repository.createAccount({
+      name: "Nadia Desk",
+      email: "nadia.desk@example.com",
+      phone: "+20 10 0000 1111",
+      role: "receptionist",
+      status: "active",
+      password: "CustomPassword123!",
+    });
+    await repository.createAccount({
+      name: "Salma Desk",
+      email: "salma.desk@example.com",
+      phone: "+20 10 0000 2222",
+      role: "receptionist",
+      status: "active",
+    });
+
+    assert.equal(capturedBodies[0].password, "CustomPassword123!");
+    assert.equal("password" in capturedBodies[1], false);
+  } finally {
+    globalThis.fetch = prevFetch;
+    repository.resetDemo();
+  }
+});

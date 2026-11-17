@@ -533,9 +533,19 @@ function PatientBillingViewContent() {
   const searchParams = useSearchParams();
 
   const patientEmail = signedInEmail || "mariam.a@example.com";
+  const normalizedPatientEmail = patientEmail.trim().toLowerCase();
   const patientDisplayName = name || t.patient.nav.defaultUserName;
 
+  useEffect(() => {
+    if (!signedInEmail) return;
+    void hydratePatientData(signedInEmail);
+  }, [signedInEmail]);
+
   const invoices = clinic.getPatientInvoices(patientEmail);
+  const isHydratingBilling =
+    Boolean(signedInEmail) &&
+    !clinic.hydratedPatientEmails[normalizedPatientEmail] &&
+    invoices.length === 0;
 
   // Auto-open pay modal if query param ?pay=1 is present
   const defaultPayableInvoice = useMemo(() => {
@@ -597,6 +607,10 @@ function PatientBillingViewContent() {
       window.print();
     }
   };
+
+  if (isHydratingBilling) {
+    return <BillingLoadingFallback />;
+  }
 
   return (
     <div className="max-w-7xl space-y-8">
@@ -716,8 +730,16 @@ function PatientBillingViewContent() {
           {t.patient.billing.itemizedHeading}
         </h2>
 
-        {invoices.map((inv, index) => {
+        {invoices.length === 0 ? (
+          <Card className="border-border bg-card p-8 text-center text-muted-foreground">
+            <Receipt className="mx-auto mb-3 size-10 text-brand-primary opacity-60" />
+            <p className="text-base font-semibold text-foreground">{t.patient.billing.emptyTitle}</p>
+            <p className="mt-1 text-xs sm:text-sm">{t.patient.billing.emptyDesc}</p>
+          </Card>
+        ) : (
+        invoices.map((inv, index) => {
           const isPaid = inv.status === "paid";
+          const isVoid = inv.status === "void";
           const doctor = clinic.doctors.find((d) => d.id === inv.doctorId);
           const doctorName = doctor ? localizedDoctor(doctor, locale).name : t.brand.name;
 
@@ -744,6 +766,10 @@ function PatientBillingViewContent() {
                       {isPaid ? (
                         <Badge variant="success" className="text-xs font-semibold">
                           {t.patient.billing.statusPaid} ✓
+                        </Badge>
+                      ) : isVoid ? (
+                        <Badge variant="secondary" className="text-xs font-semibold">
+                          {t.status.void}
                         </Badge>
                       ) : (
                         <Badge variant="destructive" className="text-xs font-semibold">
@@ -779,7 +805,7 @@ function PatientBillingViewContent() {
                         <Receipt className="size-3.5 me-1.5" />
                         {t.patient.billing.downloadReceipt}
                       </Button>
-                    ) : (
+                    ) : isVoid ? null : (
                       <Button
                         variant="accent"
                         size="sm"
@@ -860,7 +886,8 @@ function PatientBillingViewContent() {
             </Card>
             </motion.div>
           );
-        })}
+        })
+        )}
       </div>
 
       {/* Pay Now Checkout Dialog */}

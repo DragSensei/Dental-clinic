@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { ArrowLeft, CheckCircle2, ShieldCheck, Stethoscope, User } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ShieldCheck, Stethoscope, User, UserCheck } from "lucide-react";
 import type { AccountRole, AccountStatus } from "@/data/mock/catalog";
 import { localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
+import { errorKeyFrom } from "@/i18n/errors";
+import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AppCombobox } from "@/components/ui/combobox";
@@ -17,6 +19,38 @@ import {
   EMPTY_DOCTOR_PROFILE_FIELDS,
   type DoctorProfileFieldsValue,
 } from "@/features/admin/doctor-profile-fields";
+
+const ROLE_OPTIONS_META: readonly {
+  role: AccountRole;
+  labelKey: "roleDoctor" | "roleReceptionist" | "rolePatient" | "roleAdmin";
+  descKey: "roleDoctorDesc" | "roleReceptionistDesc" | "rolePatientDesc" | "roleAdminDesc";
+  Icon: typeof User;
+}[] = [
+  {
+    role: "doctor",
+    labelKey: "roleDoctor",
+    descKey: "roleDoctorDesc",
+    Icon: Stethoscope,
+  },
+  {
+    role: "receptionist",
+    labelKey: "roleReceptionist",
+    descKey: "roleReceptionistDesc",
+    Icon: UserCheck,
+  },
+  {
+    role: "patient",
+    labelKey: "rolePatient",
+    descKey: "rolePatientDesc",
+    Icon: User,
+  },
+  {
+    role: "admin",
+    labelKey: "roleAdmin",
+    descKey: "roleAdminDesc",
+    Icon: ShieldCheck,
+  },
+];
 
 export function AccountCreator() {
   const { locale, t } = useI18n();
@@ -61,12 +95,17 @@ export function AccountCreator() {
     setSaved(false);
 
     if (!name.trim() || !email.trim()) {
-      setError("Please fill in required fields.");
+      setError(t.admin.accounts.requiredFieldsError);
       return;
     }
 
     if (role === "doctor" && !specialty.trim()) {
-      setError("Please provide a specialty for the doctor.");
+      setError(t.admin.accounts.doctorSpecialtyError);
+      return;
+    }
+
+    if (password && password.length < 8) {
+      setError(t.admin.accounts.passwordMinLengthError);
       return;
     }
 
@@ -76,6 +115,7 @@ export function AccountCreator() {
         name: name.trim(),
         email: email.trim().toLowerCase(),
         phone: phone.trim(),
+        ...(password ? { password } : {}),
         role,
         status,
         specialty: role === "doctor" ? specialty.trim() : undefined,
@@ -97,33 +137,13 @@ export function AccountCreator() {
       });
       setCreatedName(name.trim());
       setSaved(true);
-    } catch {
-      setError("Failed to create account. Please check the inputs.");
+    } catch (err) {
+      const key = errorKeyFrom(err, "submit_failed");
+      setError(t.errors[key] || "Failed to create account. Please check the inputs.");
     } finally {
       setPending(false);
     }
   }
-
-  const roleOptions: { role: AccountRole; label: string; desc: string; Icon: typeof User }[] = [
-    {
-      role: "doctor",
-      label: t.admin.accounts.roleDoctor,
-      desc: "Clinical practitioner with linked services and profile.",
-      Icon: Stethoscope,
-    },
-    {
-      role: "patient",
-      label: t.admin.accounts.rolePatient,
-      desc: "Patient with booking contacts and visit history.",
-      Icon: User,
-    },
-    {
-      role: "admin",
-      label: t.admin.accounts.roleAdmin,
-      desc: "Practice manager or administrator with workspace controls.",
-      Icon: ShieldCheck,
-    },
-  ];
 
   return (
     <MotionConfig reducedMotion="user">
@@ -160,7 +180,7 @@ export function AccountCreator() {
               </span>
               <h2 className="mt-4 text-xl font-semibold tracking-tight">{t.admin.accounts.saved}</h2>
               <p className="mt-2 text-sm text-muted-foreground">
-                {createdName} has been added to the demo accounts list.
+                {interpolate(t.admin.accounts.createdBody, { name: createdName })}
               </p>
               <div className="mt-6 flex flex-wrap justify-center gap-3">
                 <Link
@@ -175,7 +195,7 @@ export function AccountCreator() {
                   className="min-h-11"
                   onClick={resetForm}
                 >
-                  Create another account
+                  {t.admin.accounts.createAnother}
                 </Button>
               </div>
             </motion.div>
@@ -192,10 +212,12 @@ export function AccountCreator() {
               {/* Account Role Segmented Selector */}
               <fieldset className="grid gap-2">
                 <legend className="text-sm font-semibold">{t.admin.accounts.accountRole}</legend>
-                <div role="radiogroup" aria-label={t.admin.accounts.accountRole} className="grid gap-3 sm:grid-cols-3">
-                  {roleOptions.map((opt) => {
+                <div role="radiogroup" aria-label={t.admin.accounts.accountRole} className="grid gap-3 sm:grid-cols-2">
+                  {ROLE_OPTIONS_META.map((opt) => {
                     const Icon = opt.Icon;
                     const selected = role === opt.role;
+                    const label = t.admin.accounts[opt.labelKey];
+                    const desc = t.admin.accounts[opt.descKey];
                     return (
                       <motion.button
                         key={opt.role}
@@ -224,8 +246,8 @@ export function AccountCreator() {
                             {selected && <span className="size-1.5 rounded-full bg-primary-foreground" />}
                           </span>
                         </div>
-                        <span className="mt-2 text-sm font-semibold text-foreground">{opt.label}</span>
-                        <span className="mt-1 text-xs text-muted-foreground">{opt.desc}</span>
+                        <span className="mt-2 text-sm font-semibold text-foreground">{label}</span>
+                        <span className="mt-1 text-xs text-muted-foreground">{desc}</span>
                       </motion.button>
                     );
                   })}
@@ -359,20 +381,19 @@ export function AccountCreator() {
                 )}
               </AnimatePresence>
 
-              {/* Password */}
+              {/* Password (Optional) */}
               <label className={labelClass}>
                 {t.admin.accounts.password}
                 <input
                   type="password"
                   className={field}
-                  required
                   minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                 />
                 <span className="text-xs text-muted-foreground">
-                  Minimum 8 characters (demo only — stored in browser memory).
+                  {t.admin.accounts.passwordOptionalHint}
                 </span>
               </label>
 

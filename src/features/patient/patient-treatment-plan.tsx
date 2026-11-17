@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   AlertCircle,
@@ -11,8 +12,10 @@ import {
   FileCheck2,
   PenTool,
   ShieldCheck,
+  Stethoscope,
 } from "lucide-react";
 import { useSession } from "@/data/use-session";
+import { hydratePatientData } from "@/data/clinic-repository";
 import { useClinic } from "@/data/use-clinic";
 import { useI18n } from "@/i18n/locale-provider";
 import { interpolate } from "@/i18n/format";
@@ -29,7 +32,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -58,7 +61,13 @@ export function PatientTreatmentPlan() {
   const { locale, formatDate, formatTime, t } = useI18n();
 
   const patientEmail = signedInEmail || "mariam.a@example.com";
+  const normalizedEmail = patientEmail.trim().toLowerCase();
   const patientDisplayName = name || t.patient.nav.defaultUserName;
+
+  useEffect(() => {
+    if (!signedInEmail) return;
+    void hydratePatientData(signedInEmail);
+  }, [signedInEmail]);
 
   const toothStatusLabels: Record<ToothStatus, string> = {
     healthy: t.patient.treatment.statusHealthy,
@@ -74,14 +83,16 @@ export function PatientTreatmentPlan() {
     elective: t.patient.treatment.statusElective,
   };
 
-  const plan = clinic.getPatientTreatmentPlan(patientEmail);
+  const plan = clinic.findPatientTreatmentPlan(patientEmail);
+  const isHydrating = Boolean(signedInEmail) && !clinic.hydratedPatientEmails[normalizedEmail] && !plan;
+
   const teethMap = useMemo(() => {
     const map = new Map<number, ToothRecord>();
-    plan.teeth.forEach((tooth) => {
+    (plan?.teeth ?? []).forEach((tooth) => {
       map.set(tooth.toothNumber, tooth);
     });
     return map;
-  }, [plan.teeth]);
+  }, [plan]);
 
   const getToothRecord = (num: number): ToothRecord =>
     teethMap.get(num) ?? {
@@ -113,18 +124,19 @@ export function PatientTreatmentPlan() {
 
   // Calculate pricing totals
   const pricingTotals = useMemo(() => {
-    const totalFee = plan.phases.reduce((sum, phase) => sum + phase.totalFeeEgp, 0);
-    const totalOutOfPocket = plan.phases.reduce((sum, phase) => sum + phase.outOfPocketEgp, 0);
-    const scheduledPhasesCount = plan.phases.filter((p) => Boolean(p.scheduledAppointmentId)).length;
+    const phases = plan?.phases ?? [];
+    const totalFee = phases.reduce((sum, phase) => sum + phase.totalFeeEgp, 0);
+    const totalOutOfPocket = phases.reduce((sum, phase) => sum + phase.outOfPocketEgp, 0);
+    const scheduledPhasesCount = phases.filter((p) => Boolean(p.scheduledAppointmentId)).length;
     return {
       totalFee,
       totalOutOfPocket,
       insuranceCoverage: 0,
-      totalPhases: plan.phases.length,
+      totalPhases: phases.length,
       scheduledPhasesCount,
-      progressPercent: plan.phases.length > 0 ? Math.round((scheduledPhasesCount / plan.phases.length) * 100) : 0,
+      progressPercent: phases.length > 0 ? Math.round((scheduledPhasesCount / phases.length) * 100) : 0,
     };
-  }, [plan.phases]);
+  }, [plan]);
 
   // Available dates & slots for selected phase
   const availablePhaseDates = useMemo(() => {
@@ -136,6 +148,59 @@ export function PatientTreatmentPlan() {
     if (!schedulePhase || !selectedDate) return [];
     return clinic.getAvailableSlotsForAnyDoctor(schedulePhase.serviceId, selectedDate);
   }, [clinic, schedulePhase, selectedDate]);
+
+  if (isHydrating) {
+    return (
+      <div className="max-w-7xl space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            {t.patient.treatment.title}
+          </h1>
+          <p className="text-sm text-muted-foreground sm:text-base">
+            {t.patient.treatment.subtitle}
+          </p>
+        </div>
+        <Card className="border-border bg-card p-8 text-center text-sm text-muted-foreground animate-pulse">
+          {t.system.loading}...
+        </Card>
+      </div>
+    );
+  }
+
+  if (!plan) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <div className="max-w-7xl space-y-6">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              {t.patient.treatment.title}
+            </h1>
+            <p className="text-sm text-muted-foreground sm:text-base">
+              {t.patient.treatment.subtitle}
+            </p>
+          </div>
+          <Card className="rounded-3xl border border-dashed border-border p-10 text-center">
+            <Stethoscope aria-hidden="true" className="mx-auto mb-3 size-12 text-brand-primary opacity-60" />
+            <h2 className="text-base font-semibold text-foreground">
+              {t.patient.treatment.emptyTitle}
+            </h2>
+            <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground sm:text-sm">
+              {t.patient.treatment.emptyDesc}
+            </p>
+            <Link
+              href="/patient/appointments?book=1"
+              className={buttonVariants({
+                variant: "accent",
+                className: "mt-5 min-h-11 rounded-xl px-5 text-xs font-semibold",
+              })}
+            >
+              {t.patient.treatment.bookConsultationCta}
+            </Link>
+          </Card>
+        </div>
+      </MotionConfig>
+    );
+  }
 
   // Handle Plan Approval
   const handleApprovePlan = async () => {
@@ -469,7 +534,7 @@ export function PatientTreatmentPlan() {
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Accordion Phased Breakdown */}
-          <Accordion defaultValue={["phase-1"]} className="w-full">
+          <Accordion defaultValue={plan.phases[0] ? [plan.phases[0].id] : []} className="w-full">
             {plan.phases.map((phase) => {
               const isScheduled = Boolean(phase.scheduledAppointmentId);
               const service = clinic.services.find((s) => s.id === phase.serviceId);

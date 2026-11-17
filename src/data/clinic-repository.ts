@@ -47,6 +47,7 @@ type ClinicSnapshot = Readonly<{
   visitSummaries: readonly VisitCareSummary[];
   invoices: readonly PatientInvoice[];
   workingHours: readonly ClinicWorkingHoursDTO[];
+  hydratedPatientEmails: Readonly<Record<string, boolean>>;
 }>;
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
@@ -62,6 +63,7 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 
 const listeners = new Set<Listener>();
 const pendingBookings = new Map<string, Promise<Appointment>>();
+const pendingPatientHydrations = new Map<string, Promise<void>>();
 const initialSnapshot: ClinicSnapshot = Object.freeze({
   appointments: [],
   services,
@@ -80,6 +82,7 @@ const initialSnapshot: ClinicSnapshot = Object.freeze({
     { dayOfWeek: 5, isClosed: true },
     { dayOfWeek: 6, isClosed: false },
   ],
+  hydratedPatientEmails: Object.freeze({}),
 });
 let snapshot = initialSnapshot;
 
@@ -148,65 +151,94 @@ export async function hydratePatientData(email: string): Promise<void> {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail || typeof window === "undefined") return;
 
-  try {
-    const [intakeRes, planRes, careRes, billingRes] = await Promise.allSettled([
-      api<{ intakeForm?: PatientIntakeForm }>(
-        `/api/patient/intake?email=${encodeURIComponent(cleanEmail)}`
-      ),
-      api<{ treatmentPlan?: TreatmentPlan }>(
-        `/api/patient/treatment-plan?email=${encodeURIComponent(cleanEmail)}`
-      ),
-      api<{ careSummaries?: VisitCareSummary[] }>(
-        `/api/patient/care?email=${encodeURIComponent(cleanEmail)}`
-      ),
-      api<{ invoices?: PatientInvoice[] }>(
-        `/api/patient/billing?email=${encodeURIComponent(cleanEmail)}`
-      ),
-    ]);
+  const existing = pendingPatientHydrations.get(cleanEmail);
+  if (existing) return existing;
 
-    let nextForms = snapshot.intakeForms;
-    let nextPlans = snapshot.treatmentPlans;
-    let nextSummaries = snapshot.visitSummaries;
-    let nextInvoices = snapshot.invoices;
+  const operation = (async () => {
+    try {
+      const [intakeRes, planRes, careRes, billingRes] = await Promise.allSettled([
+        api<{ intakeForm?: PatientIntakeForm | null }>(
+          `/api/patient/intake?email=${encodeURIComponent(cleanEmail)}`
+        ),
+        api<{ treatmentPlan?: TreatmentPlan | null }>(
+          `/api/patient/treatment-plan?email=${encodeURIComponent(cleanEmail)}`
+        ),
+        api<{ careSummaries?: VisitCareSummary[] }>(
+          `/api/patient/care?email=${encodeURIComponent(cleanEmail)}`
+        ),
+        api<{ invoices?: PatientInvoice[] }>(
+          `/api/patient/billing?email=${encodeURIComponent(cleanEmail)}`
+        ),
+      ]);
 
-    if (intakeRes.status === "fulfilled" && intakeRes.value.intakeForm) {
-      nextForms = [
-        ...nextForms.filter((f) => f.patientEmail.toLowerCase() !== cleanEmail),
-        Object.freeze(intakeRes.value.intakeForm),
-      ];
+      let nextForms = snapshot.intakeForms;
+      let nextPlans = snapshot.treatmentPlans;
+      let nextSummaries = snapshot.visitSummaries;
+      let nextInvoices = snapshot.invoices;
+
+      if (intakeRes.status === "fulfilled") {
+        nextForms = nextForms.filter((f) => f.patientEmail.toLowerCase() !== cleanEmail);
+        if (intakeRes.value.intakeForm) {
+          nextForms = [...nextForms, Object.freeze(intakeRes.value.intakeForm)];
+        }
+      }
+
+      const planNotFound =
+        planRes.status === "rejected" &&
+        planRes.reason instanceof ClinicError &&
+        planRes.reason.code === "not_found";
+
+      if (planRes.status === "fulfilled") {
+        nextPlans = nextPlans.filter((p) => p.patientEmail.toLowerCase() !== cleanEmail);
+        if (planRes.value.treatmentPlan) {
+          nextPlans = [...nextPlans, Object.freeze(planRes.value.treatmentPlan)];
+        }
+      } else if (planNotFound) {
+        nextPlans = nextPlans.filter((p) => p.patientEmail.toLowerCase() !== cleanEmail);
+      }
+
+      if (careRes.status === "fulfilled" && Array.isArray(careRes.value.careSummaries)) {
+        nextSummaries = [
+          ...nextSummaries.filter((s) => s.patientEmail.toLowerCase() !== cleanEmail),
+          ...careRes.value.careSummaries.map((s) => Object.freeze(s)),
+        ];
+      }
+
+      if (billingRes.status === "fulfilled" && Array.isArray(billingRes.value.invoices)) {
+        nextInvoices = [
+          ...nextInvoices.filter((i) => i.patientEmail.toLowerCase() !== cleanEmail),
+          ...billingRes.value.invoices.map((i) => Object.freeze(i)),
+        ];
+      }
+
+      const didHydrate =
+        intakeRes.status === "fulfilled" ||
+        planRes.status === "fulfilled" ||
+        planNotFound ||
+        careRes.status === "fulfilled" ||
+        billingRes.status === "fulfilled";
+
+      const nextHydrated = didHydrate
+        ? Object.freeze({ ...snapshot.hydratedPatientEmails, [cleanEmail]: true })
+        : snapshot.hydratedPatientEmails;
+
+      publish({
+        ...snapshot,
+        intakeForms: nextForms,
+        treatmentPlans: nextPlans,
+        visitSummaries: nextSummaries,
+        invoices: nextInvoices,
+        hydratedPatientEmails: nextHydrated,
+      });
+    } catch (err) {
+      console.warn("Could not hydrate patient workflows:", err);
+    } finally {
+      pendingPatientHydrations.delete(cleanEmail);
     }
+  })();
 
-    if (planRes.status === "fulfilled" && planRes.value.treatmentPlan) {
-      nextPlans = [
-        ...nextPlans.filter((p) => p.patientEmail.toLowerCase() !== cleanEmail),
-        Object.freeze(planRes.value.treatmentPlan),
-      ];
-    }
-
-    if (careRes.status === "fulfilled" && Array.isArray(careRes.value.careSummaries)) {
-      nextSummaries = [
-        ...nextSummaries.filter((s) => s.patientEmail.toLowerCase() !== cleanEmail),
-        ...careRes.value.careSummaries.map((s) => Object.freeze(s)),
-      ];
-    }
-
-    if (billingRes.status === "fulfilled" && Array.isArray(billingRes.value.invoices)) {
-      nextInvoices = [
-        ...nextInvoices.filter((i) => i.patientEmail.toLowerCase() !== cleanEmail),
-        ...billingRes.value.invoices.map((i) => Object.freeze(i)),
-      ];
-    }
-
-    publish({
-      ...snapshot,
-      intakeForms: nextForms,
-      treatmentPlans: nextPlans,
-      visitSummaries: nextSummaries,
-      invoices: nextInvoices,
-    });
-  } catch (err) {
-    console.warn("Could not hydrate patient workflows:", err);
-  }
+  pendingPatientHydrations.set(cleanEmail, operation);
+  return operation;
 }
 
 // Module-load auto-hydration: only /api/clinic (which is public)
@@ -677,7 +709,11 @@ export async function createService(
 }
 
 export async function createAccount(
-  accountInput: Omit<Account, "id" | "createdAt"> & { id?: string; createdAt?: string }
+  accountInput: Omit<Account, "id" | "createdAt"> & {
+    id?: string;
+    createdAt?: string;
+    password?: string;
+  }
 ): Promise<Account> {
   const name = accountInput.name.trim();
   const email = accountInput.email.trim().toLowerCase();
@@ -688,6 +724,7 @@ export async function createAccount(
     name,
     email,
     phone,
+    ...(accountInput.password ? { password: accountInput.password } : {}),
     role: accountInput.role,
     status: accountInput.status,
     specialty: accountInput.specialty?.trim(),
@@ -839,22 +876,30 @@ export function getPatientIntakeForm(email: string): PatientIntakeForm {
   return found ?? createDefaultIntakeForm(clean);
 }
 
-export function getPatientTreatmentPlan(email: string): TreatmentPlan {
+export function findPatientTreatmentPlan(email: string): TreatmentPlan | null {
   const clean = email.trim().toLowerCase();
   const found = snapshot.treatmentPlans.find((p) => p.patientEmail.toLowerCase() === clean);
-  return found ?? createDefaultTreatmentPlan(clean);
+  if (found) return found;
+  return snapshot.hydratedPatientEmails[clean] ? null : createDefaultTreatmentPlan(clean);
+}
+
+export function getPatientTreatmentPlan(email: string): TreatmentPlan {
+  const clean = email.trim().toLowerCase();
+  return findPatientTreatmentPlan(clean) ?? createDefaultTreatmentPlan(clean);
 }
 
 export function getPatientVisitSummaries(email: string): readonly VisitCareSummary[] {
   const clean = email.trim().toLowerCase();
   const found = snapshot.visitSummaries.filter((s) => s.patientEmail.toLowerCase() === clean);
-  return found.length > 0 ? found : [createDefaultVisitSummary(clean)];
+  if (found.length > 0) return found;
+  return snapshot.hydratedPatientEmails[clean] ? [] : [createDefaultVisitSummary(clean)];
 }
 
 export function getPatientInvoices(email: string): readonly PatientInvoice[] {
   const clean = email.trim().toLowerCase();
   const found = snapshot.invoices.filter((inv) => inv.patientEmail.toLowerCase() === clean);
-  return found.length > 0 ? found : [createDefaultInvoice(clean)];
+  if (found.length > 0) return found;
+  return snapshot.hydratedPatientEmails[clean] ? [] : [createDefaultInvoice(clean)];
 }
 
 export function getLastCleaningDate(email: string): string {

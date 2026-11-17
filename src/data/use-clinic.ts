@@ -13,6 +13,7 @@ export function useClinic() {
     treatmentPlans,
     visitSummaries,
     invoices,
+    hydratedPatientEmails,
   } = useSyncExternalStore(
     repository.subscribe,
     repository.getSnapshot,
@@ -28,6 +29,7 @@ export function useClinic() {
     treatmentPlans,
     visitSummaries,
     invoices,
+    hydratedPatientEmails,
     bookAppointment: repository.bookAppointment,
     cancelAppointment: repository.cancelAppointment,
     rescheduleAppointment: repository.rescheduleAppointment,
@@ -49,6 +51,7 @@ export function useClinic() {
     payPatientInvoice: repository.payPatientInvoice,
     ensurePatientDemoAppointment: repository.ensurePatientDemoAppointment,
     getPatientIntakeForm: repository.getPatientIntakeForm,
+    findPatientTreatmentPlan: repository.findPatientTreatmentPlan,
     getPatientTreatmentPlan: repository.getPatientTreatmentPlan,
     getPatientVisitSummaries: repository.getPatientVisitSummaries,
     getPatientInvoices: repository.getPatientInvoices,
