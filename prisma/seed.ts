@@ -5,7 +5,6 @@ import {
   services,
   doctors,
   demoAccounts,
-  demoReceptionistAccount,
   mariamIntakeForm,
   mariamTreatmentPlan,
   mariamVisitCareSummary,
@@ -95,7 +94,7 @@ async function main() {
   }
   const seedPassword = configuredSeedPassword || "DemoPass123!";
 
-  for (const acc of [...demoAccounts, demoReceptionistAccount]) {
+  for (const acc of demoAccounts) {
     const normalizedEmail = acc.email.trim().toLowerCase();
     const user = await prisma.user.upsert({
       where: { email: normalizedEmail },

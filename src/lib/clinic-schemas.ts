@@ -1,8 +1,12 @@
 import { z } from "zod";
+import { APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
+import { fdiToothNumbers } from "@/data/mock/catalog";
 
 // ==========================================
 // 1. Shared Primitives
 // ==========================================
+
+const FDI_TOOTH_SET = new Set<number>(fdiToothNumbers);
 
 export const isoDateSchema = z
   .string()
@@ -17,6 +21,22 @@ export const hhmmSchema = z
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Invalid time format, expected HH:MM");
 
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
+
+export function parseEmailParam(rawParam: string): string {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rawParam);
+  } catch {
+    throw new z.ZodError([
+      {
+        code: z.ZodIssueCode.custom,
+        path: ["email"],
+        message: "Invalid encoded email parameter",
+      },
+    ]);
+  }
+  return emailSchema.parse(decoded);
+}
 
 export const nameSchema = z.string().trim().min(1).max(120);
 
@@ -37,14 +57,30 @@ export const signatureDataUrlSchema = z
 
 export const stringArraySchema = z.array(z.string().trim().max(200)).max(50);
 
+export const deskPaymentMethodSchema = z.enum(["cash", "card", "other"]);
+
 export const paymentMethodSchema = z.enum([
   "card",
   "cash",
+  "other",
   "fawry",
   "insurance",
   "apple_pay",
   "google_pay",
   "mobile_wallet",
+]);
+
+export const fdiToothNumberSchema = z
+  .number()
+  .int()
+  .refine((n) => FDI_TOOTH_SET.has(n), "Invalid FDI tooth number");
+
+export const toothStatusSchema = z.enum([
+  "healthy",
+  "urgent",
+  "restorative",
+  "elective",
+  "treated",
 ]);
 
 // ==========================================
@@ -65,7 +101,7 @@ export const createAccountSchema = z.object({
   email: emailSchema,
   password: z.string().min(8).optional(),
   phone: phoneSchema.optional(),
-  role: z.enum(["admin", "doctor", "patient"]),
+  role: z.enum(["admin", "doctor", "receptionist", "patient"]),
   specialty: z.string().trim().max(120).optional(),
   bio: z.string().max(2000).optional(),
   ...doctorProfileFieldsShape,
@@ -167,7 +203,7 @@ export const getAppointmentsQuerySchema = z.object({
   date: isoDateSchema.optional(),
   from: isoDateSchema.optional(),
   to: isoDateSchema.optional(),
-  status: z.enum(["confirmed", "cancelled"]).optional(),
+  status: z.enum(APPOINTMENT_STATUSES).optional(),
 });
 
 export const bookAppointmentSchema = z.object({
@@ -180,6 +216,10 @@ export const bookAppointmentSchema = z.object({
   phone: phoneSchema,
   note: noteSchema,
   reasonCategory: z.enum(["new-exam", "emergency", "cleaning", "follow-up"]).optional(),
+});
+
+export const deskBookAppointmentSchema = bookAppointmentSchema.extend({
+  email: emailSchema,
 });
 
 export const patchAppointmentSchema = z.discriminatedUnion("action", [
@@ -195,6 +235,122 @@ export const patchAppointmentSchema = z.discriminatedUnion("action", [
     action: z.literal("confirm_attendance"),
   }),
 ]);
+
+export const doctorStatusTransitionSchema = z.object({
+  nextStatus: z.enum(["in_progress", "completed", "no_show"]),
+});
+
+export const receptionistStatusTransitionSchema = z.object({
+  nextStatus: z.enum(["checked_in", "confirmed", "no_show", "cancelled"]),
+});
+
+export const toothInputSchema = z.object({
+  toothNumber: fdiToothNumberSchema,
+  status: toothStatusSchema,
+  label: z.string().trim().min(1).max(120).optional(),
+  condition: z.string().trim().min(1).max(500),
+  proposedTreatment: z.string().trim().min(1).max(500),
+  phaseOrder: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullish(),
+  xrayNote: z.string().trim().max(1000).nullish(),
+});
+
+const teethArraySchema = z
+  .array(toothInputSchema)
+  .min(1)
+  .max(32)
+  .refine(
+    (items) => new Set(items.map((item) => item.toothNumber)).size === items.length,
+    "Duplicate toothNumber in teeth payload"
+  );
+
+export const upsertTeethSchema = z.union([
+  teethArraySchema,
+  toothInputSchema.transform((item) => [item]),
+  z.object({ teeth: teethArraySchema }).transform((val) => val.teeth),
+]);
+
+export const treatmentPhaseInputSchema = z.object({
+  id: z.string().trim().min(1).max(100).optional(),
+  order: z.number().int().min(1).max(3),
+  priority: z.enum(["urgent", "restorative", "elective"]),
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().min(1).max(2000),
+  toothNumber: fdiToothNumberSchema.nullish(),
+  serviceId: z.string().trim().min(1).max(100),
+  durationMinutes: z.number().int().min(15).max(180).default(45),
+  totalFeeEgp: z.number().int().min(0).max(1_000_000),
+  outOfPocketEgp: z.number().int().min(0).max(1_000_000),
+  insuranceScaffoldNote: z.string().trim().max(500).nullish(),
+});
+
+export const upsertTreatmentPlanSchema = z.object({
+  phases: z.array(treatmentPhaseInputSchema).max(20),
+});
+
+export const prescriptionItemInputSchema = z.object({
+  medication: z.string().trim().min(1).max(200),
+  dosage: z.string().trim().min(1).max(120),
+  frequency: z.string().trim().min(1).max(120),
+  durationDays: z.number().int().min(1).max(365),
+  instructions: z.string().trim().min(1).max(500),
+});
+
+export const createVisitCareSchema = z.object({
+  appointmentId: z.string().trim().min(1).max(100),
+  whatWasDone: z.string().trim().min(1).max(4000),
+  postOpInstructions: z.array(z.string().trim().min(1).max(500)).max(30).default([]),
+  prescriptions: z.array(prescriptionItemInputSchema).max(30).default([]),
+});
+
+export const invoiceLineItemInputSchema = z.object({
+  treatmentPhaseId: z.string().trim().min(1).max(100).optional(),
+  procedure: z.string().trim().min(1).max(200),
+  tooth: z.string().trim().max(50).nullish(),
+  feeEgp: z.number().int().min(0).max(1_000_000),
+});
+
+export const createInvoiceSchema = z.object({
+  patientEmail: emailSchema,
+  doctorId: z.string().trim().min(1).max(100).optional(),
+  appointmentId: z.string().trim().min(1).max(100).optional(),
+  issuedDate: isoDateSchema.optional(),
+  nextInstallmentDate: z
+    .union([isoDateSchema, z.literal("")])
+    .nullish()
+    .transform((v) => (v ? v : undefined)),
+  items: z
+    .array(invoiceLineItemInputSchema)
+    .min(1)
+    .max(50)
+    .refine(
+      (items) => items.reduce((sum, item) => sum + item.feeEgp, 0) > 0,
+      "Invoice total must be greater than zero"
+    ),
+});
+
+export const patchInvoiceSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("record_payment"),
+    paymentMethod: deskPaymentMethodSchema,
+  }),
+  z.object({
+    action: z.literal("void"),
+  }),
+]);
+
+export const doctorOverviewQuerySchema = z.object({
+  from: isoDateSchema.optional(),
+  to: isoDateSchema.optional(),
+});
+
+export const receptionistPatientsQuerySchema = z.object({
+  q: z.string().trim().max(120).optional(),
+});
+
+export const receptionistBillingQuerySchema = z.object({
+  email: emailSchema.optional(),
+  status: z.enum(["balance_due", "paid", "void"]).optional(),
+});
 
 export const patientIntakeInputSchema = z.object({
   phone: phoneSchema,

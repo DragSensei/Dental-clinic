@@ -35,7 +35,7 @@ if (googleClientId && googleClientSecret) {
   socialProviders.google = {
     clientId: googleClientId,
     clientSecret: googleClientSecret,
-    scope: ["https://www.googleapis.com/auth/calendar.events"],
+    scope: ["openid", "email", "profile", "https://www.googleapis.com/auth/calendar.events"],
     accessType: "offline",
     prompt: "consent",
   };

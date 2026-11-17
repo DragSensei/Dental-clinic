@@ -1,0 +1,26 @@
+import type { DoctorScheduleDict } from "./doctor-schedule-en";
+
+export const doctorScheduleAr: DoctorScheduleDict = {
+  portalTitle: "مساحة الطبيب",
+  navAriaLabel: "تنقل بوابة الطبيب",
+  overview: "نظرة عامة",
+  schedule: "الجدول",
+  patients: "المرضى",
+  hours: "ساعات العمل",
+  roleLabel: "طبيب معالج",
+  signOut: "تسجيل الخروج",
+  loading: "جارٍ تحميل مساحة الطبيب…",
+  overviewTitle: "جدول العيادة اليوم",
+  overviewSubtitle: "راجع قائمة المواعيد والتنبيهات الطبية والزيارات الجارية.",
+  startVisit: "بدء الزيارة",
+  completeVisit: "إنهاء الزيارة",
+  markNoShow: "لم يحضر",
+  openChart: "فتح ملف المريض",
+  medicalAlertBadge: "تنبيه طبي",
+  workingHoursTitle: "ساعات عملي الأسبوعية",
+  workingHoursNote: "جدول للقراءة فقط وتتم إدارته من قبل إدارة العيادة.",
+  emptyAppointments: "لا توجد مواعيد مجدولة لهذه الفترة.",
+  calendarTitle: "تقويم الطبيب",
+  googleConnectPrompt: "اربط تقويم Google لتفعيل تذكيرات المواعيد تلقائيًا",
+  googleConnectedBadge: "تقويم Google متصل",
+};

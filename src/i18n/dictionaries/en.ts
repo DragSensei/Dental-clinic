@@ -1,3 +1,8 @@
+import { doctorScheduleEn } from "./doctor-schedule-en";
+import { doctorChartEn } from "./doctor-chart-en";
+import { doctorCareEn } from "./doctor-care-en";
+import { receptionistEn } from "./receptionist-en";
+
 // English is the default locale and defines the dictionary shape that every other locale must follow.
 export const en = {
   meta: {
@@ -683,6 +688,7 @@ export const en = {
       role: "Role",
       roleAll: "All roles",
       roleDoctor: "Doctors",
+      roleReceptionist: "Receptionists",
       rolePatient: "Patients",
       roleAdmin: "Administrators",
       status: "Status",
@@ -765,7 +771,12 @@ export const en = {
   },
   status: {
     confirmed: "Confirmed",
+    checked_in: "Checked in",
+    in_progress: "In progress",
+    completed: "Completed",
+    no_show: "No show",
     cancelled: "Cancelled",
+    void: "Void",
   },
   errors: {
     service_clinician_mismatch: "Choose an available service and clinician.",
@@ -780,6 +791,17 @@ export const en = {
     invalid_doctor: "Enter clinician details and choose at least one valid service.",
     doctor_not_found: "Clinician not found.",
     doctor_service_blocked: "This clinician has confirmed appointments for a service you are removing.",
+    cancellation_policy_locked: "Cancellation is locked under clinic policy.",
+    cancellation_window: "Appointments cannot be cancelled or rescheduled within 24 hours online.",
+    invalid_transition: "This status change is not allowed for the current state.",
+    phase_invoiced: "Cannot remove a treatment phase that is already linked to an invoice.",
+    forbidden: "You do not have permission to perform this action.",
+    already_paid: "This invoice has already been paid.",
+    invoice_not_found: "Invoice not found.",
+    plan_not_found: "Treatment plan not found.",
+    already_approved: "This treatment plan has already been approved.",
+    invalid_reference: "One or more referenced clinic records were not found.",
+    rate_limited: "Too many requests. Please wait a moment and try again.",
     service_removed: "This demo service is no longer available. Please choose another service.",
     clinician_unavailable: "The selected clinician is no longer available for this service. Please choose another clinician.",
     clinician_mismatch: "Your selected clinician does not offer this service. Please choose a clinician for it.",
@@ -793,6 +815,12 @@ export const en = {
     password_mismatch: "Passwords do not match.",
     login_invalid: "No matching demo account. Create an account in this session first.",
   },
+  doctor: {
+    schedule: doctorScheduleEn,
+    chart: doctorChartEn,
+    care: doctorCareEn,
+  },
+  receptionist: receptionistEn,
   patient: {
     nav: {
       portalTitle: "Patient Portal",

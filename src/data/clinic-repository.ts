@@ -22,6 +22,10 @@ import {
   createDefaultVisitSummary,
 } from "@/data/mock/catalog";
 import { hoursUntil, CANCEL_WINDOW_HOURS } from "@/lib/clinic-time";
+import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
+import { ClinicError, type ClinicErrorCode } from "@/lib/clinic-errors";
+
+export { ClinicError, type ClinicErrorCode };
 
 type Listener = () => void;
 
@@ -44,40 +48,6 @@ type ClinicSnapshot = Readonly<{
   invoices: readonly PatientInvoice[];
   workingHours: readonly ClinicWorkingHoursDTO[];
 }>;
-
-export type ClinicErrorCode =
-  | "service_clinician_mismatch"
-  | "invalid_contact"
-  | "slot_unavailable"
-  | "appointment_not_found"
-  | "confirmed_not_found"
-  | "time_unavailable"
-  | "invalid_service"
-  | "service_not_found"
-  | "duration_overlap"
-  | "invalid_doctor"
-  | "doctor_not_found"
-  | "doctor_service_blocked"
-  | "cancellation_policy_locked"
-  | "cancellation_window"
-  | "invalid_transition"
-  | "already_paid"
-  | "invoice_not_found"
-  | "plan_not_found"
-  | "already_approved"
-  | "invalid_reference"
-  | "request_failed"
-  | "rate_limited";
-
-export class ClinicError extends Error {
-  readonly code: ClinicErrorCode;
-
-  constructor(code: ClinicErrorCode) {
-    super(code);
-    this.name = "ClinicError";
-    this.code = code;
-  }
-}
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -319,7 +289,7 @@ function availableSlots(
   const active = snapshot.appointments.filter(
     (item) =>
       item.id !== excludeId &&
-      item.status === "confirmed" &&
+      (ACTIVE_APPOINTMENT_STATUSES as readonly string[]).includes(item.status) &&
       item.doctorId === doctorId &&
       item.date === date
   );
@@ -431,6 +401,7 @@ export async function cancelAppointment(id: string): Promise<void> {
   const appointment = snapshot.appointments.find((item) => item.id === id);
   if (!appointment) throw new ClinicError("appointment_not_found");
   if (appointment.status === "cancelled") return;
+  if (appointment.status !== "confirmed") throw new ClinicError("invalid_transition");
 
   const data = await api<{ appointment: Appointment }>(`/api/appointments/${id}`, {
     method: "PATCH",
@@ -482,12 +453,13 @@ export async function markAppointmentCalendarSynced(
 }
 
 export function canCancelAppointment(
-  appointment: Pick<Appointment, "date" | "time">,
+  appointment: Pick<Appointment, "date" | "time"> & { status?: Appointment["status"] },
   now?: Date
 ): { allowed: boolean; hoursRemaining: number } {
   const remaining = hoursUntil(appointment.date, appointment.time, now?.getTime());
   const hoursRemaining = Math.max(0, Math.floor(remaining));
-  const allowed = remaining >= CANCEL_WINDOW_HOURS;
+  const statusOk = !appointment.status || appointment.status === "confirmed";
+  const allowed = statusOk && remaining >= CANCEL_WINDOW_HOURS;
   return { allowed, hoursRemaining };
 }
 
@@ -496,10 +468,9 @@ export async function rescheduleAppointment(
   date: string,
   time: string
 ): Promise<Appointment> {
-  const appointment = snapshot.appointments.find(
-    (item) => item.id === id && item.status === "confirmed"
-  );
+  const appointment = snapshot.appointments.find((item) => item.id === id);
   if (!appointment) throw new ClinicError("confirmed_not_found");
+  if (appointment.status !== "confirmed") throw new ClinicError("invalid_transition");
   if (!availableSlots(appointment.serviceId, appointment.doctorId, date, id).includes(time))
     throw new ClinicError("time_unavailable");
 
@@ -573,11 +544,15 @@ export async function updateService(service: Service): Promise<Service> {
   const previous = snapshot.services.find((item) => item.id === service.id);
   if (previous && previous.durationMinutes !== normalized.durationMinutes) {
     for (const appointment of snapshot.appointments) {
-      if (appointment.status !== "confirmed" || appointment.serviceId !== service.id) continue;
+      if (
+        !(ACTIVE_APPOINTMENT_STATUSES as readonly string[]).includes(appointment.status) ||
+        appointment.serviceId !== service.id
+      )
+        continue;
       const start = minutes(appointment.time);
       const conflict = snapshot.appointments.some((other) => {
         if (
-          other.status !== "confirmed" ||
+          !(ACTIVE_APPOINTMENT_STATUSES as readonly string[]).includes(other.status) ||
           other.serviceId !== service.id ||
           other.doctorId !== appointment.doctorId ||
           other.date !== appointment.date ||
@@ -589,7 +564,7 @@ export async function updateService(service: Service): Promise<Service> {
       });
       const externalConflict = snapshot.appointments.some((other) => {
         if (
-          other.status !== "confirmed" ||
+          !(ACTIVE_APPOINTMENT_STATUSES as readonly string[]).includes(other.status) ||
           other.serviceId === service.id ||
           other.doctorId !== appointment.doctorId ||
           other.date !== appointment.date ||
@@ -634,7 +609,7 @@ export async function updateDoctor(doctor: Doctor): Promise<Doctor> {
   if (
     snapshot.appointments.some(
       (item) =>
-        item.status === "confirmed" &&
+        (ACTIVE_APPOINTMENT_STATUSES as readonly string[]).includes(item.status) &&
         item.doctorId === doctor.id &&
         !doctor.serviceIds.includes(item.serviceId)
     )
@@ -829,7 +804,7 @@ export async function linkPhaseAppointment(
 
 export async function payPatientInvoice(
   invoiceId: string,
-  paymentMethod: "card" | "apple_pay" | "google_pay" | "mobile_wallet",
+  paymentMethod: NonNullable<PatientInvoice["paymentMethod"]>,
   patientEmail?: string
 ): Promise<PatientInvoice> {
   const data = await api<{ invoice: PatientInvoice }>("/api/patient/billing", {

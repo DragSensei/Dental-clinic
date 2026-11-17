@@ -5,6 +5,13 @@ import {
   hhmmSchema,
   signatureDataUrlSchema,
   createServiceSchema,
+  upsertTeethSchema,
+  upsertTreatmentPlanSchema,
+  createVisitCareSchema,
+  createInvoiceSchema,
+  patchInvoiceSchema,
+  doctorStatusTransitionSchema,
+  receptionistStatusTransitionSchema,
 } from "../../src/lib/clinic-schemas.ts";
 import {
   toServiceDTO,
@@ -12,6 +19,7 @@ import {
   toDoctorDTO,
   toIntakeDTO,
   fromIntakeInput,
+  toCareSummaryDTO,
   toAppointmentDTO,
   toInvoiceDTO,
 } from "../../src/lib/clinic-mappers.ts";
@@ -208,4 +216,140 @@ test("toDoctorDTO maps workingHours and strips null startTime/endTime overrides"
     { dayOfWeek: 0, isOff: false, startTime: "09:00", endTime: "14:30" },
     { dayOfWeek: 2, isOff: true },
   ]);
+});
+
+test("Stage C schemas validate teeth, treatment plans, care summaries, invoices, and transitions", () => {
+  // Single tooth vs array
+  const singleTooth = upsertTeethSchema.parse({
+    toothNumber: 36,
+    status: "urgent",
+    condition: "Deep caries",
+    proposedTreatment: "Root canal",
+    phaseOrder: 1,
+  });
+  assert.equal(singleTooth.length, 1);
+  assert.equal(singleTooth[0].toothNumber, 36);
+  assert.throws(() =>
+    upsertTeethSchema.parse({
+      toothNumber: 99,
+      status: "urgent",
+      condition: "Invalid FDI",
+      proposedTreatment: "None",
+    })
+  );
+
+  // Plan phases
+  const plan = upsertTreatmentPlanSchema.parse({
+    phases: [
+      {
+        order: 1,
+        priority: "urgent",
+        title: "Endodontics",
+        description: "Root canal therapy",
+        toothNumber: 36,
+        serviceId: "service-6",
+        durationMinutes: 45,
+        totalFeeEgp: 3200,
+        outOfPocketEgp: 3200,
+      },
+    ],
+  });
+  assert.equal(plan.phases.length, 1);
+
+  // Care summary
+  const care = createVisitCareSchema.parse({
+    appointmentId: "appt-1",
+    whatWasDone: "Completed RCT",
+    postOpInstructions: ["Avoid hard foods"],
+    prescriptions: [
+      {
+        medication: "Ibuprofen",
+        dosage: "400mg",
+        frequency: "Every 8h",
+        durationDays: 3,
+        instructions: "After food",
+      },
+    ],
+  });
+  assert.equal(care.prescriptions.length, 1);
+
+  // Invoice + patch
+  const inv = createInvoiceSchema.parse({
+    patientEmail: "Mariam.A@Example.com",
+    items: [{ procedure: "Crown", tooth: "#36", feeEgp: 4500 }],
+  });
+  assert.equal(inv.patientEmail, "mariam.a@example.com");
+  assert.throws(() =>
+    createInvoiceSchema.parse({
+      patientEmail: "mariam.a@example.com",
+      items: [],
+    })
+  );
+  assert.deepEqual(patchInvoiceSchema.parse({ action: "record_payment", paymentMethod: "cash" }), {
+    action: "record_payment",
+    paymentMethod: "cash",
+  });
+  assert.deepEqual(patchInvoiceSchema.parse({ action: "void" }), { action: "void" });
+  assert.throws(() => patchInvoiceSchema.parse({ action: "record_payment", paymentMethod: "apple_pay" }));
+
+  // Role transition schemas
+  assert.equal(doctorStatusTransitionSchema.parse({ nextStatus: "in_progress" }).nextStatus, "in_progress");
+  assert.throws(() => doctorStatusTransitionSchema.parse({ nextStatus: "checked_in" }));
+  assert.equal(
+    receptionistStatusTransitionSchema.parse({ nextStatus: "checked_in" }).nextStatus,
+    "checked_in"
+  );
+  assert.throws(() => receptionistStatusTransitionSchema.parse({ nextStatus: "completed" }));
+});
+
+test("Stage C DTO mappers map lifecycle timestamps, care appointmentId, and invoice voidedAt/phase links", () => {
+  const appt = toAppointmentDTO({
+    id: "a-2",
+    serviceId: "s-1",
+    doctorId: "d-1",
+    date: "2026-11-18",
+    time: "11:00",
+    patientName: "Mariam",
+    email: "mariam@example.com",
+    phone: "+201000000000",
+    status: "completed",
+    checkedInAt: new Date("2026-11-18T08:50:00.000Z"),
+    startedAt: new Date("2026-11-18T09:00:00.000Z"),
+    completedAt: new Date("2026-11-18T09:45:00.000Z"),
+  });
+  assert.equal(appt.status, "completed");
+  assert.equal(appt.checkedInAt, "2026-11-18T08:50:00.000Z");
+  assert.equal(appt.startedAt, "2026-11-18T09:00:00.000Z");
+  assert.equal(appt.completedAt, "2026-11-18T09:45:00.000Z");
+
+  const care = toCareSummaryDTO({
+    id: "c-1",
+    patientEmail: "mariam@example.com",
+    appointmentId: "a-2",
+    visitDate: "2026-11-18",
+    doctorId: "d-1",
+    serviceId: "s-1",
+    whatWasDone: "Done",
+    postOpInstructions: [],
+    prescriptions: [],
+  });
+  assert.equal(care.appointmentId, "a-2");
+
+  const inv = toInvoiceDTO({
+    id: "inv-void",
+    patientEmail: "mariam@example.com",
+    appointmentId: "a-2",
+    issuedDate: "2026-11-18",
+    doctorId: "d-1",
+    totalFeeEgp: 500,
+    paidAmountEgp: 0,
+    balanceEgp: 500,
+    status: "void",
+    voidedAt: new Date("2026-11-18T10:00:00.000Z"),
+    items: [{ id: "li-1", treatmentPhaseId: "ph-1", procedure: "Consult", tooth: null, feeEgp: 500 }],
+  });
+  assert.equal(inv.appointmentId, "a-2");
+  assert.equal(inv.status, "void");
+  assert.equal(inv.voidedAt, "2026-11-18T10:00:00.000Z");
+  assert.equal(inv.items[0].treatmentPhaseId, "ph-1");
 });

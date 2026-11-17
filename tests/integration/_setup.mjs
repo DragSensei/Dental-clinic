@@ -44,10 +44,25 @@ export async function createUserWithSession(role, suffix = "") {
   });
 
   // 2. Set the designated role and emailVerified
-  await prisma.user.update({
+  const updatedUser = await prisma.user.update({
     where: { email },
     data: { role, emailVerified: true },
   });
+
+  let doctorId;
+  if (role === "doctor") {
+    const doctor = await prisma.doctor.create({
+      data: {
+        id: `${RUN_ID}-doc${uniqueTag}`,
+        userId: updatedUser.id,
+        name,
+        specialty: "General Dentistry",
+        bio: "Automated integration test clinician",
+        status: "active",
+      },
+    });
+    doctorId = doctor.id;
+  }
 
   // 3. Sign in to obtain session cookie
   const res = await auth.api.signInEmail({
@@ -70,9 +85,11 @@ export async function createUserWithSession(role, suffix = "") {
   }
 
   return {
+    id: updatedUser.id,
     email,
     name,
     role,
+    doctorId,
     cookie: cookieHeader,
   };
 }

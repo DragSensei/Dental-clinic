@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { HttpError, isStaff, requireSession } from "@/lib/authz";
+import { HttpError, isFrontDesk, requireDoctorRecord, requireSession } from "@/lib/authz";
 import { toErrorResponse } from "@/lib/http";
 import { CLINIC_TIME_ZONE, clinicInstant } from "@/lib/clinic-time";
 import { auth } from "@/lib/auth";
@@ -8,6 +8,19 @@ import { calendarSyncSchema } from "@/lib/clinic-schemas";
 
 function toGoogleCalendarDate(d: Date): string {
   return d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const user = await requireSession(request);
+    const googleAccount = await prisma.account.findFirst({
+      where: { userId: user.id, providerId: "google" },
+      select: { id: true },
+    });
+    return NextResponse.json({ connected: Boolean(googleAccount) });
+  } catch (err) {
+    return toErrorResponse(err);
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -29,8 +42,20 @@ export async function POST(request: NextRequest) {
 
     if (appointmentId) {
       const appt = await prisma.appointment.findUnique({ where: { id: appointmentId } });
-      if (!appt || (!isStaff(user) && appt.email.toLowerCase() !== user.email.toLowerCase())) {
+      if (!appt) {
         throw new HttpError(404, "not_found");
+      }
+      if (user.role === "patient") {
+        if (appt.email.toLowerCase() !== user.email.toLowerCase()) {
+          throw new HttpError(404, "not_found");
+        }
+      } else if (user.role === "doctor") {
+        const doctor = await requireDoctorRecord(user);
+        if (appt.doctorId !== doctor.id) {
+          throw new HttpError(403, "forbidden");
+        }
+      } else if (!isFrontDesk(user)) {
+        throw new HttpError(403, "forbidden");
       }
     }
 

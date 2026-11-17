@@ -1,4 +1,8 @@
 import type { Dictionary } from "./en";
+import { doctorScheduleAr } from "./doctor-schedule-ar";
+import { doctorChartAr } from "./doctor-chart-ar";
+import { doctorCareAr } from "./doctor-care-ar";
+import { receptionistAr } from "./receptionist-ar";
 
 // Arabic copy is typed against the English dictionary, so a missing or renamed key fails type checking.
 export const ar: Dictionary = {
@@ -685,6 +689,7 @@ export const ar: Dictionary = {
       role: "الدور",
       roleAll: "جميع الأدوار",
       roleDoctor: "الأطباء",
+      roleReceptionist: "موظفو الاستقبال",
       rolePatient: "المرضى",
       roleAdmin: "المسؤولون",
       status: "الحالة",
@@ -767,7 +772,12 @@ export const ar: Dictionary = {
   },
   status: {
     confirmed: "مؤكد",
+    checked_in: "تم تسجيل الحضور",
+    in_progress: "جارٍ الكشف",
+    completed: "مكتمل",
+    no_show: "لم يحضر",
     cancelled: "ملغى",
+    void: "ملغاة",
   },
   errors: {
     service_clinician_mismatch: "اختر خدمة وطبيبًا متاحين.",
@@ -782,6 +792,17 @@ export const ar: Dictionary = {
     invalid_doctor: "أدخل بيانات الطبيب واختر خدمة صالحة واحدة على الأقل.",
     doctor_not_found: "الطبيب غير موجود.",
     doctor_service_blocked: "لهذا الطبيب مواعيد مؤكدة لخدمة تقوم بإزالتها.",
+    cancellation_policy_locked: "الإلغاء مقفل وفق سياسة العيادة.",
+    cancellation_window: "لا يمكن إلغاء الموعد أو إعادة جدولته إلكترونيًا قبل أقل من 24 ساعة.",
+    invalid_transition: "لا يمكن تنفيذ هذا التغيير في الحالة الحالية.",
+    phase_invoiced: "لا يمكن حذف مرحلة علاجية مرتبطة بفاتورة صادرة.",
+    forbidden: "ليس لديك صلاحية لتنفيذ هذا الإجراء.",
+    already_paid: "تم سداد هذه الفاتورة بالفعل.",
+    invoice_not_found: "الفاتورة غير موجودة.",
+    plan_not_found: "خطة العلاج غير موجودة.",
+    already_approved: "تم اعتماد خطة العلاج هذه بالفعل.",
+    invalid_reference: "تعذّر العثور على أحد السجلات المرتبطة في العيادة.",
+    rate_limited: "تم إرسال عدد كبير من الطلبات. يرجى الانتظار والمحاولة مجددًا.",
     service_removed: "هذه الخدمة التجريبية لم تعد متاحة. اختر خدمة أخرى.",
     clinician_unavailable: "الطبيب المختار لم يعد متاحًا لهذه الخدمة. اختر طبيبًا آخر.",
     clinician_mismatch: "الطبيب الذي اخترته لا يقدم هذه الخدمة. اختر طبيبًا يقدمها.",
@@ -795,6 +816,12 @@ export const ar: Dictionary = {
     password_mismatch: "كلمتا المرور غير متطابقتين.",
     login_invalid: "لا يوجد حساب تجريبي مطابق. أنشئ حسابًا في هذه الجلسة أولًا.",
   },
+  doctor: {
+    schedule: doctorScheduleAr,
+    chart: doctorChartAr,
+    care: doctorCareAr,
+  },
+  receptionist: receptionistAr,
   patient: {
     nav: {
       portalTitle: "بوابة المريض",

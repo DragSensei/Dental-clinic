@@ -1,0 +1,26 @@
+export const doctorScheduleEn = {
+  portalTitle: "Doctor Workspace",
+  navAriaLabel: "Doctor portal navigation",
+  overview: "Overview",
+  schedule: "Schedule",
+  patients: "Patients",
+  hours: "Working Hours",
+  roleLabel: "Attending Doctor",
+  signOut: "Sign out",
+  loading: "Loading doctor workspace…",
+  overviewTitle: "Today's Clinical Schedule",
+  overviewSubtitle: "Review your queue, medical alerts, and active chairside visits.",
+  startVisit: "Start Visit",
+  completeVisit: "Complete Visit",
+  markNoShow: "Mark No Show",
+  openChart: "Open Patient Chart",
+  medicalAlertBadge: "Medical Alert",
+  workingHoursTitle: "My Weekly Clinic Hours",
+  workingHoursNote: "Read-only schedule managed by clinic administration.",
+  emptyAppointments: "No appointments scheduled for this period.",
+  calendarTitle: "Doctor Calendar",
+  googleConnectPrompt: "Connect Google Calendar for automatic visit reminders",
+  googleConnectedBadge: "Google Calendar Connected",
+};
+
+export type DoctorScheduleDict = typeof doctorScheduleEn;

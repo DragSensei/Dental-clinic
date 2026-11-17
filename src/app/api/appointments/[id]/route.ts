@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  ClinicError,
   cancelAppointment,
   rescheduleAppointment,
   confirmAppointmentAttendance,
 } from "@/lib/clinic-db";
-import { requireSession, isStaff } from "@/lib/authz";
+import { requireSession, requireDoctorRecord, isStaff, HttpError } from "@/lib/authz";
 import { toErrorResponse } from "@/lib/http";
+import prisma from "@/lib/prisma";
 import { patchAppointmentSchema } from "@/lib/clinic-schemas";
 import { toAppointmentDTO } from "@/lib/clinic-mappers";
 
@@ -19,9 +21,23 @@ export async function PATCH(
     const body = await request.json();
     const parsed = patchAppointmentSchema.parse(body);
 
+    if (user.role === "doctor") {
+      const doctor = await requireDoctorRecord(user);
+      const existing = await prisma.appointment.findUnique({
+        where: { id },
+        select: { doctorId: true },
+      });
+      if (!existing) {
+        throw new ClinicError("appointment_not_found");
+      }
+      if (existing.doctorId !== doctor.id) {
+        throw new HttpError(403, "forbidden");
+      }
+    }
+
     let appointment;
     if (parsed.action === "cancel") {
-      appointment = await cancelAppointment(id, isStaff(user), user.email);
+      appointment = await cancelAppointment(id, user.role, user.email);
     } else if (parsed.action === "reschedule") {
       appointment = await rescheduleAppointment(id, parsed.date, parsed.time, isStaff(user), user.email);
     } else {

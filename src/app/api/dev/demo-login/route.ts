@@ -6,12 +6,13 @@ import { checkRateLimitDb, getClientIp } from "@/lib/rate-limit";
 import { z, ZodError } from "zod";
 
 const demoLoginSchema = z.object({
-  role: z.enum(["admin", "doctor", "patient"]),
+  role: z.enum(["admin", "doctor", "receptionist", "patient"]),
 });
 
 const ROLE_EMAILS: Record<string, string> = {
   admin: "admin@bluehaven.example",
   doctor: "drlaylahassan@bluehaven.example",
+  receptionist: "receptionist@bluehaven.example",
   patient: "mariam.a@example.com",
 };
 
