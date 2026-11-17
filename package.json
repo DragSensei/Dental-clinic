@@ -460,6 +460,117 @@
         ],
         "src/components/emails/verify-email.tsx": [
           "/admin/login"
+        ],
+        "src/components/shared/clinic-big-calendar.tsx": [
+          "/login"
+        ],
+        "src/components/shared/fdi-dental-chart.tsx": [
+          "/login"
+        ],
+        "src/components/shadcn-big-calendar/shadcn-big-calendar.ts": [
+          "/login"
+        ],
+        "src/features/patient/patient-google-banner.tsx": [
+          "/login"
+        ],
+        "src/app/(app)/doctor/layout.tsx": [
+          "/"
+        ],
+        "src/app/(app)/doctor/page.tsx": [
+          "/login"
+        ],
+        "src/app/(app)/doctor/overview/page.tsx": [
+          "/login"
+        ],
+        "src/app/(app)/doctor/schedule/page.tsx": [
+          "/login"
+        ],
+        "src/app/(app)/doctor/hours/page.tsx": [
+          "/login"
+        ],
+        "src/app/(app)/doctor/patients/[email]/page.tsx": [
+          "/login"
+        ],
+        "src/features/doctor/doctor-sidebar-context.ts": [
+          "/login"
+        ],
+        "src/features/doctor/doctor-navigation.tsx": [
+          "/login"
+        ],
+        "src/features/doctor/doctor-navigation-client.tsx": [
+          "/login"
+        ],
+        "src/features/doctor/doctor-layout-shell.tsx": [
+          "/login"
+        ],
+        "src/features/doctor/doctor-working-hours.tsx": [
+          "/login"
+        ],
+        "src/features/doctor/doctor-overview.tsx": [
+          "/login"
+        ],
+        "src/features/doctor/doctor-schedule.tsx": [
+          "/login"
+        ],
+        "src/features/doctor/doctor-patient-chart.tsx": [
+          "/login"
+        ],
+        "src/features/doctor/doctor-treatment-plan-editor.tsx": [
+          "/login"
+        ],
+        "src/features/doctor/doctor-care-section.tsx": [
+          "/login"
+        ],
+        "src/app/(app)/receptionist/layout.tsx": [
+          "/"
+        ],
+        "src/app/(app)/receptionist/page.tsx": [
+          "/login"
+        ],
+        "src/app/(app)/receptionist/overview/page.tsx": [
+          "/login"
+        ],
+        "src/app/(app)/receptionist/schedule/page.tsx": [
+          "/login"
+        ],
+        "src/app/(app)/receptionist/patients/page.tsx": [
+          "/login"
+        ],
+        "src/app/(app)/receptionist/billing/page.tsx": [
+          "/login"
+        ],
+        "src/features/receptionist/receptionist-sidebar-context.ts": [
+          "/login"
+        ],
+        "src/features/receptionist/receptionist-navigation.tsx": [
+          "/login"
+        ],
+        "src/features/receptionist/receptionist-navigation-client.tsx": [
+          "/login"
+        ],
+        "src/features/receptionist/receptionist-layout-shell.tsx": [
+          "/login"
+        ],
+        "src/features/receptionist/receptionist-shared.tsx": [
+          "/login"
+        ],
+        "src/features/receptionist/receptionist-overview.tsx": [
+          "/login"
+        ],
+        "src/features/receptionist/receptionist-booking-dialog.tsx": [
+          "/login"
+        ],
+        "src/features/receptionist/receptionist-schedule.tsx": [
+          "/login"
+        ],
+        "src/features/receptionist/receptionist-patients.tsx": [
+          "/login"
+        ],
+        "src/features/receptionist/receptionist-invoice-dialog.tsx": [
+          "/login"
+        ],
+        "src/features/receptionist/receptionist-billing.tsx": [
+          "/login"
         ]
       }
     }
