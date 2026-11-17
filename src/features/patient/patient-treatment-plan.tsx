@@ -42,23 +42,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { SignaturePad } from "@/components/shared/signature-pad";
-
-// Styling classes mapped outside className attributes to adhere cleanly to lint standards
-const toothStatusStyles: Record<ToothStatus, string> = {
-  urgent: "bg-destructive/15 text-destructive hover:bg-destructive/25",
-  restorative: "bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25",
-  elective: "bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25",
-  treated: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25",
-  healthy: "bg-muted text-muted-foreground hover:bg-muted/70",
-};
-
-const legendDotStyles: Record<ToothStatus, string> = {
-  urgent: "bg-destructive",
-  restorative: "bg-amber-500",
-  elective: "bg-sky-500",
-  treated: "bg-emerald-500",
-  healthy: "bg-muted-foreground/30",
-};
+import { FdiDentalChart } from "@/components/shared/fdi-dental-chart";
 
 const toothStatusBadgeVariants: Record<ToothStatus, "destructive" | "secondary" | "outline" | "success" | "default"> = {
   urgent: "destructive",
@@ -67,11 +51,6 @@ const toothStatusBadgeVariants: Record<ToothStatus, "destructive" | "secondary" 
   treated: "success",
   healthy: "outline",
 };
-
-const UPPER_RIGHT_QUAD = [18, 17, 16, 15, 14, 13, 12, 11] as const;
-const UPPER_LEFT_QUAD = [21, 22, 23, 24, 25, 26, 27, 28] as const;
-const LOWER_RIGHT_QUAD = [48, 47, 46, 45, 44, 43, 42, 41] as const;
-const LOWER_LEFT_QUAD = [31, 32, 33, 34, 35, 36, 37, 38] as const;
 
 export function PatientTreatmentPlan() {
   const { signedInEmail, name } = useSession();
@@ -234,38 +213,6 @@ export function PatientTreatmentPlan() {
       : schedulePhase.title
     : "";
 
-  const renderToothQuadrant = (nums: readonly number[]) => (
-    <div className="flex gap-1 sm:gap-1.5">
-      {nums.map((num) => {
-        const tooth = getToothRecord(num);
-        const isSelected = selectedToothNumber === num;
-        const toothTitle = tooth.label
-          ? `${interpolate(t.patient.treatment.toothNumberTitle, { number: num })} — ${tooth.label}`
-          : interpolate(t.patient.treatment.toothNumberTitle, { number: num });
-        return (
-          <motion.button
-            key={num}
-            type="button"
-            whileHover={{ scale: 1.06 }}
-            whileTap={{ scale: 0.96 }}
-            onClick={() => setSelectedToothNumber(num)}
-            className={cn(
-              "min-h-11 min-w-11 relative flex flex-col items-center justify-center rounded-lg text-xs font-semibold transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              toothStatusStyles[tooth.status],
-              isSelected && "ring-2 ring-primary ring-offset-2 scale-105 z-10 shadow-md font-bold"
-            )}
-            title={`${toothTitle} - ${tooth.condition}`}
-          >
-            <span className="text-[11px] leading-tight">{num}</span>
-            {tooth.status !== "healthy" && (
-              <span className="size-1.5 rounded-full bg-current mt-0.5" />
-            )}
-          </motion.button>
-        );
-      })}
-    </div>
-  );
-
   return (
     <MotionConfig reducedMotion="user">
       <div className="max-w-7xl space-y-8">
@@ -406,61 +353,25 @@ export function PatientTreatmentPlan() {
           </div>
         </CardHeader>
         <CardContent className="space-y-6">
-          {/* Status Color Legend */}
-          <div className="flex flex-wrap items-center justify-center gap-3 rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground">
-            <span className="font-semibold text-foreground">{t.patient.treatment.legendLabel}</span>
-            <div className="flex items-center gap-1.5">
-              <span className={cn("size-3 rounded-full", legendDotStyles.urgent)} />
-              <span>{t.patient.treatment.statusUrgent}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className={cn("size-3 rounded-full", legendDotStyles.restorative)} />
-              <span>{t.patient.treatment.statusRestorative}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className={cn("size-3 rounded-full", legendDotStyles.elective)} />
-              <span>{t.patient.treatment.statusElective}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className={cn("size-3 rounded-full", legendDotStyles.treated)} />
-              <span>{t.patient.treatment.statusTreated}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className={cn("size-3 rounded-full", legendDotStyles.healthy)} />
-              <span>{t.patient.treatment.statusHealthy}</span>
-            </div>
-          </div>
-
-          {/* Dental Arches Grid (FDI anatomy stays left-to-right regardless of document dir) */}
-          <div dir="ltr" className="space-y-6 overflow-x-auto pb-2">
-            {/* Maxilla (Upper Jaw) */}
-            <div className="space-y-2 min-w-[580px]">
-              <div className="flex items-center justify-between px-1 text-xs font-semibold text-muted-foreground">
-                <span>{t.patient.treatment.upperRightQ1}</span>
-                <span className="text-foreground uppercase tracking-wider">{t.patient.treatment.upperJaw}</span>
-                <span>{t.patient.treatment.upperLeftQ2}</span>
-              </div>
-              <div className="flex items-center justify-center gap-1.5 sm:gap-2">
-                {renderToothQuadrant(UPPER_RIGHT_QUAD)}
-                <div className="h-10 w-px bg-border/80 mx-1 shrink-0" />
-                {renderToothQuadrant(UPPER_LEFT_QUAD)}
-              </div>
-            </div>
-
-            {/* Mandible (Lower Jaw) */}
-            <div className="space-y-2 min-w-[580px]">
-              <div className="flex items-center justify-between px-1 text-xs font-semibold text-muted-foreground">
-                <span>{t.patient.treatment.lowerRightQ4}</span>
-                <span className="text-foreground uppercase tracking-wider">{t.patient.treatment.lowerJaw}</span>
-                <span>{t.patient.treatment.lowerLeftQ3}</span>
-              </div>
-              <div className="flex items-center justify-center gap-1.5 sm:gap-2">
-                {renderToothQuadrant(LOWER_RIGHT_QUAD)}
-                <div className="h-10 w-px bg-border/80 mx-1 shrink-0" />
-                {renderToothQuadrant(LOWER_LEFT_QUAD)}
-              </div>
-            </div>
-          </div>
+          <FdiDentalChart
+            teeth={plan.teeth}
+            selectedToothNumber={selectedToothNumber}
+            onSelectTooth={setSelectedToothNumber}
+            statusLabels={toothStatusLabels}
+            upperArchLabel={t.patient.treatment.upperJaw}
+            lowerArchLabel={t.patient.treatment.lowerJaw}
+            upperRightLabel={t.patient.treatment.upperRightQ1}
+            upperLeftLabel={t.patient.treatment.upperLeftQ2}
+            lowerRightLabel={t.patient.treatment.lowerRightQ4}
+            lowerLeftLabel={t.patient.treatment.lowerLeftQ3}
+            legendTitle={t.patient.treatment.legendLabel}
+            defaultCondition={t.patient.treatment.healthyConditionDefault}
+            formatToothTitle={(num, label) =>
+              label
+                ? `${interpolate(t.patient.treatment.toothNumberTitle, { number: num })} — ${label}`
+                : interpolate(t.patient.treatment.toothNumberTitle, { number: num })
+            }
+          />
 
           {/* Interactive Tooth Inspector Card */}
           <div className="rounded-xl bg-brand-subtle/40 p-4 sm:p-5">
