@@ -124,6 +124,7 @@ export type ClinicBigCalendarProps = {
   onAppointmentSynced?: (appointmentId: string, eventId?: string | null) => void;
   showDoctor?: boolean;
   showPhone?: boolean;
+  primaryLabel?: "patient" | "service";
   showLegend?: boolean;
   showMiniCalendar?: boolean;
   showGoogleSyncBar?: boolean;
@@ -139,6 +140,8 @@ export type ClinicBigCalendarProps = {
 
 type ClinicCalendarEventMeta = {
   appointment: Appointment;
+  primaryTitle: string;
+  primaryLabel: "patient" | "service";
   serviceTitle: string;
   doctorName: string;
   durationMinutes: number;
@@ -691,7 +694,7 @@ function TransposedScheduleGrid({
                           insetInlineStart: `${offsetPct}%`,
                           width: `${widthPct}%`,
                         }}
-                        aria-label={`${appt.patientName} · ${meta.formattedTime} · ${meta.serviceTitle} · ${meta.statusLabel}`}
+                        aria-label={`${meta.primaryTitle} · ${meta.formattedTime} · ${meta.primaryLabel === "service" ? meta.doctorName : meta.serviceTitle} · ${meta.statusLabel}`}
                         className={cn(
                           "absolute z-10 flex min-h-11 flex-col justify-between overflow-hidden rounded-xl border px-2.5 py-1.5 text-start shadow-xs transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                           getAppointmentCardClasses(appt.status, isSelected)
@@ -699,7 +702,7 @@ function TransposedScheduleGrid({
                       >
                         <div className="flex w-full items-center justify-between gap-1.5">
                           <span className="truncate text-xs font-semibold text-foreground">
-                            {appt.patientName}
+                            {meta.primaryTitle}
                           </span>
                           <div className="flex shrink-0 items-center gap-1">
                             {meta.alert?.hasMedicalAlert && (
@@ -725,7 +728,13 @@ function TransposedScheduleGrid({
                             {meta.formattedTime}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span className="truncate">{meta.serviceTitle}</span>
+                          <span className="truncate">
+                            {meta.primaryLabel === "service"
+                              ? meta.showDoctor
+                                ? meta.doctorName
+                                : appt.date
+                              : meta.serviceTitle}
+                          </span>
                         </div>
 
                         <div className="flex w-full items-center justify-between gap-1.5 text-[11px]">
@@ -738,7 +747,7 @@ function TransposedScheduleGrid({
                             {meta.statusLabel}
                           </span>
                           <span className="flex min-w-0 items-center gap-1 truncate text-muted-foreground">
-                            {meta.showDoctor && (
+                            {meta.primaryLabel === "patient" && meta.showDoctor && (
                               <span className="inline-flex items-center gap-0.5 truncate">
                                 <Stethoscope aria-hidden="true" className="size-3 shrink-0" />
                                 <span className="truncate">{meta.doctorName}</span>
@@ -750,7 +759,7 @@ function TransposedScheduleGrid({
                                 <span className="truncate">{appt.phone}</span>
                               </span>
                             )}
-                            {!meta.showDoctor && !meta.showPhone && appt.calendarSynced && (
+                            {(meta.primaryLabel === "service" || (!meta.showDoctor && !meta.showPhone)) && appt.calendarSynced && (
                               <span className="inline-flex items-center gap-0.5 text-emerald-700 dark:text-emerald-400">
                                 <CheckCircle2 aria-hidden="true" className="size-3 shrink-0" />
                                 <span>{meta.syncedLabel}</span>
@@ -927,12 +936,11 @@ function CalendarToolbar(props: ToolbarProps<ClinicCalendarEvent>) {
 
 function MonthOrAgendaEvent({ event }: EventProps<ClinicCalendarEvent>) {
   const meta = event.resource;
-  const appt = meta.appointment;
   return (
     <div className="flex items-center justify-between gap-1 text-xs leading-tight">
       <span className="truncate font-medium">
         <span className="tabular-nums opacity-85">{meta.formattedTime}</span>{" "}
-        {appt.patientName}
+        {meta.primaryTitle}
       </span>
       {meta.alert?.hasMedicalAlert && (
         <AlertTriangle
@@ -951,7 +959,7 @@ function AgendaEventRow({ event }: EventProps<ClinicCalendarEvent>) {
     <div className="flex flex-wrap items-center justify-between gap-2 py-1">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-foreground">{appt.patientName}</span>
+          <span className="font-semibold text-foreground">{meta.primaryTitle}</span>
           <Badge variant="outline" className={getAppointmentStatusBadgeClass(appt.status)}>
             {meta.statusLabel}
           </Badge>
@@ -963,8 +971,11 @@ function AgendaEventRow({ event }: EventProps<ClinicCalendarEvent>) {
           )}
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          {meta.serviceTitle}
-          {meta.showDoctor ? ` · ${meta.doctorName}` : ""}
+          {meta.primaryLabel === "service"
+            ? meta.showDoctor
+              ? meta.doctorName
+              : ""
+            : `${meta.serviceTitle}${meta.showDoctor ? ` · ${meta.doctorName}` : ""}`}
           {meta.showPhone && appt.phone ? ` · ${appt.phone}` : ""}
         </p>
       </div>
@@ -1171,6 +1182,7 @@ export function ClinicBigCalendar({
   onAppointmentSynced,
   showDoctor = false,
   showPhone = false,
+  primaryLabel = "patient",
   showLegend = true,
   showMiniCalendar = true,
   showGoogleSyncBar = true,
@@ -1236,13 +1248,20 @@ export function ClinicBigCalendar({
       const statusLabel = t.status[appt.status] ?? appt.status;
       const formattedTime = formatTime(appt.time);
 
+      const primaryTitle = primaryLabel === "service" ? serviceTitle : appt.patientName;
+
       return {
         id: appt.id,
-        title: `${appt.patientName} · ${serviceTitle}`,
+        title:
+          primaryLabel === "service"
+            ? `${serviceTitle} · ${doctorName}`
+            : `${appt.patientName} · ${serviceTitle}`,
         start,
         end,
         resource: {
           appointment: appt,
+          primaryTitle,
+          primaryLabel,
           serviceTitle,
           doctorName,
           durationMinutes,
@@ -1266,6 +1285,7 @@ export function ClinicBigCalendar({
     alertsByEmail,
     t.status,
     formatTime,
+    primaryLabel,
     showDoctor,
     showPhone,
     selectedAppointmentId,
