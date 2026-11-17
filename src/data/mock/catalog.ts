@@ -720,6 +720,17 @@ export const demoAccounts: readonly Account[] = Object.freeze([
   },
 ]);
 
+// ponytail: kept separate from AccountRole/demoAccounts until Stage C widens AccountRole & updates admin-accounts.tsx
+export const demoReceptionistAccount = Object.freeze({
+  id: "account-rec-1",
+  name: "Nadia Mansour",
+  email: "receptionist@bluehaven.example",
+  phone: "+20 00 0000 0010",
+  role: "receptionist" as const,
+  status: "active" as AccountStatus,
+  createdAt: "2026-02-01",
+});
+
 // FDI 32-teeth catalog generator
 const fdiToothLabels: Record<number, string> = {
   18: "Upper Right 3rd Molar (Wisdom)",
