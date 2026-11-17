@@ -534,11 +534,16 @@ export function PatientTreatmentPlan() {
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Accordion Phased Breakdown */}
-          <Accordion defaultValue={plan.phases[0] ? [plan.phases[0].id] : []} className="w-full">
+          <Accordion
+            key={`${plan.id}:${plan.phases[0]?.id ?? "none"}`}
+            defaultValue={plan.phases[0] ? [plan.phases[0].id] : []}
+            className="w-full"
+          >
             {plan.phases.map((phase) => {
               const isScheduled = Boolean(phase.scheduledAppointmentId);
               const service = clinic.services.find((s) => s.id === phase.serviceId);
               const serviceTitle = service ? localizedService(service, locale).title : phase.title;
+              const phaseHeading = phase.title?.trim() || serviceTitle;
               const phasePriorityLabel = priorityLabels[phase.priority.toLowerCase()] ?? phase.priority;
 
               return (
@@ -551,9 +556,10 @@ export function PatientTreatmentPlan() {
                         </div>
                         <div>
                           <span className="font-semibold text-foreground text-sm sm:text-base">
-                            {serviceTitle}
+                            {phaseHeading}
                           </span>
                           <span className="text-xs text-muted-foreground block">
+                            {service && phaseHeading !== serviceTitle ? `${serviceTitle} · ` : ""}
                             {interpolate(t.patient.treatment.phasePriorityDuration, {
                               priority: phasePriorityLabel,
                               minutes: phase.durationMinutes,
@@ -620,6 +626,7 @@ export function PatientTreatmentPlan() {
 
                       {!isScheduled && (
                         <Button
+                          type="button"
                           variant="accent"
                           size="sm"
                           onClick={() => handleOpenScheduleModal(phase)}

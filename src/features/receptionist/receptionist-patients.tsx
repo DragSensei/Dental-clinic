@@ -137,9 +137,12 @@ export function ReceptionistPatients() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">{copy.patientsSubtitle}</p>
         </div>
-        <Badge variant="outline" className="w-fit gap-1.5 text-xs">
-          <ShieldCheck aria-hidden="true" className="size-3.5" />
-          {copy.clinicalReadOnlyHint}
+        <Badge
+          variant="outline"
+          className="h-auto w-fit max-w-full shrink whitespace-normal py-1.5 text-start text-xs leading-snug"
+        >
+          <ShieldCheck aria-hidden="true" className="size-3.5 shrink-0" />
+          <span>{copy.clinicalReadOnlyHint}</span>
         </Badge>
       </header>
 

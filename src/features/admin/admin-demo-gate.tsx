@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowRight, ShieldCheck, Sparkles } from "lucide-react";
 import type { ErrorKey } from "@/i18n/dictionaries";
 import { useI18n } from "@/i18n/locale-provider";
@@ -82,7 +81,6 @@ export function AdminDemoGate({
   onSignUp?: (account: DemoAccount) => void;
   onSignIn?: (email: string, role?: AccountRole) => void;
 } = {}) {
-  const router = useRouter();
   const { t } = useI18n();
   const copy = t.admin.gate;
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -102,11 +100,10 @@ export function AdminDemoGate({
         setError(status && status >= 500 ? "submit_failed" : "login_invalid");
         return;
       }
-      router.refresh();
       const sessionRes = await authClient.getSession();
       const role = (sessionRes?.data?.user as { role?: AccountRole } | undefined)?.role || "patient";
       onSignIn?.(email, role);
-      router.replace(getDashboardRoute(role));
+      window.location.assign(getDashboardRoute(role));
     } catch {
       setError("submit_failed");
     }
@@ -137,9 +134,8 @@ export function AdminDemoGate({
         setError(status && status >= 500 ? "submit_failed" : "signup_duplicate");
         return;
       }
-      router.refresh();
       onSignUp?.({ email, role: "patient", ...(name ? { name } : {}) });
-      router.replace(getDashboardRoute("patient"));
+      window.location.assign(getDashboardRoute("patient"));
     } catch {
       setError("submit_failed");
     }
