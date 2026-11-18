@@ -44,6 +44,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { SignaturePad } from "@/components/shared/signature-pad";
 import { FdiDentalChart } from "@/components/shared/fdi-dental-chart";
 
@@ -160,9 +161,7 @@ export function PatientTreatmentPlan() {
             {t.patient.treatment.subtitle}
           </p>
         </div>
-        <Card className="border-border bg-card p-8 text-center text-sm text-muted-foreground animate-pulse">
-          {t.system.loading}...
-        </Card>
+        <Skeleton label={t.system.loading} className="h-24 w-full rounded-2xl border border-border" />
       </div>
     );
   }
@@ -383,7 +382,11 @@ export function PatientTreatmentPlan() {
                     <span className="text-muted-foreground">{t.patient.treatment.roadmapCompletion}</span>
                     <span className="text-brand-primary">{pricingTotals.progressPercent}%</span>
                   </div>
-                  <Progress value={pricingTotals.progressPercent} className="h-3 w-full bg-muted" />
+                  <Progress
+                    aria-label={t.patient.treatment.roadmapCompletion}
+                    value={pricingTotals.progressPercent}
+                    className="h-3 w-full bg-muted"
+                  />
                   <div className="flex justify-between text-xs text-muted-foreground pt-1">
                     <span>{t.patient.treatment.phaseShort1}</span>
                     <span>{t.patient.treatment.phaseShort2}</span>
@@ -683,10 +686,10 @@ export function PatientTreatmentPlan() {
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs sm:text-sm font-medium">
+              <span id="treatment-signature-label" className="block text-xs sm:text-sm font-medium text-foreground">
                 {t.patient.treatment.signatureLabel}
-              </Label>
-              <div className="rounded-xl border border-border bg-card p-2">
+              </span>
+              <div role="group" aria-labelledby="treatment-signature-label" className="rounded-xl border border-border bg-card p-2">
                 <SignaturePad
                   value={approvalSignature}
                   onChange={setApprovalSignature}
@@ -798,26 +801,27 @@ export function PatientTreatmentPlan() {
 
               {/* Date Selection */}
               <div className="space-y-2">
-                <Label className="text-xs sm:text-sm font-medium">{t.patient.treatment.chooseDateStep}</Label>
-                <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-1">
+                <span id="phase-date-step-label" className="block text-xs sm:text-sm font-medium text-foreground">{t.patient.treatment.chooseDateStep}</span>
+                <div role="group" aria-labelledby="phase-date-step-label" className="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-1">
                   {availablePhaseDates.length > 0 ? (
                     availablePhaseDates.map((date) => (
-                      <button
+                      <Button
                         key={date}
                         type="button"
+                        variant={selectedDate === date ? "default" : "secondary"}
+                        size="sm"
+                        aria-pressed={selectedDate === date}
                         onClick={() => {
                           setSelectedDate(date);
                           setSelectedTimeSlot(null);
                         }}
                         className={cn(
-                          "min-h-11 min-w-11 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-                          selectedDate === date
-                            ? "bg-primary text-primary-foreground ring-2 ring-primary"
-                            : "bg-muted text-foreground hover:bg-muted/70"
+                          "min-h-11 min-w-11 rounded-lg px-3 py-1.5 text-xs font-medium",
+                          selectedDate === date && "ring-2 ring-primary"
                         )}
                       >
                         {formatDate(date, { weekday: "short", month: "short", day: "numeric" })}
-                      </button>
+                      </Button>
                     ))
                   ) : (
                     <span className="text-xs text-muted-foreground py-2">
@@ -830,26 +834,27 @@ export function PatientTreatmentPlan() {
               {/* Time Slots */}
               {selectedDate && (
                 <div className="space-y-2">
-                  <Label className="text-xs sm:text-sm font-medium">{t.patient.treatment.chooseSlotStep}</Label>
-                  <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-1">
+                  <span id="phase-slot-step-label" className="block text-xs sm:text-sm font-medium text-foreground">{t.patient.treatment.chooseSlotStep}</span>
+                  <div role="group" aria-labelledby="phase-slot-step-label" className="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-1">
                     {availablePhaseSlots.length > 0 ? (
                       availablePhaseSlots.map((slot) => {
                         const isChosen = selectedTimeSlot?.time === slot.time && selectedTimeSlot?.doctorId === slot.doctorId;
                         return (
-                          <button
+                          <Button
                             key={`${slot.doctorId}-${slot.time}`}
                             type="button"
+                            variant={isChosen ? "default" : "secondary"}
+                            size="sm"
+                            aria-pressed={isChosen}
                             onClick={() => setSelectedTimeSlot(slot)}
                             className={cn(
-                              "min-h-11 min-w-11 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-                              isChosen
-                                ? "bg-primary text-primary-foreground ring-2 ring-primary"
-                                : "bg-muted text-foreground hover:bg-muted/70"
+                              "min-h-11 min-w-11 h-auto flex-col rounded-lg px-3 py-1.5 text-xs font-medium",
+                              isChosen && "ring-2 ring-primary"
                             )}
                           >
                             <span>{formatTime(slot.time)}</span>
                             <span className="block text-[10px] opacity-75">{slot.doctorName}</span>
-                          </button>
+                          </Button>
                         );
                       })
                     ) : (

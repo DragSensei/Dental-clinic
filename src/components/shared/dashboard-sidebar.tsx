@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { MotionConfig, motion } from "motion/react";
 import { LogOut, PanelLeftClose, PanelLeftOpen, User, type LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { DashboardBottomNav } from "./dashboard-bottom-nav";
 import type { BottomNavItem } from "@/components/ui/bottom-nav-bar";
 
@@ -85,13 +86,15 @@ export function DashboardSidebar({
                 {workspaceLabel}
               </span>
             )}
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={onToggle}
               aria-expanded={!collapsed}
               aria-label={collapsed ? expandLabel : collapseLabel}
               title={collapsed ? expandTitle : collapseTitle}
-              className="grid size-10 min-h-11 min-w-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="size-10 min-h-11 min-w-11 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
             >
               <span className="sr-only">{collapsed ? expandLabel : collapseLabel}</span>
               {collapsed ? (
@@ -99,7 +102,7 @@ export function DashboardSidebar({
               ) : (
                 <PanelLeftClose aria-hidden="true" className="size-5 rtl:-scale-x-100" />
               )}
-            </button>
+            </Button>
           </div>
 
           <nav
@@ -153,7 +156,7 @@ export function DashboardSidebar({
             {collapsed ? (
               <div className="flex flex-col items-center gap-2">
                 <div
-                  className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary font-semibold text-sm"
+                  className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/15 text-brand-link font-semibold text-sm"
                   title={signedInEmail ?? undefined}
                   aria-label={signedInEmail ?? undefined}
                 >
@@ -164,22 +167,24 @@ export function DashboardSidebar({
                   )}
                 </div>
                 {onSignOut && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon"
                     onClick={onSignOut}
                     title={signOutLabel}
                     aria-label={signOutLabel}
-                    className="grid size-10 min-h-11 min-w-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                    className="size-10 min-h-11 min-w-11 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
                   >
                     <LogOut aria-hidden="true" className="size-4 rtl:-scale-x-100" />
                     <span className="sr-only">{signOutLabel}</span>
-                  </button>
+                  </Button>
                 )}
               </div>
             ) : (
               <div className="flex items-center gap-3 rounded-2xl border border-border/70 bg-muted/40 p-2.5">
                 <div
-                  className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary font-semibold text-sm"
+                  className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-brand-link font-semibold text-sm"
                   aria-hidden="true"
                 >
                   {signedInEmail || userDisplayName ? (
@@ -200,16 +205,18 @@ export function DashboardSidebar({
                   </p>
                 </div>
                 {onSignOut && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     onClick={onSignOut}
                     title={signOutLabel}
                     aria-label={signOutLabel}
-                    className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                    className="shrink-0 rounded-lg text-muted-foreground hover:bg-background hover:text-foreground"
                   >
                     <LogOut aria-hidden="true" className="size-4 rtl:-scale-x-100" />
                     <span className="sr-only">{signOutLabel}</span>
-                  </button>
+                  </Button>
                 )}
               </div>
             )}

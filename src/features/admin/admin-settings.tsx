@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { Clock, LogOut } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -88,30 +89,36 @@ export function AdminSettings({ clinic }: { clinic: ReturnType<typeof useClinic>
           </form>
           <AnimatePresence initial={false}>
             {windowError && (
-              <motion.p
+              <motion.div
                 key="window-error"
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.18, ease: "easeOut" }}
-                className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm font-medium text-destructive"
-                role="alert"
+                className="mt-4"
               >
-                {windowError}
-              </motion.p>
+                <Alert variant="destructive" className="border-destructive/30 bg-destructive/10">
+                  <AlertDescription className="text-sm font-medium text-destructive">
+                    {windowError}
+                  </AlertDescription>
+                </Alert>
+              </motion.div>
             )}
             {windowSaved && (
-              <motion.p
+              <motion.div
                 key="window-saved"
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.18, ease: "easeOut" }}
-                className="mt-4 rounded-lg border border-brand-border bg-brand-subtle p-3 text-sm font-medium"
-                aria-live="polite"
+                className="mt-4"
               >
-                {t.admin.settings.attendanceWindowSaved}
-              </motion.p>
+                <Alert role="status" aria-live="polite" className="border-brand-border bg-brand-subtle">
+                  <AlertDescription className="text-sm font-medium text-foreground">
+                    {t.admin.settings.attendanceWindowSaved}
+                  </AlertDescription>
+                </Alert>
+              </motion.div>
             )}
           </AnimatePresence>
         </Panel>
@@ -122,16 +129,19 @@ export function AdminSettings({ clinic }: { clinic: ReturnType<typeof useClinic>
         <p className="mt-3 text-sm text-muted-foreground">{t.admin.settings.styling}</p>
         <AnimatePresence initial={false}>
           {resetDone && (
-            <motion.p
+            <motion.div
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.18, ease: "easeOut" }}
-              className="mt-4 rounded-lg border border-brand-border bg-brand-subtle p-3 text-sm font-medium"
-              aria-live="polite"
+              className="mt-4"
             >
-              {t.admin.settings.resetDone}
-            </motion.p>
+              <Alert role="status" aria-live="polite" className="border-brand-border bg-brand-subtle">
+                <AlertDescription className="text-sm font-medium text-foreground">
+                  {t.admin.settings.resetDone}
+                </AlertDescription>
+              </Alert>
+            </motion.div>
           )}
         </AnimatePresence>
         <div className="mt-5 flex flex-wrap items-center gap-3">

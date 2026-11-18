@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { AlertTriangle, ArrowRight, CalendarCheck2, CheckCircle2, Search, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CalendarCheck2, CheckCircle2, Search, X } from "lucide-react";
 import { getAvailableDates, getAvailableSlots, hydrateAppointments } from "@/data/clinic-repository";
 import type { Appointment } from "@/data/mock/catalog";
 import { useClinic } from "@/data/use-clinic";
@@ -11,10 +11,13 @@ import { errorKeyFrom } from "@/i18n/errors";
 import { interpolate } from "@/i18n/format";
 import type { ErrorKey } from "@/i18n/dictionaries";
 import { useI18n } from "@/i18n/locale-provider";
+import { DataTable, type DataTableColumn, type DataTableSort } from "@/components/shared/data-table";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { AppCombobox } from "@/components/ui/combobox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
@@ -26,171 +29,177 @@ import {
 import { HoldButton } from "@/components/ui/hold-button";
 import { HistoryLink } from "@/components/shared/history-link";
 import { ScheduleCheckupDialog } from "@/components/shared/schedule-checkup-dialog";
-import { Empty, PageTitle, Panel, Status, field, labelClass, useDateLabel } from "@/features/admin/admin-ui";
+import { Empty, PageTitle, Panel, Status, useDateLabel } from "@/features/admin/admin-ui";
+import { filterAndSortAppointments } from "@/lib/clinic-view-filters";
 
 export function AppointmentRows({
   appointments,
   serviceFor,
   doctorFor,
+  sort,
+  onSortChange,
 }: {
   appointments: readonly Appointment[];
   serviceFor: (id: string) => string;
   doctorFor: (id: string) => string;
+  sort?: DataTableSort | null;
+  onSortChange?: (next: DataTableSort) => void;
 }) {
   const { locale, t } = useI18n();
   const dateLabel = useDateLabel();
-  if (!appointments.length) return <Empty>{t.admin.appointments.noMatch}</Empty>;
+
+  const columns = useMemo<DataTableColumn<Appointment>[]>(() => [
+    {
+      id: "patient",
+      header: t.admin.appointments.columns[0],
+      sortKey: onSortChange ? "patient" : undefined,
+      cellClassName: "break-words font-medium",
+      cell: (item) => (
+        <>
+          <div>{item.patientName}</div>
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            {item.reasonCategory === "checkup" && (
+              <Badge
+                variant="outline"
+                className="border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-[11px] font-normal"
+              >
+                <CalendarCheck2 className="size-3 me-1" />
+                {t.checkups.badge}
+              </Badge>
+            )}
+            {item.attendanceConfirmed && (
+              <Badge variant="success" className="text-[11px] font-normal">
+                Confirmed by Patient ✓
+              </Badge>
+            )}
+          </div>
+          {item.note && (
+            <p className="mt-1 max-w-[200px] truncate text-xs italic text-muted-foreground" title={item.note}>
+              &ldquo;{item.note}&rdquo;
+            </p>
+          )}
+        </>
+      ),
+    },
+    {
+      id: "service",
+      header: t.admin.appointments.columns[1],
+      cellClassName: "break-words",
+      cell: (item) => serviceFor(item.serviceId),
+    },
+    {
+      id: "doctor",
+      header: t.admin.appointments.columns[2],
+      cellClassName: "break-words",
+      cell: (item) => doctorFor(item.doctorId),
+    },
+    {
+      id: "dateTime",
+      header: t.admin.appointments.columns[3],
+      sortKey: onSortChange ? "date" : undefined,
+      numeric: true,
+      cell: (item) => `${dateLabel(item.date)} · ${item.time}`,
+    },
+    {
+      id: "status",
+      header: t.admin.appointments.columns[4],
+      cell: (item) => <Status status={item.status} />,
+    },
+    {
+      id: "actions",
+      header: t.admin.appointments.columns[5],
+      cell: (item) => (
+        <Link
+          className="group/link inline-flex min-h-11 min-w-11 items-center gap-1.5 font-medium text-brand-link underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          href={`/admin/appointments/${item.id}`}
+        >
+          <span>{t.admin.appointments.view}</span>
+          <ArrowRight aria-hidden="true" className="size-3.5 transition-transform duration-200 group-hover/link:translate-x-0.5 rtl:rotate-180 rtl:group-hover/link:-translate-x-0.5" />
+        </Link>
+      ),
+    },
+  ], [t.admin.appointments.columns, t.admin.appointments.view, t.checkups.badge, serviceFor, doctorFor, dateLabel, onSortChange]);
 
   return (
-    <>
-      <div className="grid min-w-0 gap-3 xl:hidden">
-        {appointments.map((item, index) => (
-          <motion.article
-            key={item.id}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              duration: 0.18,
-              delay: Math.min(index * 0.025, 0.15),
-              ease: "easeOut",
-            }}
-            whileHover={{ y: -2 }}
-            className="group min-w-0 rounded-xl border border-border bg-card/60 p-4 transition-[border-color,box-shadow] duration-200 hover:border-primary/40 hover:shadow-sm"
-          >
-            <div className="flex min-w-0 items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="min-w-0 font-semibold [overflow-wrap:anywhere]">{item.patientName}</h3>
-                {item.reasonCategory === "checkup" && (
-                  <Badge
-                    variant="outline"
-                    className="mt-1 me-1 border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-xs"
-                  >
-                    <CalendarCheck2 className="size-3 me-1" />
-                    {t.checkups.badge}
-                  </Badge>
-                )}
-                {item.attendanceConfirmed && (
-                  <Badge variant="success" className="mt-1 text-xs">
-                    <CheckCircle2 className="size-3 me-1" />
-                    Confirmed by Patient ✓
-                  </Badge>
-                )}
-              </div>
-              <Status status={item.status} />
+    <DataTable
+      ariaLabel={t.admin.appointments.tableLabel}
+      columns={columns}
+      data={appointments}
+      getRowId={(item) => item.id}
+      tableClassName="min-w-[900px] table-fixed"
+      sort={sort}
+      onSortChange={onSortChange}
+      emptyState={<Empty>{t.admin.appointments.noMatch}</Empty>}
+      renderMobileCard={(item, index) => (
+        <motion.article
+          key={item.id}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{
+            duration: 0.18,
+            delay: Math.min(index * 0.025, 0.15),
+            ease: "easeOut",
+          }}
+          whileHover={{ y: -2 }}
+          className="group min-w-0 rounded-xl border border-border bg-card/60 p-4 transition-[border-color,box-shadow] duration-200 hover:border-primary/40 hover:shadow-sm"
+        >
+          <div className="flex min-w-0 items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="min-w-0 font-semibold [overflow-wrap:anywhere]">{item.patientName}</h3>
+              {item.reasonCategory === "checkup" && (
+                <Badge
+                  variant="outline"
+                  className="mt-1 me-1 border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-xs"
+                >
+                  <CalendarCheck2 className="size-3 me-1" />
+                  {t.checkups.badge}
+                </Badge>
+              )}
+              {item.attendanceConfirmed && (
+                <Badge variant="success" className="mt-1 text-xs">
+                  <CheckCircle2 className="size-3 me-1" />
+                  Confirmed by Patient ✓
+                </Badge>
+              )}
             </div>
+            <Status status={item.status} />
+          </div>
 
-            <dl className="mt-3 grid min-w-0 gap-2 text-sm">
-              <div className="flex min-w-0 justify-between gap-3">
-                <dt className="shrink-0 text-muted-foreground">{t.labels.service}</dt>
-                <dd className="min-w-0 text-end [overflow-wrap:anywhere]">{serviceFor(item.serviceId)}</dd>
-              </div>
-              <div className="flex min-w-0 justify-between gap-3">
-                <dt className="shrink-0 text-muted-foreground">{t.labels.clinician}</dt>
-                <dd className="min-w-0 text-end [overflow-wrap:anywhere]">{doctorFor(item.doctorId)}</dd>
-              </div>
-              <div className="flex min-w-0 justify-between gap-3">
-                <dt className="shrink-0 text-muted-foreground">{t.labels.dateTime}</dt>
-                <dd className="min-w-0 text-end tabular-nums">
-                  {dateLabel(item.date)} · {interpolate(t.labels.utc, { time: item.time })}
+          <dl className="mt-3 grid min-w-0 gap-2 text-sm">
+            <div className="flex min-w-0 justify-between gap-3">
+              <dt className="shrink-0 text-muted-foreground">{t.labels.service}</dt>
+              <dd className="min-w-0 text-end [overflow-wrap:anywhere]">{serviceFor(item.serviceId)}</dd>
+            </div>
+            <div className="flex min-w-0 justify-between gap-3">
+              <dt className="shrink-0 text-muted-foreground">{t.labels.clinician}</dt>
+              <dd className="min-w-0 text-end [overflow-wrap:anywhere]">{doctorFor(item.doctorId)}</dd>
+            </div>
+            <div className="flex min-w-0 justify-between gap-3">
+              <dt className="shrink-0 text-muted-foreground">{t.labels.dateTime}</dt>
+              <dd className="min-w-0 text-end tabular-nums">
+                {dateLabel(item.date)} · {interpolate(t.labels.utc, { time: item.time })}
+              </dd>
+            </div>
+            {item.note && (
+              <div className="flex min-w-0 justify-between gap-3 border-t border-border/60 pt-1.5">
+                <dt className="shrink-0 text-muted-foreground">{locale === "ar" ? "ملاحظة المريض" : "Patient Note"}</dt>
+                <dd className="min-w-0 text-end text-xs italic text-muted-foreground [overflow-wrap:anywhere]">
+                  &ldquo;{item.note}&rdquo;
                 </dd>
               </div>
-              {item.note && (
-                <div className="flex min-w-0 justify-between gap-3 border-t border-border/60 pt-1.5">
-                  <dt className="shrink-0 text-muted-foreground">{locale === "ar" ? "ملاحظة المريض" : "Patient Note"}</dt>
-                  <dd className="min-w-0 text-end text-xs italic text-muted-foreground [overflow-wrap:anywhere]">
-                    &ldquo;{item.note}&rdquo;
-                  </dd>
-                </div>
-              )}
-            </dl>
+            )}
+          </dl>
 
-            <Link
-              className="group/link mt-3 inline-flex min-h-11 min-w-11 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              href={`/admin/appointments/${item.id}`}
-            >
-              <span>{t.admin.appointments.viewAppointment}</span>
-              <ArrowRight aria-hidden="true" className="size-3.5 transition-transform duration-200 group-hover/link:translate-x-0.5 rtl:rotate-180 rtl:group-hover/link:-translate-x-0.5" />
-            </Link>
-          </motion.article>
-        ))}
-      </div>
-
-      <div
-        role="region"
-        aria-label={t.admin.appointments.tableLabel}
-        tabIndex={0}
-        className="hidden min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring xl:block"
-      >
-        <table className="w-full min-w-[900px] table-fixed border-collapse text-start text-sm">
-          <thead>
-            <tr className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
-              {t.admin.appointments.columns.map((heading) => (
-                <th scope="col" key={heading} className="px-3 py-3 font-medium">
-                  {heading}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {appointments.map((item, index) => (
-              <motion.tr
-                key={item.id}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  duration: 0.16,
-                  delay: Math.min(index * 0.02, 0.14),
-                  ease: "easeOut",
-                }}
-                className="align-middle transition-colors hover:bg-muted/35"
-              >
-                <td className="break-words px-3 py-4 font-medium">
-                  <div>{item.patientName}</div>
-                  <div className="mt-1 flex flex-wrap items-center gap-1">
-                    {item.reasonCategory === "checkup" && (
-                      <Badge
-                        variant="outline"
-                        className="border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-[11px] font-normal"
-                      >
-                        <CalendarCheck2 className="size-3 me-1" />
-                        {t.checkups.badge}
-                      </Badge>
-                    )}
-                    {item.attendanceConfirmed && (
-                      <Badge variant="success" className="text-[11px] font-normal">
-                        Confirmed by Patient ✓
-                      </Badge>
-                    )}
-                  </div>
-                  {item.note && (
-                    <p className="mt-1 max-w-[200px] truncate text-xs italic text-muted-foreground" title={item.note}>
-                      &ldquo;{item.note}&rdquo;
-                    </p>
-                  )}
-                </td>
-                <td className="break-words px-3 py-4">{serviceFor(item.serviceId)}</td>
-                <td className="break-words px-3 py-4">{doctorFor(item.doctorId)}</td>
-                <td className="px-3 py-4 tabular-nums">
-                  {dateLabel(item.date)} · {item.time}
-                </td>
-                <td className="px-3 py-4">
-                  <Status status={item.status} />
-                </td>
-                <td className="px-3 py-4">
-                  <Link
-                    className="group/link inline-flex min-h-11 min-w-11 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                    href={`/admin/appointments/${item.id}`}
-                  >
-                    <span>{t.admin.appointments.view}</span>
-                    <ArrowRight aria-hidden="true" className="size-3.5 transition-transform duration-200 group-hover/link:translate-x-0.5 rtl:rotate-180 rtl:group-hover/link:-translate-x-0.5" />
-                  </Link>
-                </td>
-              </motion.tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
+          <Link
+            className="group/link mt-3 inline-flex min-h-11 min-w-11 items-center gap-1.5 font-medium text-brand-link underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            href={`/admin/appointments/${item.id}`}
+          >
+            <span>{t.admin.appointments.viewAppointment}</span>
+            <ArrowRight aria-hidden="true" className="size-3.5 transition-transform duration-200 group-hover/link:translate-x-0.5 rtl:rotate-180 rtl:group-hover/link:-translate-x-0.5" />
+          </Link>
+        </motion.article>
+      )}
+    />
   );
 }
 
@@ -208,31 +217,21 @@ export function Appointments({
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [sort, setSort] = useState("date");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [checkupDialogOpen, setCheckupDialogOpen] = useState(false);
   const [checkupSuccess, setCheckupSuccess] = useState("");
 
   // Cancelled appointments are excluded from /appointments and moved to /admin/history.
   const activeAppointments = appointments.filter((item) => item.status !== "cancelled");
 
-  const rows = activeAppointments
-    .filter((item) => {
-      if (status === "checkup") {
-        if (item.reasonCategory !== "checkup") return false;
-      } else if (status !== "all" && item.status !== status) {
-        return false;
-      }
-      return `${item.patientName} ${item.email} ${item.phone} ${serviceFor(item.serviceId)} ${doctorFor(
-        item.doctorId
-      )} ${item.note ?? ""}`
-        .toLowerCase()
-        .includes(query.toLowerCase());
-    })
-    .slice()
-    .sort((a, b) =>
-      sort === "patient"
-        ? a.patientName.localeCompare(b.patientName)
-        : `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)
-    );
+  const rows = filterAndSortAppointments(appointments, {
+    query,
+    status,
+    sort,
+    sortDir,
+    serviceFor,
+    doctorFor,
+  });
 
   return (
     <MotionConfig reducedMotion="user">
@@ -273,37 +272,34 @@ export function Appointments({
       )}
       <Panel>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_220px] xl:gap-x-6">
-          <label className={labelClass}>
-            {t.admin.appointments.search}
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="admin-appointments-search">{t.admin.appointments.search}</Label>
             <div className="relative">
               <Search
                 aria-hidden="true"
                 className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
               />
-              <input
-                className={`${field} ps-10 pe-11`}
+              <Input
+                id="admin-appointments-search"
+                className="ps-10 pe-11"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={t.admin.appointments.searchPlaceholder}
               />
-              <AnimatePresence>
-                {query && (
-                  <motion.button
-                    type="button"
-                    aria-label={locale === "ar" ? "مسح البحث" : "Clear search"}
-                    initial={{ opacity: 0, scale: 0.85 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.85 }}
-                    transition={{ duration: 0.14 }}
-                    onClick={() => setQuery("")}
-                    className="absolute end-1 top-1/2 grid size-10 min-h-11 min-w-11 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:text-foreground"
-                  >
-                    <X aria-hidden="true" className="size-4" />
-                  </motion.button>
-                )}
-              </AnimatePresence>
+              {query && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={locale === "ar" ? "مسح البحث" : "Clear search"}
+                  onClick={() => setQuery("")}
+                  className="absolute end-1 top-1/2 -translate-y-1/2 rounded-full text-muted-foreground hover:text-foreground"
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </Button>
+              )}
             </div>
-          </label>
+          </div>
           <AppCombobox
             label={t.admin.appointments.status}
             options={[
@@ -316,26 +312,59 @@ export function Appointments({
               { value: "no_show", label: t.status.no_show },
             ]}
             value={status}
-            onValueChange={setStatus}
+            onValueChange={(val) => setStatus(val || "all")}
             placeholder={t.admin.appointments.filterStatus}
             readOnly
           />
-          <AppCombobox
-            label={t.admin.appointments.sortBy}
-            options={[
-              { value: "date", label: t.admin.appointments.sortDate },
-              { value: "patient", label: t.admin.appointments.sortPatient },
-            ]}
-            value={sort}
-            onValueChange={setSort}
-            placeholder={t.admin.appointments.sortPlaceholder}
-          />
+          <div className="flex items-end gap-2">
+            <AppCombobox
+              label={t.admin.appointments.sortBy}
+              options={[
+                { value: "date", label: t.admin.appointments.sortDate },
+                { value: "patient", label: t.admin.appointments.sortPatient },
+              ]}
+              value={sort}
+              onValueChange={(val) => {
+                if (!val) return;
+                if (val !== sort) {
+                  setSort(val);
+                  setSortDir("asc");
+                }
+              }}
+              placeholder={t.admin.appointments.sortPlaceholder}
+              readOnly
+              className="min-w-0 flex-1"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label={
+                sortDir === "asc"
+                  ? t.admin.appointments.sortDirectionAsc
+                  : t.admin.appointments.sortDirectionDesc
+              }
+              title={
+                sortDir === "asc"
+                  ? t.admin.appointments.sortDirectionAsc
+                  : t.admin.appointments.sortDirectionDesc
+              }
+              onClick={() => setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))}
+              className="min-h-11 min-w-11 shrink-0 rounded-lg"
+            >
+              {sortDir === "asc" ? (
+                <ArrowUp aria-hidden="true" className="size-4" />
+              ) : (
+                <ArrowDown aria-hidden="true" className="size-4" />
+              )}
+            </Button>
+          </div>
         </div>
         {!activeAppointments.length && (
           <div className="mt-4 rounded-xl bg-muted p-4 text-sm leading-6 text-muted-foreground">
             {t.admin.appointments.none}{" "}
             <Link
-              className="mt-2 inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
+              className="mt-2 inline-flex min-h-11 items-center font-medium text-brand-link underline-offset-4 hover:underline"
               href="/book"
             >
               {t.admin.appointments.createLink}
@@ -346,13 +375,22 @@ export function Appointments({
         <div className="mt-5">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
-              key={`${status}-${sort}-${rows.length === 0 ? "empty" : "list"}`}
+              key={`${status}-${rows.length === 0 ? "empty" : "list"}`}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.15, ease: "easeOut" }}
             >
-              <AppointmentRows appointments={rows} serviceFor={serviceFor} doctorFor={doctorFor} />
+              <AppointmentRows
+                appointments={rows}
+                serviceFor={serviceFor}
+                doctorFor={doctorFor}
+                sort={{ key: sort, direction: sortDir }}
+                onSortChange={(next) => {
+                  setSort(next.key);
+                  setSortDir(next.direction);
+                }}
+              />
             </motion.div>
           </AnimatePresence>
         </div>

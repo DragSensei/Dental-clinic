@@ -53,7 +53,18 @@ describe("primary button hover contrast tokens", () => {
         Math.abs(actionHoverL - fgL) >= 0.4,
         `${mode}: --action-hover (${actionHoverL}) and --primary-foreground (${fgL}) must maintain >= 0.40 lightness separation`
       );
+      const bgL = extractOklchLightness(block, "--background");
+      const linkL = extractOklchLightness(block, "--brand-link");
+      assert.ok(
+        Math.abs(bgL - linkL) >= 0.45,
+        `${mode}: --brand-link (${linkL}) and --background (${bgL}) must maintain >= 0.45 lightness separation`
+      );
     }
+    const lightDestrL = extractOklchLightness(lightBlock, "--destructive");
+    assert.ok(
+      lightDestrL <= 0.52,
+      `light (:root): --destructive (${lightDestrL}) must stay <= 0.52 OKLCH lightness to maintain >= 4.5:1 over tinted badges`
+    );
   });
 
   it("never pairs bg-primary or text-primary-foreground with hover:bg-brand-hover", () => {

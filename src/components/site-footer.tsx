@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { SiteFooterClient } from "@/components/site-footer-client";
 
 function SiteFooterFallback() {
@@ -26,19 +27,19 @@ function SiteFooterFallback() {
         </div>
         <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-8">
           <div className="space-y-2">
-            <div className="h-4 w-20 rounded bg-muted-foreground/20 animate-pulse" />
-            <div className="h-4 w-28 rounded bg-muted-foreground/10 animate-pulse" />
-            <div className="h-4 w-24 rounded bg-muted-foreground/10 animate-pulse" />
+            <Skeleton className="h-4 w-20 bg-muted-foreground/20" />
+            <Skeleton className="h-4 w-28 bg-muted-foreground/10" />
+            <Skeleton className="h-4 w-24 bg-muted-foreground/10" />
           </div>
           <div className="space-y-2">
-            <div className="h-4 w-20 rounded bg-muted-foreground/20 animate-pulse" />
-            <div className="h-4 w-28 rounded bg-muted-foreground/10 animate-pulse" />
-            <div className="h-4 w-24 rounded bg-muted-foreground/10 animate-pulse" />
+            <Skeleton className="h-4 w-20 bg-muted-foreground/20" />
+            <Skeleton className="h-4 w-28 bg-muted-foreground/10" />
+            <Skeleton className="h-4 w-24 bg-muted-foreground/10" />
           </div>
           <div className="space-y-2">
-            <div className="h-4 w-20 rounded bg-muted-foreground/20 animate-pulse" />
-            <div className="h-4 w-28 rounded bg-muted-foreground/10 animate-pulse" />
-            <div className="h-4 w-24 rounded bg-muted-foreground/10 animate-pulse" />
+            <Skeleton className="h-4 w-20 bg-muted-foreground/20" />
+            <Skeleton className="h-4 w-28 bg-muted-foreground/10" />
+            <Skeleton className="h-4 w-24 bg-muted-foreground/10" />
           </div>
         </div>
       </div>

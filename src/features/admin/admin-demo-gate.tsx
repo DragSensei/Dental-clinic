@@ -17,6 +17,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { authClient } from "@/lib/auth-client";
 import { getDashboardRoute } from "@/data/use-session";
@@ -164,36 +165,33 @@ export function AdminDemoGate({
       <div className="w-full max-w-4xl">
         {/* Mobile View Mode Switcher (< md) */}
         <div className="mb-4 flex w-full justify-center md:hidden">
-          <div className="inline-flex rounded-xl border border-border bg-muted/70 p-1 shadow-xs">
-            <button
-              type="button"
-              onClick={() => {
-                setMode("login");
+          <ToggleGroup
+            multiple={false}
+            spacing={1}
+            aria-label={copy.eyebrow}
+            value={[mode]}
+            onValueChange={(vals) => {
+              const next = vals[0];
+              if (next === "login" || next === "signup") {
+                setMode(next);
                 setError("");
-              }}
-              className={`min-h-11 rounded-lg px-5 text-sm font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-                mode === "login"
-                  ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
+              }
+            }}
+            className="rounded-xl border border-border bg-muted/70 p-1 shadow-xs"
+          >
+            <ToggleGroupItem
+              value="login"
+              className="min-h-11 rounded-lg px-5 text-sm font-semibold text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs aria-pressed:hover:bg-card"
             >
               {copy.logIn}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("signup");
-                setError("");
-              }}
-              className={`min-h-11 rounded-lg px-5 text-sm font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-                mode === "signup"
-                  ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="signup"
+              className="min-h-11 rounded-lg px-5 text-sm font-semibold text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs aria-pressed:hover:bg-card"
             >
               {copy.createAccount}
-            </button>
-          </div>
+            </ToggleGroupItem>
+          </ToggleGroup>
         </div>
 
         {/* Dual Card Container with Sliding Overlay */}
@@ -320,16 +318,17 @@ export function AdminDemoGate({
 
                 <CardFooter className="justify-center p-0 pt-6 text-center text-sm text-muted-foreground">
                   <span>{copy.newToDemo}</span>
-                  <button
+                  <Button
                     type="button"
+                    variant="link"
                     onClick={() => {
                       setMode("signup");
                       setError("");
                     }}
-                    className="ms-1.5 min-h-11 font-semibold text-brand-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    className="ms-1 min-h-11 px-1.5 font-semibold text-brand-primary underline underline-offset-4"
                   >
                     {copy.createAccount}
-                  </button>
+                  </Button>
                 </CardFooter>
               </Card>
             </div>
@@ -444,16 +443,17 @@ export function AdminDemoGate({
 
                 <CardFooter className="justify-center p-0 pt-6 text-center text-sm text-muted-foreground">
                   <span>{copy.alreadySignedUp}</span>
-                  <button
+                  <Button
                     type="button"
+                    variant="link"
                     onClick={() => {
                       setMode("login");
                       setError("");
                     }}
-                    className="ms-1.5 min-h-11 font-semibold text-brand-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    className="ms-1 min-h-11 px-1.5 font-semibold text-brand-primary underline underline-offset-4"
                   >
                     {copy.logIn}
-                  </button>
+                  </Button>
                 </CardFooter>
               </Card>
             </div>
@@ -484,6 +484,7 @@ export function AdminDemoGate({
               {/* Content Panel 1: Shown when covering Signup (mode === 'login') */}
               <div
                 aria-hidden={mode !== "login"}
+                inert={mode !== "login" ? true : undefined}
                 className={`absolute inset-0 z-10 mx-auto flex max-w-md flex-col items-center justify-center p-8 text-center transition-all duration-500 motion-reduce:transition-none sm:p-10 ${
                   mode === "login"
                     ? "pointer-events-auto opacity-100 scale-100"
@@ -499,22 +500,24 @@ export function AdminDemoGate({
                 <p className="mt-3 text-sm leading-relaxed text-white/85">
                   {copy.overlaySignupBody}
                 </p>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => {
                     setMode("signup");
                     setError("");
                   }}
-                  className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/40 bg-white/10 px-6 text-sm font-semibold text-white shadow-lg backdrop-blur-md transition-all hover:bg-white/20 hover:border-white/60 focus-visible:outline-2 focus-visible:outline-white"
+                  className="mt-6 min-h-11 gap-2 rounded-xl border-white/40 bg-white/10 px-6 text-sm font-semibold text-white shadow-lg backdrop-blur-md hover:border-white/60 hover:bg-white/20 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
                 >
                   <span>{copy.createAccount}</span>
-                  <ArrowRight className="size-4 rtl:rotate-180" />
-                </button>
+                  <ArrowRight aria-hidden="true" className="size-4 rtl:rotate-180" />
+                </Button>
               </div>
 
               {/* Content Panel 2: Shown when covering Login (mode === 'signup') */}
               <div
                 aria-hidden={mode !== "signup"}
+                inert={mode !== "signup" ? true : undefined}
                 className={`absolute inset-0 z-10 mx-auto flex max-w-md flex-col items-center justify-center p-8 text-center transition-all duration-500 motion-reduce:transition-none sm:p-10 ${
                   mode === "signup"
                     ? "pointer-events-auto opacity-100 scale-100"
@@ -530,17 +533,18 @@ export function AdminDemoGate({
                 <p className="mt-3 text-sm leading-relaxed text-white/85">
                   {copy.overlayLoginBody}
                 </p>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => {
                     setMode("login");
                     setError("");
                   }}
-                  className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/40 bg-white/10 px-6 text-sm font-semibold text-white shadow-lg backdrop-blur-md transition-all hover:bg-white/20 hover:border-white/60 focus-visible:outline-2 focus-visible:outline-white"
+                  className="mt-6 min-h-11 gap-2 rounded-xl border-white/40 bg-white/10 px-6 text-sm font-semibold text-white shadow-lg backdrop-blur-md hover:border-white/60 hover:bg-white/20 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
                 >
-                  <ArrowRight className="size-4 rotate-180 rtl:rotate-0" />
+                  <ArrowRight aria-hidden="true" className="size-4 rotate-180 rtl:rotate-0" />
                   <span>{copy.logIn}</span>
-                </button>
+                </Button>
               </div>
             </div>
           </div>

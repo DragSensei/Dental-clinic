@@ -14,7 +14,22 @@ import {
   Sparkles,
   CheckCircle2,
 } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { AppCombobox } from "@/components/ui/combobox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+
+const DEPARTMENT_OPTIONS = [
+  { value: "General Consultation", label: "General Check-up & Consultation" },
+  { value: "Dental Implants", label: "Dental Implants" },
+  { value: "Teeth Whitening & Veneers", label: "Cosmetic Dentistry & Whitening" },
+  { value: "Orthodontics", label: "Braces & Aligners" },
+  { value: "Children Dentistry", label: "Children Dentistry" },
+  { value: "Emergency Care", label: "Emergency Treatment" },
+];
 
 export function ContactUs() {
   const [submitted, setSubmitted] = useState(false);
@@ -35,10 +50,10 @@ export function ContactUs() {
     <main className="page-shell min-h-[70vh] py-12">
       {/* Header */}
       <header className="page-header max-w-3xl">
-        <div className="inline-flex items-center gap-2 rounded-full bg-brand-subtle px-3.5 py-1 text-xs font-semibold text-brand-primary border border-brand-border">
+        <Badge variant="info" className="gap-2 rounded-full border-brand-border px-3.5 py-1 font-semibold">
           <Sparkles className="size-3.5" />
           <span>Get in Touch</span>
-        </div>
+        </Badge>
         <h1 className="page-title mt-4 text-3xl font-bold tracking-tight sm:text-5xl text-foreground">
           Contact BlueHaven Dental
         </h1>
@@ -148,7 +163,8 @@ export function ContactUs() {
 
         {/* Right: Message Form & Quick Booking (5 cols) */}
         <div className="space-y-6 lg:col-span-5">
-          <div className="rounded-3xl border border-brand-border bg-card p-6 sm:p-8 shadow-xs">
+          <Card className="rounded-3xl border-brand-border shadow-xs">
+            <CardContent className="p-6 sm:p-8">
             <h2 className="text-2xl font-bold tracking-tight text-foreground">
               Send us a message
             </h2>
@@ -163,100 +179,97 @@ export function ContactUs() {
                 <p className="mt-2 text-sm text-muted-foreground">
                   Thank you for reaching out. One of our dental care coordinators will contact you at <strong>{formData.phone || formData.email}</strong> shortly.
                 </p>
-                <button
+                <Button
                   type="button"
+                  variant="default"
                   onClick={() => setSubmitted(false)}
-                  className="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-primary px-6 text-sm font-semibold text-white dark:text-primary-foreground"
+                  className="mt-6 min-h-11 rounded-xl px-6 font-semibold"
                 >
                   Send another message
-                </button>
+                </Button>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="contact-full-name" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Full Name
-                  </label>
-                  <input
+                  </Label>
+                  <Input
+                    id="contact-full-name"
                     required
                     type="text"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     placeholder="e.g. Youssef Mahmoud"
-                    className="mt-1.5 w-full min-h-11 rounded-xl border border-brand-border bg-background px-4 py-2.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-brand-primary"
+                    className="border-brand-border"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="contact-phone" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Phone Number
-                  </label>
-                  <input
+                  </Label>
+                  <Input
+                    id="contact-phone"
                     required
                     type="tel"
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                     placeholder="+20 1XX XXX XXXX"
-                    className="mt-1.5 w-full min-h-11 rounded-xl border border-brand-border bg-background px-4 py-2.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-brand-primary"
+                    className="border-brand-border"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="contact-email" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Email Address
-                  </label>
-                  <input
+                  </Label>
+                  <Input
+                    id="contact-email"
                     required
                     type="email"
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     placeholder="patient@example.com"
-                    className="mt-1.5 w-full min-h-11 rounded-xl border border-brand-border bg-background px-4 py-2.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-brand-primary"
+                    className="border-brand-border"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Area of Interest / Service
-                  </label>
-                  <select
-                    value={formData.department}
-                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                    className="mt-1.5 w-full min-h-11 rounded-xl border border-brand-border bg-background px-4 py-2.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-brand-primary"
-                  >
-                    <option value="General Consultation">General Check-up & Consultation</option>
-                    <option value="Dental Implants">Dental Implants</option>
-                    <option value="Teeth Whitening & Veneers">Cosmetic Dentistry & Whitening</option>
-                    <option value="Orthodontics">Braces & Aligners</option>
-                    <option value="Children Dentistry">Children Dentistry</option>
-                    <option value="Emergency Care">Emergency Treatment</option>
-                  </select>
-                </div>
+                <AppCombobox
+                  label="Area of Interest / Service"
+                  options={DEPARTMENT_OPTIONS}
+                  value={formData.department}
+                  onValueChange={(val) => setFormData({ ...formData, department: val || "General Consultation" })}
+                  readOnly
+                />
 
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="contact-message" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Your Message or Symptoms
-                  </label>
-                  <textarea
+                  </Label>
+                  <Textarea
+                    id="contact-message"
                     required
                     rows={4}
                     value={formData.message}
                     onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                     placeholder="Tell us what you'd like to consult on or any specific scheduling preferences…"
-                    className="mt-1.5 w-full rounded-xl border border-brand-border bg-background px-4 py-2.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-brand-primary"
+                    className="border-brand-border"
                   />
                 </div>
 
-                <button
+                <Button
                   type="submit"
-                  className="w-full inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-action px-6 text-sm font-semibold text-action-foreground hover:bg-action-hover shadow-sm transition-all"
+                  variant="accent"
+                  className="w-full min-h-12 gap-2 rounded-xl px-6 font-semibold shadow-sm"
                 >
                   <Send className="size-4" />
                   <span>Submit Inquiry</span>
-                </button>
+                </Button>
               </form>
             )}
-          </div>
+            </CardContent>
+          </Card>
 
           {/* Quick Direct Book Banner */}
           <div className="rounded-3xl border border-brand-border bg-brand-primary p-6 sm:p-8 text-white dark:text-primary-foreground shadow-sm">
@@ -266,7 +279,10 @@ export function ContactUs() {
             </p>
             <Link
               href="/book"
-              className="mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-action px-5 text-sm font-semibold text-action-foreground hover:bg-action-hover shadow-sm transition-all"
+              className={buttonVariants({
+                variant: "accent",
+                className: "mt-5 min-h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm",
+              })}
             >
               <PhoneCall className="size-4" />
               <span>Book Appointment Online</span>

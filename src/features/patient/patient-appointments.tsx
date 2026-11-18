@@ -26,7 +26,7 @@ import { visitReasonCategories, type Appointment, type VisitReasonCategory } fro
 import { cn } from "@/lib/utils";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
@@ -323,7 +324,11 @@ function PatientAppointmentsContent() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="w-full space-y-8">
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as "manage" | "book")}
+        className="w-full gap-0 space-y-8"
+      >
         {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: 8 }}
@@ -342,17 +347,15 @@ function PatientAppointmentsContent() {
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <HistoryLink href="/patient/history" label={t.history.linkLabel} />
-            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "manage" | "book")} className="shrink-0">
-              <TabsList className="rounded-2xl p-1 bg-muted flex-wrap h-auto">
-                <TabsTrigger value="manage" className="rounded-xl text-xs font-semibold px-3 sm:px-4 min-h-11">
-                  {t.patient.booking.tabManage}
-                </TabsTrigger>
-                <TabsTrigger value="book" className="rounded-xl text-xs font-semibold px-3 sm:px-4 min-h-11">
-                  <CalendarPlus className="size-3.5 me-1.5" />
-                  {t.patient.booking.tabBook}
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
+            <TabsList className="rounded-2xl p-1 bg-muted flex-wrap h-auto shrink-0">
+              <TabsTrigger value="manage" className="rounded-xl text-xs font-semibold px-3 sm:px-4 min-h-11">
+                {t.patient.booking.tabManage}
+              </TabsTrigger>
+              <TabsTrigger value="book" className="rounded-xl text-xs font-semibold px-3 sm:px-4 min-h-11">
+                <CalendarPlus className="size-3.5 me-1.5" />
+                {t.patient.booking.tabBook}
+              </TabsTrigger>
+            </TabsList>
           </div>
         </motion.div>
 
@@ -416,18 +419,16 @@ function PatientAppointmentsContent() {
           )}
         </AnimatePresence>
 
-        <AnimatePresence mode="wait" initial={false}>
-          {/* TAB 1: MANAGE APPOINTMENTS */}
-          {activeTab === "manage" ? (
-            <motion.div
-              layout
-              key="tab-manage"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-              className="space-y-6"
-            >
+        {/* TAB 1: MANAGE APPOINTMENTS */}
+        <TabsContent value="manage" className="mt-0">
+          <motion.div
+            layout
+            key="tab-manage"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="space-y-6"
+          >
               {/* Patient Big Calendar */}
               <div className="space-y-4">
                 <ClinicBigCalendar
@@ -766,15 +767,16 @@ function PatientAppointmentsContent() {
                 )}
               </div>
             </motion.div>
-          ) : (
-            <motion.div
-              key="tab-book"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-            >
-              {/* TAB 2: BOOKING WIZARD */}
+        </TabsContent>
+
+        {/* TAB 2: BOOKING WIZARD */}
+        <TabsContent value="book" className="mt-0">
+          <motion.div
+            key="tab-book"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+          >
               <Card className="rounded-3xl border border-border shadow-md overflow-hidden">
                 <CardHeader className="border-b border-border/70 bg-muted/30 p-6 sm:p-8">
                   <span className="eyebrow">{t.patient.booking.expressEyebrow}</span>
@@ -858,9 +860,9 @@ function PatientAppointmentsContent() {
                             setSelectedTime("");
                           }}
                         />
-                        <label htmlFor="any-doctor-switch" className="cursor-pointer text-xs font-semibold text-foreground">
+                        <Label htmlFor="any-doctor-switch" className="cursor-pointer text-xs font-semibold text-foreground">
                           {t.patient.booking.anyAvailable}
-                        </label>
+                        </Label>
                       </div>
                     </div>
 
@@ -1021,9 +1023,9 @@ function PatientAppointmentsContent() {
                     </h3>
 
                     <div className="space-y-2">
-                      <label htmlFor="symptom-note" className="text-xs font-medium text-muted-foreground">
+                      <Label htmlFor="symptom-note" className="text-xs font-medium text-muted-foreground">
                         {t.patient.booking.symptomLabel}
-                      </label>
+                      </Label>
                       <Textarea
                         id="symptom-note"
                         value={symptomNote}
@@ -1072,8 +1074,7 @@ function PatientAppointmentsContent() {
                 </CardContent>
               </Card>
             </motion.div>
-          )}
-        </AnimatePresence>
+        </TabsContent>
 
       {/* RESCHEDULE DIALOG */}
       <Dialog open={Boolean(rescheduleTarget)} onOpenChange={(open) => !open && setRescheduleTarget(null)}>
@@ -1260,14 +1261,14 @@ function PatientAppointmentsContent() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      </div>
+      </Tabs>
     </MotionConfig>
   );
 }
 
 export function PatientAppointments() {
   return (
-    <Suspense fallback={<div className="p-8 text-sm text-muted-foreground">Loading patient appointments...</div>}>
+    <Suspense fallback={<div role="status" className="p-8 text-sm text-muted-foreground">Loading patient appointments...</div>}>
       <PatientAppointmentsContent />
     </Suspense>
   );

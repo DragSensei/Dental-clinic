@@ -15,6 +15,7 @@ import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AppCombobox } from "@/components/ui/combobox";
+import { HoldButton } from "@/components/ui/hold-button";
 import {
   Dialog,
   DialogContent,
@@ -584,8 +585,11 @@ export function DeskRecordPaymentDialog({
 
         <div className="space-y-4">
           <div className="space-y-2">
-            <Label className="text-xs font-semibold">{copy.paymentMethodLabel}</Label>
+            <span id="desk-payment-method-label" className="block text-xs font-semibold text-foreground">
+              {copy.paymentMethodLabel}
+            </span>
             <RadioGroup
+              aria-labelledby="desk-payment-method-label"
               value={method}
               onValueChange={(v) => setMethod(v as "cash" | "card" | "other")}
               className="grid gap-2"
@@ -594,7 +598,7 @@ export function DeskRecordPaymentDialog({
                 const Icon = methodIcons[opt];
                 const selected = method === opt;
                 return (
-                  <label
+                  <Label
                     key={opt}
                     htmlFor={`desk-pay-${opt}`}
                     className={cn(
@@ -607,7 +611,7 @@ export function DeskRecordPaymentDialog({
                     <RadioGroupItem value={opt} id={`desk-pay-${opt}`} />
                     <Icon aria-hidden="true" className="size-4 text-brand-primary" />
                     <span>{methodLabels[opt]}</span>
-                  </label>
+                  </Label>
                 );
               })}
             </RadioGroup>
@@ -713,15 +717,17 @@ export function DeskVoidInvoiceDialog({
           >
             {copy.cancelKeepBtn}
           </Button>
-          <Button
-            type="button"
+          <HoldButton
             variant="destructive"
+            holdDuration={1500}
             disabled={submitting}
-            onClick={handleConfirm}
-            className="min-h-11 rounded-xl bg-destructive text-xs font-semibold text-white hover:bg-destructive/90"
+            holdingLabel={copy.voidingInvoice}
+            completeLabel={copy.confirmVoidBtn}
+            onHoldComplete={handleConfirm}
+            className="min-h-11 rounded-xl text-xs font-semibold"
           >
             {submitting ? copy.voidingInvoice : copy.confirmVoidBtn}
-          </Button>
+          </HoldButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

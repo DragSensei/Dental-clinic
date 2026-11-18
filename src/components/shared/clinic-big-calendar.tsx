@@ -48,6 +48,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AppCombobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import type { Appointment, AppointmentStatus, Doctor, Service } from "@/data/mock/catalog";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
@@ -233,7 +234,7 @@ export function getAppointmentStatusBadgeClass(status: AppointmentStatus): strin
     case "completed":
       return "border-emerald-500/35 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200";
     case "no_show":
-      return "border-destructive/35 bg-destructive/15 text-destructive";
+      return "border-destructive/35 bg-red-50 text-destructive dark:bg-red-950 dark:text-red-200";
     case "cancelled":
     default:
       return "border-border bg-muted text-muted-foreground";
@@ -587,7 +588,7 @@ function TransposedScheduleGrid({
                 className="flex items-center justify-between border-e border-border/70 px-2.5 py-2.5 text-xs font-medium text-muted-foreground last:border-e-0"
               >
                 <span className="tabular-nums">{formatHourHeading(hour, locale)}</span>
-                <span className="text-[11px] opacity-55 tabular-nums">:30</span>
+                <span className="text-[11px] text-muted-foreground tabular-nums">:30</span>
               </div>
             ))}
           </div>
@@ -630,7 +631,7 @@ function TransposedScheduleGrid({
                       <span
                         className={cn(
                           "text-xs font-semibold uppercase tracking-wide",
-                          isToday ? "text-primary" : "text-muted-foreground"
+                          isToday ? "text-brand-link" : "text-muted-foreground"
                         )}
                       >
                         {dayWeekdayFmt.format(dayDate)}
@@ -644,7 +645,7 @@ function TransposedScheduleGrid({
                     <span
                       className={cn(
                         "mt-0.5 inline-flex items-center rounded-md text-sm font-semibold tabular-nums",
-                        isToday ? "text-primary" : "text-foreground"
+                        isToday ? "text-brand-link" : "text-foreground"
                       )}
                     >
                       {dayDateFmt.format(dayDate)}
@@ -706,7 +707,6 @@ function TransposedScheduleGrid({
                           insetInlineStart: `${offsetPct}%`,
                           width: `${widthPct}%`,
                         }}
-                        aria-label={`${meta.primaryTitle} · ${meta.formattedTime} · ${meta.primaryLabel === "service" ? meta.doctorName : meta.serviceTitle} · ${meta.statusLabel}${meta.isCheckup ? ` · ${meta.checkupLabel}` : ""}`}
                         className={cn(
                           "absolute z-10 flex min-h-11 flex-col justify-between overflow-hidden rounded-xl border px-2.5 py-1.5 text-start shadow-xs transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                           getAppointmentCardClasses(appt.status, isSelected, meta.isCheckup)
@@ -729,10 +729,10 @@ function TransposedScheduleGrid({
                             {meta.alert?.hasMedicalAlert && (
                               <span
                                 title={meta.medicalAlertLabel}
-                                aria-label={meta.medicalAlertLabel}
                                 className="inline-flex size-4 items-center justify-center rounded-full bg-destructive text-white"
                               >
                                 <AlertTriangle aria-hidden="true" className="size-2.5" />
+                                <span className="sr-only">{meta.medicalAlertLabel}</span>
                               </span>
                             )}
                             <span
@@ -782,7 +782,7 @@ function TransposedScheduleGrid({
                               </span>
                             )}
                             {(meta.primaryLabel === "service" || (!meta.showDoctor && !meta.showPhone)) && appt.calendarSynced && (
-                              <span className="inline-flex items-center gap-0.5 text-emerald-700 dark:text-emerald-400">
+                              <span className="inline-flex items-center gap-0.5 text-emerald-800 dark:text-emerald-200">
                                 <CheckCircle2 aria-hidden="true" className="size-3 shrink-0" />
                                 <span>{meta.syncedLabel}</span>
                               </span>
@@ -994,10 +994,10 @@ function MiniCalendarPanel({
                 onSelectDate(date);
               }}
               className={cn(
-                "relative flex h-9 w-full flex-col items-center justify-center rounded-lg text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                !inMonth && "text-muted-foreground/50",
+                "relative flex min-h-11 w-full flex-col items-center justify-center rounded-lg text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                !inMonth && "text-muted-foreground",
                 inMonth && !isSelected && !isToday && "text-foreground hover:bg-muted",
-                isToday && !isSelected && "bg-primary/15 font-semibold text-primary",
+                isToday && !isSelected && "bg-primary/15 font-semibold text-brand-link",
                 isSelected && "bg-primary font-semibold text-primary-foreground"
               )}
             >
@@ -1078,12 +1078,12 @@ function CalendarToolbar(props: ToolbarProps<ClinicCalendarEvent>) {
               variant="outline"
               size="sm"
               aria-expanded={ctx.miniCalOpen}
-              aria-label={ctx.toggleMiniCalendarLabel}
               onClick={ctx.onToggleMiniCalendar}
               className="ms-1 min-h-11 gap-2 rounded-xl px-3.5 text-sm font-semibold tracking-tight text-foreground sm:text-base"
             >
               <CalendarDays aria-hidden="true" className="size-4 text-primary" />
               <span>{props.label}</span>
+              <span className="sr-only"> — {ctx.toggleMiniCalendarLabel}</span>
               <ChevronDown
                 aria-hidden="true"
                 className={cn(
@@ -1336,7 +1336,7 @@ function MobileMonthView({
                   className={cn(
                     "flex min-h-14 flex-col items-center gap-1 rounded-lg border border-transparent px-0.5 py-1.5 transition-colors",
                     dayEvents.length ? "bg-primary/10" : "bg-muted/50",
-                    !inMonth && "opacity-40",
+                    !inMonth && "text-muted-foreground",
                     isSelected && "border-foreground/60"
                   )}
                 >
@@ -1977,7 +1977,7 @@ export function ClinicBigCalendar({
                       placeholder={t.calendarFilters.accountPlaceholder}
                     />
                     <div className="grid min-w-0 gap-1.5 text-sm font-medium">
-                      <label htmlFor="calendar-phone-filter">{t.calendarFilters.phoneLabel}</label>
+                      <Label htmlFor="calendar-phone-filter">{t.calendarFilters.phoneLabel}</Label>
                       <div className="relative">
                         <Phone
                           aria-hidden="true"
@@ -1992,21 +1992,23 @@ export function ClinicBigCalendar({
                           className="min-h-11 ps-9 pe-9"
                         />
                         {phoneFilter && (
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon-sm"
                             aria-label={t.calendarFilters.clearFilters}
                             onClick={() => setPhoneFilter("")}
-                            className="absolute end-1 top-1/2 grid size-9 min-h-11 min-w-11 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
+                            className="absolute end-1 top-1/2 -translate-y-1/2 rounded-lg text-muted-foreground hover:text-foreground"
                           >
                             <X aria-hidden="true" className="size-4" />
-                          </button>
+                          </Button>
                         )}
                       </div>
                     </div>
                   </>
                 ) : (
                   <div className="grid min-w-0 gap-1.5 text-sm font-medium">
-                    <label htmlFor="calendar-search-filter">{t.admin.appointments.search}</label>
+                    <Label htmlFor="calendar-search-filter">{t.admin.appointments.search}</Label>
                     <div className="relative">
                       <Search
                         aria-hidden="true"

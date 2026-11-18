@@ -27,6 +27,7 @@ import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { HoldButton } from "@/components/ui/hold-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AppCombobox, type ComboboxOption } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
@@ -529,15 +530,17 @@ export function DoctorCareSection({
                             <span className="text-sm font-semibold text-foreground">
                               #{idx + 1} · {row.medication.trim() || t.doctor.care.medication}
                             </span>
-                            <Button
-                              type="button"
+                            <HoldButton
                               variant="destructive"
-                              onClick={() => handleRemovePrescription(row.key)}
-                              className="min-h-11 px-3 text-sm font-medium"
+                              icon={Trash2}
+                              holdDuration={1000}
+                              holdingLabel={t.doctor.care.removePrescription}
+                              completeLabel={t.doctor.care.removePrescription}
+                              onHoldComplete={() => handleRemovePrescription(row.key)}
+                              className="min-h-11 rounded-xl px-3 text-sm font-medium"
                             >
-                              <Trash2 className="size-4 me-1.5" aria-hidden="true" />
                               {t.doctor.care.removePrescription}
-                            </Button>
+                            </HoldButton>
                           </div>
 
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

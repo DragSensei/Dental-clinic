@@ -37,6 +37,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { HoldButton } from "@/components/ui/hold-button";
 import {
@@ -600,7 +601,7 @@ export function PatientOverview() {
         <Card className="flex h-full flex-col justify-between rounded-3xl border border-border shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-primary/40 hover:shadow-md">
           {isHydrating && !treatmentPlan ? (
             <CardContent className="p-6">
-              <div className="h-44 animate-pulse rounded-2xl bg-muted/40" />
+              <Skeleton label={t.system.loading} className="h-44 w-full rounded-2xl" />
             </CardContent>
           ) : !treatmentPlan ? (
             <>
@@ -656,7 +657,11 @@ export function PatientOverview() {
                       <span>{t.patient.overview.treatmentProgress}</span>
                       <span>{planProgressPercent}%</span>
                     </div>
-                    <Progress value={planProgressPercent} className="h-2 rounded-full" />
+                    <Progress
+                      aria-label={t.patient.overview.treatmentProgress}
+                      value={planProgressPercent}
+                      className="h-2 rounded-full"
+                    />
                   </div>
 
                   {/* Phased summary */}
@@ -702,7 +707,7 @@ export function PatientOverview() {
         <Card className="flex h-full flex-col justify-between rounded-3xl border border-border shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-primary/40 hover:shadow-md">
           {isHydrating && !latestVisit ? (
             <CardContent className="p-6">
-              <div className="h-44 animate-pulse rounded-2xl bg-muted/40" />
+              <Skeleton label={t.system.loading} className="h-44 w-full rounded-2xl" />
             </CardContent>
           ) : !latestVisit ? (
             <>
@@ -810,7 +815,10 @@ export function PatientOverview() {
             {totalBalanceDue > 0 && (
               <Link
                 href="/patient/billing?pay=1"
-                className="min-h-11 rounded-xl px-4 text-xs font-semibold bg-destructive text-white hover:bg-destructive/90 shadow-xs inline-flex items-center justify-center transition-transform active:scale-[0.98]"
+                className={buttonVariants({
+                  variant: "destructive",
+                  className: "min-h-11 rounded-xl px-4 text-xs font-semibold shadow-xs transition-transform active:scale-[0.98]",
+                })}
               >
                 <CreditCard className="size-4 me-1.5" />
                 {t.patient.overview.payNow}
@@ -821,7 +829,7 @@ export function PatientOverview() {
 
         <CardContent className="px-6 pb-6 pt-0">
           {isHydrating && invoices.length === 0 ? (
-            <div className="h-24 animate-pulse rounded-2xl bg-muted/40" />
+            <Skeleton label={t.patient.billing.loading} className="h-24 w-full rounded-2xl" />
           ) : invoices.length === 0 ? (
             <div className="rounded-2xl bg-muted/30 p-5 text-center">
               <p className="text-sm font-semibold text-foreground">

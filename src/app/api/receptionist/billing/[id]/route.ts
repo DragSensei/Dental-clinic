@@ -1,9 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/authz";
-import { updateReceptionistInvoice } from "@/lib/clinic-db";
-import { toInvoiceDTO } from "@/lib/clinic-mappers";
+import { getReceptionistInvoiceById, updateReceptionistInvoice } from "@/lib/clinic-db";
+import { toAppointmentDTO, toInvoiceDTO } from "@/lib/clinic-mappers";
 import { patchInvoiceSchema } from "@/lib/clinic-schemas";
 import { toErrorResponse } from "@/lib/http";
+
+export async function GET(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    await requireRole(request, ["receptionist", "admin"]);
+    const { id } = await context.params;
+    const data = await getReceptionistInvoiceById(id);
+
+    return NextResponse.json({
+      invoice: toInvoiceDTO(data.invoice),
+      patientName: data.patientName,
+      patientPhone: data.patientPhone,
+      appointment: data.appointment ? toAppointmentDTO(data.appointment) : null,
+    });
+  } catch (err) {
+    return toErrorResponse(err);
+  }
+}
 
 export async function PATCH(
   request: NextRequest,

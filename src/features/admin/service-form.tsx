@@ -34,9 +34,16 @@ import { interpolate } from "@/i18n/format";
 import { dictionaries, type ErrorKey } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
 import { useI18n } from "@/i18n/locale-provider";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AppCombobox } from "@/components/ui/combobox";
-import { PageTitle, Panel, field, labelClass } from "@/features/admin/admin-ui";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { PageTitle, Panel } from "@/features/admin/admin-ui";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { ExpandableCard } from "@/components/shared/expandable-card";
 
@@ -440,22 +447,25 @@ export function ServiceForm({
                 </p>
               </div>
 
-              <div role="radiogroup" aria-label={t.admin.services.languageSectionTitle} className="grid gap-3 sm:grid-cols-3">
+              <RadioGroup
+                value={languageMode}
+                onValueChange={(val) => {
+                  setLanguageMode(val as ServiceLanguageMode);
+                  setCustomError("");
+                  setErrorKey("");
+                }}
+                aria-label={t.admin.services.languageSectionTitle}
+                className="grid gap-3 sm:grid-cols-3"
+              >
                 {languageModes.map((opt) => {
                   const Icon = opt.Icon;
                   const selected = languageMode === opt.value;
+                  const radioId = `service-lang-${opt.value}`;
                   return (
-                    <button
+                    <Label
                       key={opt.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => {
-                        setLanguageMode(opt.value);
-                        setCustomError("");
-                        setErrorKey("");
-                      }}
-                      className={`flex min-h-16 flex-col items-start rounded-xl border p-4 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+                      htmlFor={radioId}
+                      className={`flex min-h-16 cursor-pointer flex-col items-start rounded-xl border p-4 text-start font-normal transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring ${
                         selected
                           ? "border-primary bg-primary/5 shadow-xs"
                           : "border-border hover:bg-muted/50"
@@ -471,14 +481,7 @@ export function ServiceForm({
                         >
                           <Icon aria-hidden="true" className="size-4" />
                         </span>
-                        <span
-                          aria-hidden="true"
-                          className={`grid size-4 place-items-center rounded-full border ${
-                            selected ? "border-primary" : "border-muted-foreground/50"
-                          }`}
-                        >
-                          {selected && <span className="size-2 rounded-full bg-primary" />}
-                        </span>
+                        <RadioGroupItem value={opt.value} id={radioId} />
                       </div>
                       <span className="mt-2.5 text-sm font-semibold text-foreground">
                         {opt.label}
@@ -486,10 +489,10 @@ export function ServiceForm({
                       <span className="mt-1 text-xs leading-5 text-muted-foreground">
                         {opt.desc}
                       </span>
-                    </button>
+                    </Label>
                   );
                 })}
-              </div>
+              </RadioGroup>
 
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
@@ -508,30 +511,32 @@ export function ServiceForm({
                     className="space-y-4 rounded-xl border border-border bg-background/60 p-4"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center rounded-full bg-brand-subtle px-2.5 py-1 text-xs font-semibold text-brand-primary">
+                      <Badge variant="info" className="rounded-full font-semibold">
                         {t.admin.services.englishBadge}
-                      </span>
+                      </Badge>
                       <span className="text-xs text-muted-foreground tabular-nums">
                         {titleEn.length}/80
                       </span>
                     </div>
 
-                    <label className={labelClass}>
-                      {isTwoColCopy
-                        ? t.admin.services.serviceNameEn
-                        : t.admin.services.serviceName}
-                      <input
-                        className={field}
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="service-title-en">
+                        {isTwoColCopy
+                          ? t.admin.services.serviceNameEn
+                          : t.admin.services.serviceName}
+                      </Label>
+                      <Input
+                        id="service-title-en"
                         required={showEn}
                         maxLength={80}
                         value={titleEn}
                         onChange={(e) => setTitleEn(e.target.value)}
                         placeholder={t.admin.services.serviceNamePlaceholderEn}
                       />
-                    </label>
+                    </div>
 
-                    <label className={labelClass}>
-                      <span className="flex items-center justify-between gap-2">
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="service-desc-en" className="flex items-center justify-between gap-2">
                         <span>
                           {isTwoColCopy
                             ? t.admin.services.descriptionEn
@@ -540,16 +545,17 @@ export function ServiceForm({
                         <span className="text-xs font-normal text-muted-foreground tabular-nums">
                           {descriptionEn.length}/300
                         </span>
-                      </span>
-                      <textarea
-                        className={`${field} min-h-28 py-3`}
+                      </Label>
+                      <Textarea
+                        id="service-desc-en"
+                        className="min-h-28"
                         required={showEn}
                         maxLength={300}
                         value={descriptionEn}
                         onChange={(e) => setDescriptionEn(e.target.value)}
                         placeholder={t.admin.services.descriptionPlaceholderEn}
                       />
-                    </label>
+                    </div>
                   </div>
                 )}
 
@@ -559,30 +565,32 @@ export function ServiceForm({
                     className="space-y-4 rounded-xl border border-border bg-background/60 p-4"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center rounded-full bg-brand-subtle px-2.5 py-1 text-xs font-semibold text-brand-primary">
+                      <Badge variant="info" className="rounded-full font-semibold">
                         {t.admin.services.arabicBadge}
-                      </span>
+                      </Badge>
                       <span className="text-xs text-muted-foreground tabular-nums">
                         {titleAr.length}/80
                       </span>
                     </div>
 
-                    <label className={labelClass}>
-                      {isTwoColCopy
-                        ? t.admin.services.serviceNameAr
-                        : t.admin.services.serviceName}
-                      <input
-                        className={field}
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="service-title-ar">
+                        {isTwoColCopy
+                          ? t.admin.services.serviceNameAr
+                          : t.admin.services.serviceName}
+                      </Label>
+                      <Input
+                        id="service-title-ar"
                         required={showAr}
                         maxLength={80}
                         value={titleAr}
                         onChange={(e) => setTitleAr(e.target.value)}
                         placeholder={t.admin.services.serviceNamePlaceholderAr}
                       />
-                    </label>
+                    </div>
 
-                    <label className={labelClass}>
-                      <span className="flex items-center justify-between gap-2">
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="service-desc-ar" className="flex items-center justify-between gap-2">
                         <span>
                           {isTwoColCopy
                             ? t.admin.services.descriptionAr
@@ -591,16 +599,17 @@ export function ServiceForm({
                         <span className="text-xs font-normal text-muted-foreground tabular-nums">
                           {descriptionAr.length}/300
                         </span>
-                      </span>
-                      <textarea
-                        className={`${field} min-h-28 py-3`}
+                      </Label>
+                      <Textarea
+                        id="service-desc-ar"
+                        className="min-h-28"
                         required={showAr}
                         maxLength={300}
                         value={descriptionAr}
                         onChange={(e) => setDescriptionAr(e.target.value)}
                         placeholder={t.admin.services.descriptionPlaceholderAr}
                       />
-                    </label>
+                    </div>
                   </div>
                 )}
                 </motion.div>
@@ -628,30 +637,29 @@ export function ServiceForm({
                 />
 
                 <div className="grid gap-2">
-                  <label htmlFor="service-duration-input" className="text-sm font-medium">
+                  <Label htmlFor="service-duration-input">
                     {t.admin.services.duration}
-                  </label>
+                  </Label>
                   <div className="flex flex-wrap items-center gap-2">
                     {DURATION_PRESETS.map((preset) => {
                       const active = Number(duration) === preset;
                       return (
-                        <button
+                        <Button
                           key={preset}
                           type="button"
+                          variant={active ? "accent" : "secondary"}
+                          size="sm"
+                          aria-pressed={active}
                           onClick={() => setDuration(String(preset))}
-                          className={`min-h-11 rounded-full px-3.5 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-                            active
-                              ? "bg-action text-action-foreground shadow-xs"
-                              : "bg-muted text-muted-foreground hover:bg-brand-subtle hover:text-foreground"
-                          }`}
+                          className="min-h-11 rounded-full px-3.5 text-xs font-semibold tabular-nums"
                         >
                           {interpolate(t.admin.services.minutes, { count: preset })}
-                        </button>
+                        </Button>
                       );
                     })}
-                    <input
+                    <Input
                       id="service-duration-input"
-                      className={`${field} w-24 tabular-nums`}
+                      className="w-24 tabular-nums"
                       type="number"
                       min={15}
                       max={180}
@@ -674,18 +682,18 @@ export function ServiceForm({
                 </div>
 
                 <div className="mt-3 grid gap-4">
-                  <label className={labelClass}>
-                    <span className="text-xs font-normal text-muted-foreground">
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="service-image-url" className="text-xs font-normal text-muted-foreground">
                       {t.admin.services.imageUrlLabel}
-                    </span>
-                    <input
-                      className={field}
+                    </Label>
+                    <Input
+                      id="service-image-url"
                       type="url"
                       value={image}
                       onChange={(e) => setImage(e.target.value)}
                       placeholder={t.admin.services.imageUrlPlaceholder}
                     />
-                  </label>
+                  </div>
 
                   <div>
                     <p className="mb-2.5 text-xs font-medium text-muted-foreground">
@@ -734,6 +742,7 @@ export function ServiceForm({
               <button
                 type="button"
                 aria-expanded={clinicalOpen}
+                aria-controls="service-clinical-details"
                 onClick={() => setClinicalOpen((open) => !open)}
                 className="flex min-h-11 w-full items-center justify-between gap-4 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded-lg"
               >
@@ -751,9 +760,9 @@ export function ServiceForm({
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2.5">
-                  <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground tabular-nums">
+                  <Badge variant="secondary" className="rounded-full px-3 py-1 tabular-nums">
                     {interpolate(t.admin.services.clinicalFilledCount, { count: filledCount })}
-                  </span>
+                  </Badge>
                   <ChevronDown
                     aria-hidden="true"
                     className={`size-4 text-muted-foreground transition-transform duration-200 ${
@@ -766,6 +775,7 @@ export function ServiceForm({
               <AnimatePresence initial={false}>
                 {clinicalOpen && (
                   <motion.div
+                    id="service-clinical-details"
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: "auto" }}
                     exit={{ opacity: 0, height: 0 }}
@@ -784,12 +794,17 @@ export function ServiceForm({
                             {showEn && (
                               <div dir="ltr" className="space-y-1.5">
                                 {isTwoColCopy && (
-                                  <span className="text-xs font-medium text-muted-foreground">
+                                  <Label
+                                    htmlFor={`service-clinical-${item.key}-en`}
+                                    className="text-xs text-muted-foreground"
+                                  >
                                     {t.admin.services.englishBadge}
-                                  </span>
+                                  </Label>
                                 )}
-                                <textarea
-                                  className={`${field} min-h-24 py-2.5`}
+                                <Textarea
+                                  id={`service-clinical-${item.key}-en`}
+                                  aria-label={isTwoColCopy ? `${item.label} (${t.admin.services.englishBadge})` : item.label}
+                                  className="min-h-24"
                                   maxLength={2000}
                                   value={extendedEn[item.key]}
                                   onChange={(e) =>
@@ -805,12 +820,17 @@ export function ServiceForm({
                             {showAr && (
                               <div dir="rtl" className="space-y-1.5">
                                 {isTwoColCopy && (
-                                  <span className="text-xs font-medium text-muted-foreground">
+                                  <Label
+                                    htmlFor={`service-clinical-${item.key}-ar`}
+                                    className="text-xs text-muted-foreground"
+                                  >
                                     {t.admin.services.arabicBadge}
-                                  </span>
+                                  </Label>
                                 )}
-                                <textarea
-                                  className={`${field} min-h-24 py-2.5`}
+                                <Textarea
+                                  id={`service-clinical-${item.key}-ar`}
+                                  aria-label={isTwoColCopy ? `${item.label} (${t.admin.services.arabicBadge})` : item.label}
+                                  className="min-h-24"
                                   maxLength={2000}
                                   value={extendedAr[item.key]}
                                   onChange={(e) =>
@@ -844,14 +864,12 @@ export function ServiceForm({
             )}
 
             {saved && mode === "edit" && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="flex items-center gap-2.5 rounded-xl border border-brand-border bg-brand-subtle px-4 py-3 text-sm font-medium text-brand-primary"
-              >
+              <Alert role="status" aria-live="polite" className="border-brand-border bg-brand-subtle text-brand-primary">
                 <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
-                <span>{t.admin.services.saved}</span>
-              </div>
+                <AlertDescription className="text-sm font-medium text-brand-primary">
+                  {t.admin.services.saved}
+                </AlertDescription>
+              </Alert>
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 sm:px-6">
@@ -890,36 +908,29 @@ export function ServiceForm({
                   </p>
                 </div>
 
-                <div
-                  role="group"
+                <ToggleGroup
+                  multiple={false}
+                  spacing={1}
+                  value={[previewLocale]}
+                  onValueChange={(vals) => {
+                    const next = vals[0];
+                    if (next === "en" || next === "ar") {
+                      setPreviewLocale(next);
+                    }
+                  }}
                   aria-label={t.admin.services.previewLanguageLabel}
-                  className="inline-flex rounded-full border border-border bg-muted p-1"
+                  className="rounded-full border border-border bg-muted p-1"
                 >
-                  {(["en", "ar"] as const).map((lang) => {
-                    const active = previewLocale === lang;
-                    return (
-                      <button
-                        key={lang}
-                        type="button"
-                        onClick={() => setPreviewLocale(lang)}
-                        className={`relative min-h-11 min-w-11 rounded-full px-3 text-xs font-semibold transition-colors ${
-                          active
-                            ? "text-foreground"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId="service-preview-locale-pill"
-                            transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                            className="absolute inset-0 rounded-full bg-card shadow-xs"
-                          />
-                        )}
-                        <span className="relative z-10">{lang === "en" ? "EN" : "العربية"}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                  {(["en", "ar"] as const).map((lang) => (
+                    <ToggleGroupItem
+                      key={lang}
+                      value={lang}
+                      className="min-h-11 min-w-11 rounded-full px-3 text-xs font-semibold text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs aria-pressed:hover:bg-card"
+                    >
+                      {lang === "en" ? "EN" : "العربية"}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
               </div>
 
               <div dir={previewLocale === "ar" ? "rtl" : "ltr"} className="mt-4">

@@ -2,7 +2,9 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import {
+  ArrowRight,
   Ban,
   Banknote,
   Calendar,
@@ -14,11 +16,13 @@ import {
   X,
 } from "lucide-react";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
+import { HistoryLink } from "@/components/shared/history-link";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { AppCombobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -34,6 +38,7 @@ import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
+import { filterActiveBillingInvoices } from "@/lib/clinic-view-filters";
 import {
   CreateInvoiceDialog,
   DeskRecordPaymentDialog,
@@ -45,8 +50,6 @@ import {
   fetchReceptionistPatients,
   type ReceptionistPatientRecord,
 } from "./receptionist-shared";
-
-type InvoiceStatusFilter = "all" | "balance_due" | "paid" | "void";
 
 function ReceptionistBillingContent() {
   const searchParams = useSearchParams();
@@ -63,7 +66,6 @@ function ReceptionistBillingContent() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
 
-  const [statusFilter, setStatusFilter] = useState<InvoiceStatusFilter>("all");
   const [emailFilter, setEmailFilter] = useState(initialEmailParam);
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -124,40 +126,27 @@ function ReceptionistBillingContent() {
     [clinic.doctors]
   );
 
-  const filteredInvoices = useMemo(() => {
-    const emailNeedle = emailFilter.trim().toLowerCase();
-    return invoices.filter((inv) => {
-      if (statusFilter !== "all" && inv.status !== statusFilter) return false;
-      if (emailNeedle && !inv.patientEmail.toLowerCase().includes(emailNeedle)) return false;
-      return true;
-    });
-  }, [invoices, statusFilter, emailFilter]);
+  const filteredInvoices = useMemo(
+    () => filterActiveBillingInvoices(invoices, emailFilter),
+    [invoices, emailFilter]
+  );
 
   const kpis = useMemo(() => {
-    const outstandingEgp = invoices
-      .filter((i) => i.status === "balance_due")
-      .reduce((sum, i) => sum + i.balanceEgp, 0);
+    const activeInvoices = invoices.filter((i) => i.status === "balance_due");
+    const outstandingEgp = activeInvoices.reduce((sum, i) => sum + i.balanceEgp, 0);
     const collectedEgp = invoices
       .filter((i) => i.status === "paid")
       .reduce((sum, i) => sum + i.paidAmountEgp, 0);
     const voidCount = invoices.filter((i) => i.status === "void").length;
+    const historyCount = invoices.length - activeInvoices.length;
     return {
-      total: invoices.length,
+      total: activeInvoices.length,
       outstandingEgp,
       collectedEgp,
       voidCount,
+      historyCount,
     };
   }, [invoices]);
-
-  const statusOptions = useMemo(
-    () => [
-      { value: "all", label: copy.statusAll },
-      { value: "balance_due", label: copy.statusBalanceDue },
-      { value: "paid", label: copy.statusPaid },
-      { value: "void", label: copy.statusVoid },
-    ],
-    [copy.statusAll, copy.statusBalanceDue, copy.statusPaid, copy.statusVoid]
-  );
 
   const formatPaymentMethod = (method?: string) => {
     if (method === "cash") return copy.paymentMethodCash;
@@ -177,15 +166,21 @@ function ReceptionistBillingContent() {
           <p className="mt-1 text-sm text-muted-foreground">{copy.billingSubtitle}</p>
         </div>
 
-        <Button
-          type="button"
-          variant="accent"
-          onClick={() => setCreateOpen(true)}
-          className="min-h-11 rounded-xl px-4 font-semibold"
-        >
-          <Plus aria-hidden="true" className="me-2 size-4" />
-          <span>{copy.createInvoice}</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <HistoryLink
+            href="/receptionist/history#invoice-history"
+            label={`${copy.viewVoidedHistory} (${kpis.historyCount})`}
+          />
+          <Button
+            type="button"
+            variant="accent"
+            onClick={() => setCreateOpen(true)}
+            className="min-h-11 rounded-xl px-4 font-semibold"
+          >
+            <Plus aria-hidden="true" className="me-2 size-4" />
+            <span>{copy.createInvoice}</span>
+          </Button>
+        </div>
       </header>
 
       {/* KPI Strip */}
@@ -224,20 +219,12 @@ function ReceptionistBillingContent() {
         </Card>
       </section>
 
-      {/* Filters Bar */}
-      <div className="grid gap-4 rounded-2xl border border-border bg-card p-4 shadow-xs sm:grid-cols-[240px_minmax(0,1fr)]">
-        <AppCombobox
-          label={copy.filterStatusLabel}
-          options={statusOptions}
-          value={statusFilter}
-          onValueChange={(val) => setStatusFilter((val || "all") as InvoiceStatusFilter)}
-          readOnly
-        />
-
+      {/* Filter Bar */}
+      <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
         <div className="grid gap-1.5">
-          <label htmlFor="billing-email-filter" className="text-sm font-medium">
+          <Label htmlFor="billing-email-filter">
             {copy.filterEmailLabel}
-          </label>
+          </Label>
           <div className="relative">
             <Search
               aria-hidden="true"
@@ -277,9 +264,10 @@ function ReceptionistBillingContent() {
       )}
 
       {loading ? (
-        <div className="space-y-4">
-          <div className="h-44 animate-pulse rounded-2xl border border-border bg-muted/40" />
-          <div className="h-44 animate-pulse rounded-2xl border border-border bg-muted/40" />
+        <div role="status" aria-live="polite" aria-busy="true" className="space-y-4">
+          <span className="sr-only">{copy.loading}</span>
+          <Skeleton aria-hidden="true" className="h-44 w-full rounded-2xl border border-border" />
+          <Skeleton aria-hidden="true" className="h-44 w-full rounded-2xl border border-border" />
         </div>
       ) : filteredInvoices.length === 0 ? (
         <Card className="rounded-2xl border border-border bg-card p-10 text-center">
@@ -392,30 +380,43 @@ function ReceptionistBillingContent() {
                       )}
                     </div>
 
-                    {isBalanceDue && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="accent"
-                          size="sm"
-                          onClick={() => setPayTarget(inv)}
-                          className="min-h-11 rounded-xl px-3.5 text-xs font-semibold"
-                        >
-                          <Banknote aria-hidden="true" className="me-1.5 size-4" />
-                          {copy.recordPayment}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setVoidTarget(inv)}
-                          className="min-h-11 rounded-xl px-3.5 text-xs font-medium text-destructive hover:bg-destructive/10"
-                        >
-                          <Ban aria-hidden="true" className="me-1.5 size-4" />
-                          {copy.voidInvoice}
-                        </Button>
-                      </div>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/receptionist/billing/${encodeURIComponent(inv.id)}`}
+                        className={buttonVariants({
+                          variant: "outline",
+                          size: "sm",
+                          className: "min-h-11 rounded-xl px-3.5 text-xs font-semibold",
+                        })}
+                      >
+                        <span>{copy.viewDetails}</span>
+                        <ArrowRight aria-hidden="true" className="size-3.5 rtl:rotate-180" />
+                      </Link>
+                      {isBalanceDue && (
+                        <>
+                          <Button
+                            type="button"
+                            variant="accent"
+                            size="sm"
+                            onClick={() => setPayTarget(inv)}
+                            className="min-h-11 rounded-xl px-3.5 text-xs font-semibold"
+                          >
+                            <Banknote aria-hidden="true" className="me-1.5 size-4" />
+                            {copy.recordPayment}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setVoidTarget(inv)}
+                            className="min-h-11 rounded-xl px-3.5 text-xs font-medium text-destructive hover:bg-destructive/10"
+                          >
+                            <Ban aria-hidden="true" className="me-1.5 size-4" />
+                            {copy.voidInvoice}
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </CardHeader>
 
@@ -540,9 +541,7 @@ export function ReceptionistBilling() {
   return (
     <Suspense
       fallback={
-        <p role="status" className="animate-pulse rounded-xl bg-muted p-4 text-sm text-muted-foreground">
-          {t.receptionist.loading}
-        </p>
+        <Skeleton label={t.receptionist.loading} className="h-24 w-full rounded-2xl border border-border" />
       }
     >
       <ReceptionistBillingContent />

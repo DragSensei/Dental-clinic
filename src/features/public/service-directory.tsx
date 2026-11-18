@@ -10,6 +10,9 @@ import {
   SERVICE_FALLBACK_IMAGE,
   ServiceDetailBody,
 } from "@/components/shared/service-detail-body";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { useI18n } from "@/i18n/locale-provider";
 import { Sparkles } from "lucide-react";
 
@@ -39,10 +42,10 @@ function ServiceDirectoryContent() {
   return (
     <main className="page-shell min-h-[70vh] py-12">
       <header className="page-header max-w-3xl">
-        <div className="inline-flex items-center gap-2 rounded-full bg-brand-subtle px-3 py-1 text-xs font-semibold text-brand-primary">
+        <Badge variant="info" className="gap-2 rounded-full px-3 py-1 font-semibold">
           <Sparkles className="size-3.5" />
           <span>{t.services.directory.eyebrow}</span>
-        </div>
+        </Badge>
         <h1 className="page-title mt-4 text-3xl font-bold tracking-tight sm:text-5xl">
           {t.services.directory.title}
         </h1>
@@ -56,20 +59,21 @@ function ServiceDirectoryContent() {
 
       {/* Category Filter Tabs */}
       <div className="mt-8 flex flex-wrap items-center gap-2 border-b border-brand-border pb-4">
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            onClick={() => setSelectedCategory(cat)}
-            className={`min-h-11 rounded-full px-4 text-sm font-medium transition-all ${
-              selectedCategory === cat
-                ? "bg-brand-primary text-white dark:text-primary-foreground shadow-sm font-semibold"
-                : "bg-brand-subtle text-muted-foreground hover:bg-brand-border/60 hover:text-foreground"
-            }`}
-          >
-            {getServiceCategoryLabel(cat, locale)}
-          </button>
-        ))}
+        {categories.map((cat) => {
+          const active = selectedCategory === cat;
+          return (
+            <Button
+              key={cat}
+              type="button"
+              variant={active ? "default" : "secondary"}
+              aria-pressed={active}
+              onClick={() => setSelectedCategory(cat)}
+              className="min-h-11 rounded-full px-4 text-sm font-medium"
+            >
+              {getServiceCategoryLabel(cat, locale)}
+            </Button>
+          );
+        })}
       </div>
 
       {/* Expandable Cards Grid */}
@@ -99,9 +103,9 @@ function ServiceDirectoryContent() {
           })}
         </div>
       ) : (
-        <div className="surface mt-8 p-8 text-center text-sm text-muted-foreground">
+        <Card className="mt-8 p-8 text-center text-sm text-muted-foreground shadow-none">
           {t.services.directory.empty}
-        </div>
+        </Card>
       )}
     </main>
   );

@@ -371,7 +371,11 @@ export function PatientIntakeForms() {
                     {interpolate(t.patient.intake.progressPercent, { percent: progressPercent })}
                   </span>
                 </div>
-                <Progress value={progressPercent} className="h-2.5 w-full bg-muted" />
+                <Progress
+                  aria-label={t.patient.intake.progressHeader}
+                  value={progressPercent}
+                  className="h-2.5 w-full bg-muted"
+                />
                 <ol className="m-0 grid list-none grid-cols-3 gap-2 p-0 pt-1 text-center text-xs text-muted-foreground">
                   {stepLabels.map(({ step: n, label }) => {
                     const isCurrent = n === step;
@@ -402,13 +406,14 @@ export function PatientIntakeForms() {
                     return (
                       <li key={n}>
                         {canNavigate ? (
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
                             onClick={() => goToStep(n)}
-                            className={cn(stepClass, "outline-none focus-visible:ring-2 focus-visible:ring-ring")}
+                            className={cn(stepClass, "h-auto font-normal hover:bg-muted")}
                           >
                             {content}
-                          </button>
+                          </Button>
                         ) : (
                           <span aria-current={isCurrent ? "step" : undefined} className={stepClass}>
                             {content}
@@ -696,28 +701,24 @@ export function PatientIntakeForms() {
               <>
                 {/* Medical Conditions Multi-Select */}
                 <div className="space-y-3">
-                  <Label className="text-xs sm:text-sm font-medium text-foreground">
+                  <span id="intake-conditions-label" className="block text-xs sm:text-sm font-medium text-foreground">
                     {t.patient.intake.medicalConditions}
-                  </Label>
-                  <div className="flex flex-wrap gap-2">
+                  </span>
+                  <div role="group" aria-labelledby="intake-conditions-label" className="flex flex-wrap gap-2">
                     {MEDICAL_CONDITIONS.map((cond) => {
                       const isSelected = selectedConditions.includes(cond);
                       return (
-                        <button
+                        <Button
                           key={cond}
                           type="button"
+                          variant={isSelected ? "default" : "outline"}
                           onClick={() => handleToggleCondition(cond)}
                           aria-pressed={isSelected}
-                          className={cn(
-                            "min-h-11 min-w-11 inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                            isSelected
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-background text-foreground hover:bg-muted"
-                          )}
+                          className="min-h-11 min-w-11 gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-medium"
                         >
                           {isSelected ? <CheckCircle2 className="size-4 shrink-0" /> : <div className="size-4 shrink-0 rounded-full border border-current opacity-40" />}
                           <span>{translateCondition(cond)}</span>
-                        </button>
+                        </Button>
                       );
                     })}
                   </div>
@@ -728,32 +729,32 @@ export function PatientIntakeForms() {
                 {/* Allergies Multi-Select */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <Label className="text-xs sm:text-sm font-medium text-foreground">
+                    <span id="intake-allergies-label" className="block text-xs sm:text-sm font-medium text-foreground">
                       {t.patient.intake.allergies} {t.patient.intake.allergiesAlertNote}
-                    </Label>
+                    </span>
                     <Badge variant="outline" className="text-[11px] text-destructive">
                       {t.patient.intake.highPriorityBadge}
                     </Badge>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div role="group" aria-labelledby="intake-allergies-label" className="flex flex-wrap gap-2">
                     {ALLERGIES_LIST.map((allergy) => {
                       const isSelected = selectedAllergies.includes(allergy);
                       return (
-                        <button
+                        <Button
                           key={allergy}
                           type="button"
+                          variant={isSelected ? "default" : "outline"}
                           onClick={() => handleToggleAllergy(allergy)}
                           aria-pressed={isSelected}
                           className={cn(
-                            "min-h-11 min-w-11 inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                            isSelected
-                              ? "border-destructive bg-destructive text-primary-foreground"
-                              : "border-border bg-background text-foreground hover:bg-muted"
+                            "min-h-11 min-w-11 gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-medium",
+                            isSelected &&
+                              "border-destructive bg-destructive text-white hover:bg-destructive/90"
                           )}
                         >
                           {isSelected ? <ShieldAlert className="size-4 shrink-0" /> : <div className="size-4 shrink-0 rounded-full border border-current opacity-40" />}
                           <span>{translateAllergy(allergy)}</span>
-                        </button>
+                        </Button>
                       );
                     })}
                   </div>

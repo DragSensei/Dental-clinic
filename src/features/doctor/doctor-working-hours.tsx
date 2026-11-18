@@ -9,7 +9,6 @@ import {
   Clock,
   Lock,
   Play,
-  ShieldCheck,
   UserX,
 } from "lucide-react";
 import {
@@ -21,6 +20,7 @@ import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ClinicError, type ClinicErrorCode } from "@/lib/clinic-errors";
 import { getAllowedTransitions } from "@/lib/appointment-transitions";
 import type { Appointment, AppointmentStatus, Doctor, DoctorWorkingHour } from "@/data/mock/catalog";
@@ -240,11 +240,14 @@ export function DoctorMedicalAlertPanel({ alert }: { alert?: ClinicAlertSummary 
     );
   }
 
+  if (alert.consentSigned) {
+    return null;
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Badge variant={alert.consentSigned ? "success" : "outline"} className="text-xs">
-        <ShieldCheck aria-hidden="true" className="size-3.5" />
-        {alert.consentSigned ? copy.intakeSignedBadge : copy.intakePendingBadge}
+      <Badge variant="outline" className="text-xs">
+        {copy.intakePendingBadge}
       </Badge>
     </div>
   );
@@ -430,7 +433,7 @@ export function DoctorWorkingHoursCard({
               className={buttonVariants({
                 variant: "ghost",
                 size: "sm",
-                className: "min-h-11 gap-1 px-2 text-primary",
+                className: "min-h-11 gap-1 px-2 text-brand-link",
               })}
             >
               <span>{copy.viewFullHours}</span>
@@ -484,7 +487,7 @@ export function DoctorWorkingHoursPageContent() {
 
       {loading ? (
         <div className="space-y-3">
-          <div className="h-72 rounded-2xl border border-border bg-muted/40 animate-pulse" />
+          <Skeleton label={t.doctor.schedule.loading} className="h-72 w-full rounded-2xl border border-border" />
         </div>
       ) : data ? (
         <DoctorWorkingHoursCard

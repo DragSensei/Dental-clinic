@@ -2,7 +2,10 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { DOCTOR_IMAGE_PRESETS } from "@/data/mock/catalog";
-import { field, labelClass } from "@/features/admin/admin-ui";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/i18n/locale-provider";
 
 export interface DoctorProfileFieldsValue {
@@ -58,15 +61,14 @@ export function DoctorProfileFields({
             const active = value.image.trim() === preset.url;
             const presetLabel = locale === "ar" ? preset.labelAr : preset.labelEn;
             return (
-              <button
+              <Button
                 key={preset.url}
                 type="button"
+                variant={active ? "secondary" : "outline"}
                 aria-pressed={active}
                 onClick={() => patch("image", preset.url)}
-                className={`inline-flex min-h-11 max-w-full min-w-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-medium transition-colors ${
-                  active
-                    ? "border-brand-primary bg-brand-subtle text-brand-primary"
-                    : "border-border bg-background text-foreground hover:bg-muted/60"
+                className={`min-h-11 max-w-full min-w-0 gap-2 rounded-xl px-3 py-1.5 text-sm font-medium ${
+                  active ? "border-brand-primary bg-brand-subtle text-brand-primary" : ""
                 }`}
               >
                 <img
@@ -75,81 +77,82 @@ export function DoctorProfileFields({
                   className="size-7 shrink-0 rounded-lg object-cover object-top"
                 />
                 <span className="truncate">{presetLabel}</span>
-              </button>
+              </Button>
             );
           })}
         </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className={`${labelClass} min-w-0`}>
-          <span>{labels.portraitUrl}</span>
-          <input
-            className={field}
+        <div className="grid min-w-0 gap-1.5">
+          <Label htmlFor="doctor-portrait-url">{labels.portraitUrl}</Label>
+          <Input
+            id="doctor-portrait-url"
             maxLength={1000}
             value={value.image}
             onChange={(e) => patch("image", e.target.value)}
             placeholder="/images/demo/doctor.jpg"
           />
-        </label>
+        </div>
 
-        <label className={`${labelClass} min-w-0`}>
-          <span>{labels.experienceBadge}</span>
-          <input
-            className={field}
+        <div className="grid min-w-0 gap-1.5">
+          <Label htmlFor="doctor-experience-badge">{labels.experienceBadge}</Label>
+          <Input
+            id="doctor-experience-badge"
             maxLength={60}
             value={value.experienceBadge}
             onChange={(e) => patch("experienceBadge", e.target.value)}
             placeholder="10 yrs exp"
           />
-        </label>
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className={`${labelClass} min-w-0`}>
-          <span>{labels.credentials}</span>
-          <input
-            className={field}
+        <div className="grid min-w-0 gap-1.5">
+          <Label htmlFor="doctor-credentials">{labels.credentials}</Label>
+          <Input
+            id="doctor-credentials"
             maxLength={300}
             value={value.credentials}
             onChange={(e) => patch("credentials", e.target.value)}
             placeholder="BDS, MSc Restorative Dentistry"
           />
-        </label>
+        </div>
 
-        <label className={`${labelClass} min-w-0`}>
-          <span>{labels.experienceSummary}</span>
-          <input
-            className={field}
+        <div className="grid min-w-0 gap-1.5">
+          <Label htmlFor="doctor-experience-summary">{labels.experienceSummary}</Label>
+          <Input
+            id="doctor-experience-summary"
             maxLength={300}
             value={value.experienceSummary}
             onChange={(e) => patch("experienceSummary", e.target.value)}
             placeholder="10 years experience · Implant specialist"
           />
-        </label>
+        </div>
       </div>
 
-      <label className={`${labelClass} min-w-0`}>
-        <span>{labels.languages}</span>
-        <input
-          className={field}
+      <div className="grid min-w-0 gap-1.5">
+        <Label htmlFor="doctor-languages">{labels.languages}</Label>
+        <Input
+          id="doctor-languages"
           maxLength={200}
           value={value.languages}
           onChange={(e) => patch("languages", e.target.value)}
           placeholder="Arabic, English"
         />
-      </label>
+      </div>
 
-      <label className={`${labelClass} min-w-0`}>
-        <span>{labels.comfortFocus}</span>
-        <textarea
-          className={`${field} ${compact ? "min-h-20" : "min-h-24"} py-2.5`}
+      <div className="grid min-w-0 gap-1.5">
+        <Label htmlFor="doctor-comfort-focus">{labels.comfortFocus}</Label>
+        <Textarea
+          id="doctor-comfort-focus"
+          className={compact ? "min-h-20" : "min-h-24"}
           maxLength={1000}
           value={value.comfortFocus}
           onChange={(e) => patch("comfortFocus", e.target.value)}
           placeholder="Gentle explain-first consultations and anxiety-free diagnostics…"
         />
-      </label>
+      </div>
     </div>
   );
 }

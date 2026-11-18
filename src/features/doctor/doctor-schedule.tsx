@@ -22,6 +22,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { Appointment } from "@/data/mock/catalog";
 import { useClinic } from "@/data/use-clinic";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
@@ -163,7 +164,7 @@ export function DoctorSchedule() {
       )}
 
       {loading ? (
-        <div className="h-[520px] rounded-2xl border border-border bg-muted/40 animate-pulse" />
+        <Skeleton label={copy.loading} className="h-[520px] w-full rounded-2xl border border-border" />
       ) : (
         <div className="flex flex-col gap-6 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_360px] 2xl:items-start">
           {/* Selected Appointment Detail Panel */}

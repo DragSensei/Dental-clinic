@@ -22,8 +22,12 @@ import { errorKeyFrom } from "@/i18n/errors";
 import { interpolate } from "@/i18n/format";
 import type { ErrorKey } from "@/i18n/dictionaries";
 import { useI18n } from "@/i18n/locale-provider";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { PageTitle, Panel, field, labelClass } from "@/features/admin/admin-ui";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { PageTitle, Panel } from "@/features/admin/admin-ui";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import {
   DoctorProfileFields,
@@ -171,15 +175,15 @@ export function DoctorForm({
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className={labelClass}>
-                <span className="flex items-center justify-between gap-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="doctor-edit-name" className="flex items-center justify-between gap-2">
                   <span>{t.admin.doctors.name}</span>
                   <span className="text-xs font-normal text-muted-foreground tabular-nums">
                     {name.length}/80
                   </span>
-                </span>
-                <input
-                  className={field}
+                </Label>
+                <Input
+                  id="doctor-edit-name"
                   required
                   maxLength={80}
                   value={name}
@@ -188,17 +192,17 @@ export function DoctorForm({
                     setSaved(false);
                   }}
                 />
-              </label>
+              </div>
 
-              <label className={labelClass}>
-                <span className="flex items-center justify-between gap-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor="doctor-edit-specialty" className="flex items-center justify-between gap-2">
                   <span>{t.admin.doctors.specialty}</span>
                   <span className="text-xs font-normal text-muted-foreground tabular-nums">
                     {specialty.length}/100
                   </span>
-                </span>
-                <input
-                  className={field}
+                </Label>
+                <Input
+                  id="doctor-edit-specialty"
                   required
                   maxLength={100}
                   value={specialty}
@@ -207,18 +211,19 @@ export function DoctorForm({
                     setSaved(false);
                   }}
                 />
-              </label>
+              </div>
             </div>
 
-            <label className={`${labelClass} mt-4`}>
-              <span className="flex items-center justify-between gap-2">
+            <div className="mt-4 grid gap-1.5">
+              <Label htmlFor="doctor-edit-bio" className="flex items-center justify-between gap-2">
                 <span>{t.admin.doctors.bio}</span>
                 <span className="text-xs font-normal text-muted-foreground tabular-nums">
                   {bio.length}/500
                 </span>
-              </span>
-              <textarea
-                className={`${field} min-h-32 py-3`}
+              </Label>
+              <Textarea
+                id="doctor-edit-bio"
+                className="min-h-32"
                 required
                 maxLength={500}
                 value={bio}
@@ -227,7 +232,7 @@ export function DoctorForm({
                   setSaved(false);
                 }}
               />
-            </label>
+            </div>
 
             <div className="mt-5">
               <DoctorProfileFields
@@ -248,12 +253,12 @@ export function DoctorForm({
                   <h2 className="text-base font-semibold tracking-tight">
                     {t.admin.doctors.services}
                   </h2>
-                  <span className="inline-flex items-center rounded-full bg-brand-subtle px-2.5 py-0.5 text-xs font-semibold text-brand-primary tabular-nums">
+                  <Badge variant="info" className="rounded-full font-semibold tabular-nums">
                     {interpolate(t.admin.doctors.assignedCount, {
                       selected: serviceIds.length,
                       total: services.length,
                     })}
-                  </span>
+                  </Badge>
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {t.admin.doctors.servicesBody}
@@ -293,30 +298,26 @@ export function DoctorForm({
                 aria-hidden="true"
                 className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
               />
-              <input
+              <Input
                 type="search"
                 value={serviceFilter}
                 onChange={(e) => setServiceFilter(e.target.value)}
                 placeholder={t.admin.doctors.filterServicesPlaceholder}
                 aria-label={t.admin.doctors.filterServicesPlaceholder}
-                className={`${field} ps-10 pe-11`}
+                className="ps-10 pe-11"
               />
-              <AnimatePresence>
-                {serviceFilter && (
-                  <motion.button
-                    type="button"
-                    aria-label="Clear filter"
-                    initial={{ opacity: 0, scale: 0.85 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.85 }}
-                    transition={{ duration: 0.15 }}
-                    onClick={() => setServiceFilter("")}
-                    className="absolute end-1 top-1/2 grid size-10 min-h-11 min-w-11 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:text-foreground"
-                  >
-                    <X aria-hidden="true" className="size-4" />
-                  </motion.button>
-                )}
-              </AnimatePresence>
+              {serviceFilter && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Clear filter"
+                  onClick={() => setServiceFilter("")}
+                  className="absolute end-1 top-1/2 -translate-y-1/2 rounded-full text-muted-foreground hover:text-foreground"
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </Button>
+              )}
             </div>
 
             <AnimatePresence mode="wait" initial={false}>
@@ -479,7 +480,7 @@ export function DoctorForm({
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                    <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-brand-link">
                       <Stethoscope aria-hidden="true" className="size-3 shrink-0" />
                       <span className="truncate">{previewSpecialty}</span>
                     </span>

@@ -37,6 +37,9 @@ const { POST: doctorCarePOST } = await import(
 const { GET: recApptsGET, POST: recApptsPOST } = await import(
   "../../src/app/api/receptionist/appointments/route.ts"
 );
+const { GET: recApptDetailGET } = await import(
+  "../../src/app/api/receptionist/appointments/[id]/route.ts"
+);
 const { PATCH: recStatusPATCH } = await import(
   "../../src/app/api/receptionist/appointments/[id]/status/route.ts"
 );
@@ -52,7 +55,7 @@ const { GET: recPatientsGET } = await import(
 const { GET: recBillingGET, POST: recBillingPOST } = await import(
   "../../src/app/api/receptionist/billing/route.ts"
 );
-const { PATCH: recBillingPATCH } = await import(
+const { GET: recBillingDetailGET, PATCH: recBillingPATCH } = await import(
   "../../src/app/api/receptionist/billing/[id]/route.ts"
 );
 const { getAvailableDates, getAvailableSlots } = await import("../../src/lib/clinic-db.ts");
@@ -110,6 +113,10 @@ test("Stage C authz: anonymous -> 401 and cross-role boundaries -> 403 across do
 
   const receptionistEndpoints = [
     () => recApptsGET(req("/api/receptionist/appointments")),
+    () =>
+      recApptDetailGET(req("/api/receptionist/appointments/x"), {
+        params: Promise.resolve({ id: "x" }),
+      }),
     () => recApptsPOST(req("/api/receptionist/appointments", { method: "POST", body: {} })),
     () =>
       recStatusPATCH(
@@ -121,6 +128,10 @@ test("Stage C authz: anonymous -> 401 and cross-role boundaries -> 403 across do
       ),
     () => recPatientsGET(req("/api/receptionist/patients")),
     () => recBillingGET(req("/api/receptionist/billing")),
+    () =>
+      recBillingDetailGET(req("/api/receptionist/billing/x"), {
+        params: Promise.resolve({ id: "x" }),
+      }),
     () => recBillingPOST(req("/api/receptionist/billing", { method: "POST", body: {} })),
     () =>
       recBillingPATCH(
@@ -773,6 +784,38 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
   const voidedInv = (await voidRes.json()).invoice;
   assert.equal(voidedInv.status, "void");
   assert.ok(voidedInv.voidedAt);
+
+  // Receptionist detail GET endpoints return single invoice & single appointment (and 404 on missing)
+  const invDetailRes = await recBillingDetailGET(
+    req(`/api/receptionist/billing/${inv2.id}`, { cookie: receptionist.cookie }),
+    { params: Promise.resolve({ id: inv2.id }) }
+  );
+  assert.equal(invDetailRes.status, 200);
+  const invDetailBody = await invDetailRes.json();
+  assert.equal(invDetailBody.invoice.id, inv2.id);
+  assert.equal(invDetailBody.invoice.status, "void");
+  assert.equal(invDetailBody.patientName, patient.name);
+
+  const invMissingRes = await recBillingDetailGET(
+    req("/api/receptionist/billing/nonexistent-id", { cookie: receptionist.cookie }),
+    { params: Promise.resolve({ id: "nonexistent-id" }) }
+  );
+  assert.equal(invMissingRes.status, 404);
+
+  const apptDetailRes = await recApptDetailGET(
+    req(`/api/receptionist/appointments/${apptB.id}`, { cookie: receptionist.cookie }),
+    { params: Promise.resolve({ id: apptB.id }) }
+  );
+  assert.equal(apptDetailRes.status, 200);
+  const apptDetailBody = await apptDetailRes.json();
+  assert.equal(apptDetailBody.appointment.id, apptB.id);
+  assert.equal(apptDetailBody.alert.hasMedicalAlert, true);
+
+  const apptMissingRes = await recApptDetailGET(
+    req("/api/receptionist/appointments/nonexistent-id", { cookie: receptionist.cookie }),
+    { params: Promise.resolve({ id: "nonexistent-id" }) }
+  );
+  assert.equal(apptMissingRes.status, 404);
 
   // Paying a voided invoice -> 409
   const payVoidRes = await recBillingPATCH(

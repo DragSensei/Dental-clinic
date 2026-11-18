@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { PenTool, Type, Eraser, Check } from "lucide-react";
 
@@ -252,9 +253,9 @@ export function SignaturePad({
 
       {mode === "type" && (
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={`typed-sig-${padId}`} className="text-xs font-medium text-muted-foreground">
+          <Label htmlFor={`typed-sig-${padId}`} className="text-xs text-muted-foreground">
             Type your full legal name:
-          </label>
+          </Label>
           <Input
             id={`typed-sig-${padId}`}
             type="text"

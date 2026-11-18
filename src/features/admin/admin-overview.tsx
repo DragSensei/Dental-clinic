@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { MotionConfig, motion } from "motion/react";
 import { CalendarCheck2, CalendarX2, ClipboardList, Stethoscope } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { getAvailableDates } from "@/data/clinic-repository";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import type { Appointment, Doctor, Service } from "@/data/mock/catalog";
@@ -75,14 +76,18 @@ export function AdminOverview({ appointments, services, doctors }: OverviewProps
   return (
     <MotionConfig reducedMotion="user">
       <PageTitle title={t.admin.overview.title} description={t.admin.overview.description} />
-      <motion.p
+      <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2, ease: "easeOut" }}
-        className="mb-6 rounded-xl border border-brand-border bg-brand-subtle p-4 text-sm leading-6"
+        className="mb-6"
       >
-        {t.admin.overview.simulation}
-      </motion.p>
+        <Alert className="rounded-xl border-brand-border bg-brand-subtle p-4">
+          <AlertDescription className="text-sm leading-6 text-foreground">
+            {t.admin.overview.simulation}
+          </AlertDescription>
+        </Alert>
+      </motion.div>
       <section aria-label={t.admin.overview.clinicSummary} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map(({ label, value, Icon }, index) => (
           <motion.div
@@ -111,7 +116,7 @@ export function AdminOverview({ appointments, services, doctors }: OverviewProps
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className="text-lg font-semibold">{t.admin.overview.coverageTitle}</h2>
             <Link
-              className="min-h-11 inline-flex items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+              className="min-h-11 inline-flex items-center text-sm font-medium text-brand-link underline-offset-4 hover:underline"
               href="/admin/services"
             >
               {t.admin.overview.viewServices}
@@ -153,7 +158,7 @@ export function AdminOverview({ appointments, services, doctors }: OverviewProps
             <p className="mt-1 text-sm text-muted-foreground">{t.admin.overview.upcomingBody}</p>
           </div>
           <Link
-            className="min-h-11 inline-flex items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+            className="min-h-11 inline-flex items-center text-sm font-medium text-brand-link underline-offset-4 hover:underline"
             href="/admin/appointments"
           >
             {t.admin.overview.viewSchedule}

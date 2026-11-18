@@ -18,9 +18,9 @@ const badgeVariants = cva(
         accent:
           "border-transparent bg-action/15 text-brand-primary dark:text-action [a&]:hover:bg-action/25",
         success:
-          "border-transparent bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 [a&]:hover:bg-emerald-500/25",
+          "border-transparent bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 [a&]:hover:bg-emerald-500/25",
         purple:
-          "border-transparent bg-purple-500/15 text-purple-700 dark:text-purple-400 [a&]:hover:bg-purple-500/25",
+          "border-transparent bg-purple-500/15 text-purple-800 dark:text-purple-200 [a&]:hover:bg-purple-500/25",
         info:
           "border-transparent bg-brand-subtle text-brand-primary [a&]:hover:bg-brand-subtle/80",
       },

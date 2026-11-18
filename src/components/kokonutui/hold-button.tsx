@@ -71,8 +71,8 @@ const holdButtonVariants = cva(
           "dark:data-complete:border-brand-primary dark:data-complete:bg-brand-primary dark:data-complete:text-white",
         ],
         blue: [
-          "border-primary/30 bg-primary/10 text-primary hover:bg-primary/15",
-          "dark:border-primary/30 dark:bg-primary/10 dark:text-primary dark:hover:bg-primary/20",
+          "border-primary/30 bg-primary/10 text-brand-link hover:bg-primary/15",
+          "dark:border-primary/30 dark:bg-primary/10 dark:text-brand-link dark:hover:bg-primary/20",
           "data-complete:border-primary data-complete:bg-primary data-complete:text-primary-foreground",
           "dark:data-complete:border-primary dark:data-complete:bg-primary dark:data-complete:text-primary-foreground",
         ],

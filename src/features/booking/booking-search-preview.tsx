@@ -2,6 +2,7 @@
 
 import { CalendarDays, MapPin, ArrowRight, Smile } from "lucide-react";
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 import { localizedClinic } from "@/data/mock/localized-copy";
 import { useI18n } from "@/i18n/locale-provider";
 
@@ -30,7 +31,7 @@ export function BookingSearchPreview() {
           </div>
         ))}
         <div className="flex items-center justify-end p-3 sm:col-span-3 lg:col-span-1">
-          <Link className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-action-hover focus-visible:outline-2 focus-visible:outline-ring sm:w-auto" href="/book">{t.landing.search.continue} <ArrowRight aria-hidden="true" className="size-4 rtl:-scale-x-100" /></Link>
+          <Link className={buttonVariants({ variant: "default", className: "h-12 w-full gap-2 rounded-full px-6 font-semibold sm:w-auto" })} href="/book">{t.landing.search.continue} <ArrowRight aria-hidden="true" className="size-4 rtl:-scale-x-100" /></Link>
         </div>
       </div>
     </section>

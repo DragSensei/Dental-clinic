@@ -5,11 +5,13 @@ import { useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import type { Doctor, Service } from "@/data/mock/catalog";
 import { getServiceCategoryLabel, localizedDoctor, localizedService } from "@/data/mock/localized-copy";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ArrowRight, Clock3, Plus, Search, Stethoscope, X } from "lucide-react";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
-import { PageTitle, Panel, field } from "@/features/admin/admin-ui";
+import { PageTitle, Panel } from "@/features/admin/admin-ui";
 import { DoctorForm } from "@/features/admin/doctor-form";
 import { ServiceForm } from "@/features/admin/service-form";
 
@@ -142,64 +144,52 @@ export function Services({ services, doctors = [] }: { services: readonly Servic
             aria-hidden="true"
             className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
           />
-          <input
+          <Input
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t.admin.services.searchPlaceholder}
             aria-label={t.admin.services.searchPlaceholder}
-            className={`${field} ps-10 pe-11`}
+            className="ps-10 pe-11"
           />
-          <AnimatePresence>
-            {query && (
-              <motion.button
-                type="button"
-                aria-label="Clear search"
-                initial={{ opacity: 0, scale: 0.85 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.85 }}
-                transition={{ duration: 0.14 }}
-                onClick={() => setQuery("")}
-                className="absolute end-1 top-1/2 grid size-10 min-h-11 min-w-11 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:text-foreground"
-              >
-                <X aria-hidden="true" className="size-4" />
-              </motion.button>
-            )}
-          </AnimatePresence>
+          {query && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Clear search"
+              onClick={() => setQuery("")}
+              className="absolute end-1 top-1/2 -translate-y-1/2 rounded-full text-muted-foreground hover:text-foreground"
+            >
+              <X aria-hidden="true" className="size-4" />
+            </Button>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-2">
           {categories.map((cat) => {
             const active = selectedCategory === cat;
             return (
-              <button
+              <Button
                 key={cat}
                 type="button"
+                variant={active ? "default" : "outline"}
+                size="sm"
+                aria-pressed={active}
                 onClick={() => setSelectedCategory(cat)}
-                className={`relative inline-flex min-h-11 items-center gap-2 overflow-hidden rounded-full px-4 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-                  active
-                    ? "text-primary-foreground font-semibold"
-                    : "border border-border bg-card text-muted-foreground hover:border-primary/35 hover:text-foreground"
-                }`}
+                className="min-h-11 gap-2 rounded-full px-4 text-xs font-medium"
               >
-                {active && (
-                  <motion.span
-                    layoutId="admin-services-category-pill"
-                    transition={{ type: "spring", stiffness: 360, damping: 32 }}
-                    className="absolute inset-0 rounded-full bg-primary shadow-xs"
-                  />
-                )}
-                <span className="relative z-10">
+                <span>
                   {cat === "all" ? (locale === "ar" ? "جميع التخصصات" : "All categories") : getServiceCategoryLabel(cat, locale)}
                 </span>
                 <span
-                  className={`relative z-10 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
                     active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-muted-foreground"
                   }`}
                 >
                   {categoryCounts[cat]}
                 </span>
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -280,12 +270,12 @@ export function Services({ services, doctors = [] }: { services: readonly Servic
                       ) : null}
                       <div className="min-w-0 flex-1">
                         <div className="mb-2 flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                          <Badge variant="accent" className="rounded-full font-semibold">
                             {copy.categoryLabel}
-                          </span>
-                          <span className="inline-flex items-center rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                          </Badge>
+                          <Badge variant="outline" className="rounded-full bg-muted/50 text-[11px] text-muted-foreground">
                             {serviceLanguageBadge(service, t)}
-                          </span>
+                          </Badge>
                         </div>
                         <h2 className="text-lg font-semibold leading-snug transition-colors duration-200 group-hover:text-brand-primary">
                           {copy.title}

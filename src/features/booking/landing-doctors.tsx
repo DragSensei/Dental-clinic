@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { CalendarCheck, Clock, GraduationCap, HeartHandshake, Languages, Stethoscope } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ExpandableCard } from "@/components/shared/expandable-card";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import type { Doctor } from "@/data/mock/catalog";
@@ -199,7 +200,10 @@ export function LandingDoctors() {
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-brand-border pt-3.5 w-full">
                     <Link
                       href={`/book?doctorId=${encodeURIComponent(doctor.id)}`}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-action px-5 text-sm font-semibold text-action-foreground hover:bg-action-hover shadow-sm transition-all"
+                      className={buttonVariants({
+                        variant: "accent",
+                        className: "min-h-11 gap-2 rounded-xl px-5 font-semibold shadow-sm",
+                      })}
                     >
                       <CalendarCheck aria-hidden="true" className="size-4" />
                       {interpolate(copySection.bookWithDoctor, { name: copy.name })}
@@ -220,15 +224,16 @@ export function LandingDoctors() {
 
         {hasMoreDoctors && (
           <div className="mt-10 text-center">
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={() => setShowAll((prev) => !prev)}
-              className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-brand-border px-6 text-sm font-semibold text-brand-primary transition-colors hover:bg-brand-subtle focus-visible:outline-2 focus-visible:outline-ring"
+              className="min-h-11 rounded-full border-brand-border px-6 text-sm font-semibold text-brand-primary hover:bg-brand-subtle"
             >
               {showAll
                 ? copySection.showFewer
                 : interpolate(copySection.showAll, { count: doctors.length })}
-            </button>
+            </Button>
           </div>
         )}
       </div>

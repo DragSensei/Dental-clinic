@@ -11,8 +11,13 @@ import { errorKeyFrom } from "@/i18n/errors";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { AppCombobox } from "@/components/ui/combobox";
-import { PageTitle, Panel, field, labelClass } from "@/features/admin/admin-ui";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Textarea } from "@/components/ui/textarea";
+import { PageTitle, Panel } from "@/features/admin/admin-ui";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import {
   DoctorProfileFields,
@@ -212,22 +217,23 @@ export function AccountCreator() {
               {/* Account Role Segmented Selector */}
               <fieldset className="grid gap-2">
                 <legend className="text-sm font-semibold">{t.admin.accounts.accountRole}</legend>
-                <div role="radiogroup" aria-label={t.admin.accounts.accountRole} className="grid gap-3 sm:grid-cols-2">
+                <RadioGroup
+                  value={role}
+                  onValueChange={(val) => setRole(val as AccountRole)}
+                  aria-label={t.admin.accounts.accountRole}
+                  className="grid gap-3 sm:grid-cols-2"
+                >
                   {ROLE_OPTIONS_META.map((opt) => {
                     const Icon = opt.Icon;
                     const selected = role === opt.role;
                     const label = t.admin.accounts[opt.labelKey];
                     const desc = t.admin.accounts[opt.descKey];
+                    const radioId = `account-role-${opt.role}`;
                     return (
-                      <motion.button
+                      <Label
                         key={opt.role}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        whileHover={{ y: -2 }}
-                        whileTap={{ scale: 0.99 }}
-                        onClick={() => setRole(opt.role)}
-                        className={`flex min-h-16 flex-col items-start rounded-xl border p-4 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+                        htmlFor={radioId}
+                        className={`flex min-h-16 cursor-pointer flex-col items-start rounded-xl border p-4 text-start font-normal transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring ${
                           selected
                             ? "border-primary bg-primary/5 shadow-xs"
                             : "border-border hover:bg-muted/50"
@@ -237,64 +243,57 @@ export function AccountCreator() {
                           <span className={`grid size-7 place-items-center rounded-md ${selected ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
                             <Icon aria-hidden="true" className="size-4" />
                           </span>
-                          <span
-                            aria-hidden="true"
-                            className={`grid size-4 place-items-center rounded-full border transition-colors ${
-                              selected ? "border-primary bg-primary" : "border-muted-foreground/40 bg-background"
-                            }`}
-                          >
-                            {selected && <span className="size-1.5 rounded-full bg-primary-foreground" />}
-                          </span>
+                          <RadioGroupItem value={opt.role} id={radioId} />
                         </div>
                         <span className="mt-2 text-sm font-semibold text-foreground">{label}</span>
                         <span className="mt-1 text-xs text-muted-foreground">{desc}</span>
-                      </motion.button>
+                      </Label>
                     );
                   })}
-                </div>
+                </RadioGroup>
               </fieldset>
 
               {/* Core details */}
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className={labelClass}>
-                  {t.admin.accounts.fullName}
-                  <input
-                    className={field}
+                <div className="grid gap-1.5">
+                  <Label htmlFor="account-full-name">{t.admin.accounts.fullName}</Label>
+                  <Input
+                    id="account-full-name"
                     required
                     maxLength={80}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder={role === "doctor" ? "e.g. Dr. Sarah Jenkins" : "e.g. John Smith"}
                   />
-                </label>
+                </div>
 
-                <label className={labelClass}>
-                  {t.admin.accounts.email}
-                  <input
+                <div className="grid gap-1.5">
+                  <Label htmlFor="account-email">{t.admin.accounts.email}</Label>
+                  <Input
+                    id="account-email"
                     type="email"
-                    className={field}
                     required
                     maxLength={100}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@example.com"
                   />
-                </label>
+                </div>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className={labelClass}>
-                  {t.admin.accounts.phone}
-                  <input
+                <div className="grid gap-1.5">
+                  <Label htmlFor="account-phone">{t.admin.accounts.phone}</Label>
+                  <Input
+                    id="account-phone"
                     type="tel"
-                    className={field}
                     required
                     maxLength={30}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+20 10 0000 0000"
                   />
-                </label>
+                </div>
 
                 <AppCombobox
                   label={t.admin.accounts.accountStatus}
@@ -323,28 +322,29 @@ export function AccountCreator() {
                       Clinician Profile Details
                     </h3>
 
-                    <label className={labelClass}>
-                      {t.admin.accounts.specialty}
-                      <input
-                        className={field}
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="account-specialty">{t.admin.accounts.specialty}</Label>
+                      <Input
+                        id="account-specialty"
                         required
                         maxLength={100}
                         value={specialty}
                         onChange={(e) => setSpecialty(e.target.value)}
                         placeholder="e.g. Endodontics & Microscopic Care"
                       />
-                    </label>
+                    </div>
 
-                    <label className={labelClass}>
-                      {t.admin.accounts.bio}
-                      <textarea
-                        className={`${field} min-h-24 py-2.5`}
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="account-bio">{t.admin.accounts.bio}</Label>
+                      <Textarea
+                        id="account-bio"
+                        className="min-h-24"
                         maxLength={400}
                         value={bio}
                         onChange={(e) => setBio(e.target.value)}
                         placeholder="Brief clinician background and expertise…"
                       />
-                    </label>
+                    </div>
 
                     <DoctorProfileFields
                       compact
@@ -355,26 +355,29 @@ export function AccountCreator() {
                     <fieldset className="grid gap-2">
                       <legend className="text-sm font-medium">{t.admin.accounts.linkedServices}</legend>
                       <div className="grid gap-2 sm:grid-cols-2">
-                        {services.map((service) => (
-                          <label
-                            key={service.id}
-                            className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border bg-background px-3 text-sm transition-colors hover:border-primary/40 hover:bg-muted/50"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={serviceIds.includes(service.id)}
-                              onChange={(e) =>
-                                setServiceIds(
-                                  e.target.checked
-                                    ? [...serviceIds, service.id]
-                                    : serviceIds.filter((id) => id !== service.id)
-                                )
-                              }
-                              className="size-4 rounded border-input accent-primary"
-                            />
-                            <span className="truncate">{localizedService(service, locale).title}</span>
-                          </label>
-                        ))}
+                        {services.map((service) => {
+                          const checkboxId = `account-service-${service.id}`;
+                          return (
+                            <Label
+                              key={service.id}
+                              htmlFor={checkboxId}
+                              className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border bg-background px-3 text-sm font-normal transition-colors hover:border-primary/40 hover:bg-muted/50"
+                            >
+                              <Checkbox
+                                id={checkboxId}
+                                checked={serviceIds.includes(service.id)}
+                                onCheckedChange={(checked) =>
+                                  setServiceIds(
+                                    checked
+                                      ? [...serviceIds, service.id]
+                                      : serviceIds.filter((id) => id !== service.id)
+                                  )
+                                }
+                              />
+                              <span className="truncate">{localizedService(service, locale).title}</span>
+                            </Label>
+                          );
+                        })}
                       </div>
                     </fieldset>
                   </motion.div>
@@ -382,11 +385,11 @@ export function AccountCreator() {
               </AnimatePresence>
 
               {/* Password (Optional) */}
-              <label className={labelClass}>
-                {t.admin.accounts.password}
-                <input
+              <div className="grid gap-1.5">
+                <Label htmlFor="account-password">{t.admin.accounts.password}</Label>
+                <Input
+                  id="account-password"
                   type="password"
-                  className={field}
                   minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -395,7 +398,7 @@ export function AccountCreator() {
                 <span className="text-xs text-muted-foreground">
                   {t.admin.accounts.passwordOptionalHint}
                 </span>
-              </label>
+              </div>
 
               <AnimatePresence initial={false}>
                 {error && (

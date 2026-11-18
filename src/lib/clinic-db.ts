@@ -1659,6 +1659,32 @@ export async function getReceptionistAppointments(filter?: {
   return { appointments, alertsByEmail };
 }
 
+export async function getReceptionistAppointmentById(appointmentId: string) {
+  const appointment = await prisma.appointment.findUnique({
+    where: { id: appointmentId },
+    include: { service: true, doctor: true },
+  });
+  if (!appointment) {
+    throw new ClinicError("appointment_not_found");
+  }
+
+  const [alertsByEmail, invoices] = await Promise.all([
+    loadPatientAlertsByEmail([appointment.email]),
+    prisma.patientInvoice.findMany({
+      where: { appointmentId },
+      include: { doctor: true, items: true },
+      take: 20,
+      orderBy: [{ issuedDate: "desc" }, { createdAt: "desc" }],
+    }),
+  ]);
+
+  return {
+    appointment,
+    alert: alertsByEmail[appointment.email.trim().toLowerCase()],
+    invoices,
+  };
+}
+
 export async function getReceptionistPatients(query?: string) {
   const q = query?.trim() ?? "";
 
@@ -1855,6 +1881,28 @@ export async function getReceptionistBillingData(filter?: {
   }
 
   return { invoices, patientNamesByEmail };
+}
+
+export async function getReceptionistInvoiceById(invoiceId: string) {
+  const invoice = await prisma.patientInvoice.findUnique({
+    where: { id: invoiceId },
+    include: {
+      doctor: true,
+      items: true,
+      user: { select: { name: true, email: true, phone: true } },
+      appointment: { include: { service: true, doctor: true } },
+    },
+  });
+  if (!invoice) {
+    throw new ClinicError("invoice_not_found");
+  }
+
+  return {
+    invoice,
+    patientName: invoice.user?.name ?? null,
+    patientPhone: invoice.user?.phone ?? null,
+    appointment: invoice.appointment ?? null,
+  };
 }
 
 export async function createReceptionistInvoice(input: {

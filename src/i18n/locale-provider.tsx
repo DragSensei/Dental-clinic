@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { DirectionProvider } from "@base-ui/react/direction-provider";
 import { formatUtcDate, formatUtcTime } from "@/i18n/format";
 import { dictionaries, type Dictionary } from "@/i18n/dictionaries";
 import { defaultLocale, documentLang, isLocale, localeDirection, localeStorageKey, type Locale } from "@/i18n/locales";
@@ -75,7 +76,11 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     formatTime: (time) => formatUtcTime(time, locale),
   }), [locale, dir, t]);
 
-  return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
+  return (
+    <LocaleContext.Provider value={value}>
+      <DirectionProvider direction={dir}>{children}</DirectionProvider>
+    </LocaleContext.Provider>
+  );
 }
 
 export function useI18n() {

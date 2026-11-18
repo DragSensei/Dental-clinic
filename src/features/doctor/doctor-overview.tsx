@@ -25,6 +25,7 @@ import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useClinic } from "@/data/use-clinic";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { interpolate } from "@/i18n/format";
@@ -268,9 +269,10 @@ export function DoctorOverview() {
       </section>
 
       {loading ? (
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="h-80 rounded-2xl border border-border bg-muted/40 animate-pulse" />
-          <div className="h-80 rounded-2xl border border-border bg-muted/40 animate-pulse" />
+        <div role="status" aria-live="polite" aria-busy="true" className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <span className="sr-only">{copy.loading}</span>
+          <Skeleton aria-hidden="true" className="h-80 w-full rounded-2xl border border-border" />
+          <Skeleton aria-hidden="true" className="h-80 w-full rounded-2xl border border-border" />
         </div>
       ) : (
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">

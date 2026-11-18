@@ -19,6 +19,7 @@ import {
   LayoutDashboard,
 } from "lucide-react";
 import { Dialog } from "@base-ui/react/dialog";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useSession } from "@/data/use-session";
 import { useClinic } from "@/data/use-clinic";
 import { localizedService } from "@/data/mock/localized-copy";
@@ -212,7 +213,7 @@ export function SiteNavInteractive() {
                             type="button"
                             onMouseEnter={() => setSelectedCategory(cat)}
                             onClick={() => setSelectedCategory(cat)}
-                            className={`flex w-full min-h-11 items-center gap-2.5 rounded-xl px-2.5 py-2 text-start text-xs font-medium transition-colors ${
+                            className={`flex w-full min-h-11 items-center gap-2.5 rounded-xl px-2.5 py-2 text-start text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                               isSelected
                                 ? "bg-secondary font-semibold text-foreground shadow-xs"
                                 : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
@@ -234,9 +235,10 @@ export function SiteNavInteractive() {
                         <Link
                           href={`/services?category=${encodeURIComponent(activeCategory)}`}
                           onClick={() => setDropdownOpen(false)}
-                          className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
                         >
-                          View all →
+                          <span>View all</span>
+                          <ArrowRight aria-hidden="true" className="size-3 rtl:rotate-180" />
                         </Link>
                       </div>
 
@@ -272,7 +274,7 @@ export function SiteNavInteractive() {
                     <Link
                       href="/services"
                       onClick={() => setDropdownOpen(false)}
-                      className="inline-flex min-h-11 items-center gap-1 font-semibold text-primary hover:underline transition-colors"
+                      className="inline-flex min-h-11 items-center gap-1 font-semibold text-brand-link hover:underline transition-colors"
                     >
                       <span>Explore all services</span>
                       <ArrowRight className="size-3.5 rtl:-scale-x-100" />
@@ -319,30 +321,42 @@ export function SiteNavInteractive() {
           {/* Right Controls: Language switch, Theme toggle, Book button */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {/* Language Switcher (EN / AR) */}
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={toggleLanguage}
-              aria-label={t.language.switchTo.replace("{language}", locale === "en" ? "Arabic" : "English")}
-              className="hidden sm:inline-flex min-h-11 min-w-11 items-center justify-center px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary rounded-full border border-border bg-background/80 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="hidden sm:inline-flex min-h-11 min-w-11 px-3.5 py-1.5 text-xs font-semibold rounded-full bg-background/80 hover:bg-secondary"
             >
-              {locale === "en" ? "EN" : "العربية"}
-            </button>
+              <span>{locale === "en" ? "EN" : "العربية"}</span>
+              <span className="sr-only">
+                {" — "}
+                {t.language.switchTo.replace(
+                  "{language}",
+                  locale === "en" ? t.language.names.ar : t.language.names.en
+                )}
+              </span>
+            </Button>
 
             {/* Theme Toggle Button */}
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="icon"
               onClick={toggleTheme}
               aria-label={dark ? t.theme.toLight : t.theme.toDark}
-              className="hidden sm:grid size-11 place-items-center rounded-full border border-border bg-background/80 text-foreground hover:bg-secondary transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="hidden sm:grid size-11 rounded-full bg-background/80 hover:bg-secondary"
             >
               {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-            </button>
+            </Button>
 
             {/* Auth / Book Button */}
             {isLoggedIn ? (
               <Link
                 href={dashboardRoute}
-                className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-3.5 sm:px-5 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs transition-all hover:brightness-105 whitespace-nowrap gap-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className={buttonVariants({
+                  variant: "default",
+                  className: "min-h-11 rounded-full px-3.5 sm:px-5 text-xs sm:text-sm font-semibold shadow-xs whitespace-nowrap gap-1.5",
+                })}
               >
                 <LayoutDashboard className="hidden sm:block size-4 shrink-0" />
                 <span>{t.nav.openDashboard}</span>
@@ -351,13 +365,19 @@ export function SiteNavInteractive() {
               <>
                 <Link
                   href="/login"
-                  className="hidden sm:inline-flex min-h-11 items-center justify-center rounded-full border border-border bg-background/80 px-4 py-2 text-xs sm:text-sm font-semibold text-foreground hover:bg-secondary transition-colors whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className={buttonVariants({
+                    variant: "outline",
+                    className: "hidden sm:inline-flex min-h-11 rounded-full bg-background/80 px-4 py-2 text-xs sm:text-sm font-semibold hover:bg-secondary whitespace-nowrap",
+                  })}
                 >
                   {t.nav.login}
                 </Link>
                 <Link
                   href="/book"
-                  className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-3 sm:px-5 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs transition-all hover:brightness-105 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className={buttonVariants({
+                    variant: "default",
+                    className: "min-h-11 rounded-full px-3 sm:px-5 py-2 text-xs sm:text-sm font-semibold shadow-xs whitespace-nowrap",
+                  })}
                 >
                   <span className="sm:hidden">{locale === "en" ? "Book" : "احجز"}</span>
                   <span className="hidden sm:inline">{t.landing.hero.bookAppointment}</span>
@@ -432,23 +452,27 @@ export function SiteNavInteractive() {
                     <div className="mt-6 space-y-3 border-t border-border pt-5">
                       <div className="flex items-center justify-between">
                         <span className="text-sm font-medium text-muted-foreground">Language</span>
-                        <button
+                        <Button
                           type="button"
+                          variant="secondary"
                           onClick={toggleLanguage}
-                          className="min-h-11 px-4 py-2 text-xs font-semibold rounded-full border border-border bg-secondary/50 text-foreground hover:bg-secondary"
+                          className="min-h-11 rounded-full border border-border bg-secondary/50 px-4 py-2 text-xs font-semibold hover:bg-secondary"
                         >
                           {locale === "en" ? "English (EN)" : "العربية (AR)"}
-                        </button>
+                        </Button>
                       </div>
                       <div className="flex items-center justify-between">
                         <span className="text-sm font-medium text-muted-foreground">Theme</span>
-                        <button
+                        <Button
                           type="button"
+                          variant="secondary"
+                          size="icon"
                           onClick={toggleTheme}
-                          className="grid size-11 place-items-center rounded-full border border-border bg-secondary/50 text-foreground hover:bg-secondary"
+                          aria-label={dark ? t.theme.toLight : t.theme.toDark}
+                          className="size-11 rounded-full border border-border bg-secondary/50 hover:bg-secondary"
                         >
                           {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-                        </button>
+                        </Button>
                       </div>
                     </div>
 

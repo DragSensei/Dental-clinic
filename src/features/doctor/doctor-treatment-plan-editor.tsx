@@ -26,6 +26,7 @@ import { useI18n } from "@/i18n/locale-provider";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { HoldButton } from "@/components/ui/hold-button";
 import {
   Card,
   CardContent,
@@ -518,17 +519,18 @@ function DoctorTreatmentPlanForm({
                       >
                         <ArrowDown aria-hidden="true" className="size-4" />
                       </Button>
-                      <Button
-                        type="button"
+                      <HoldButton
                         variant="destructive"
-                        size="sm"
+                        icon={Trash2}
+                        holdDuration={1200}
                         disabled={isSaving || !hasAccount}
-                        onClick={() => handleRemovePhase(phase.clientKey)}
-                        className="min-h-11 gap-1.5 px-3 text-xs"
+                        holdingLabel={t.doctor.chart.removePhase}
+                        completeLabel={t.doctor.chart.removePhase}
+                        onHoldComplete={() => handleRemovePhase(phase.clientKey)}
+                        className="min-h-11 gap-1.5 rounded-xl px-3 text-xs font-semibold"
                       >
-                        <Trash2 aria-hidden="true" className="size-3.5" />
-                        <span>{t.doctor.chart.removePhase}</span>
-                      </Button>
+                        {t.doctor.chart.removePhase}
+                      </HoldButton>
                     </div>
                   </div>
 

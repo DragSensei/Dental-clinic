@@ -8,7 +8,6 @@ import {
   Phone,
   PhoneCall,
   RotateCcw,
-  ShieldCheck,
   UserCheck,
   UserX,
 } from "lucide-react";
@@ -18,6 +17,7 @@ import {
 } from "@/components/shared/clinic-big-calendar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { HoldButton } from "@/components/ui/hold-button";
 import {
   Dialog,
   DialogContent,
@@ -69,6 +69,19 @@ export type ReceptionistBillingData = {
   patientNamesByEmail: Record<string, string>;
 };
 
+export type ReceptionistAppointmentDetailData = {
+  appointment: Appointment;
+  alert?: ClinicAlertSummary;
+  invoices: PatientInvoice[];
+};
+
+export type ReceptionistInvoiceDetailData = {
+  invoice: PatientInvoice;
+  patientName?: string | null;
+  patientPhone?: string | null;
+  appointment?: Appointment | null;
+};
+
 async function receptionistApi<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     credentials: "include",
@@ -89,6 +102,22 @@ export async function fetchReceptionistAppointments(): Promise<ReceptionistAppoi
   return {
     appointments: Array.isArray(body.appointments) ? body.appointments : [],
     alertsByEmail: body.alertsByEmail ?? {},
+  };
+}
+
+export async function fetchReceptionistAppointmentDetail(
+  appointmentId: string
+): Promise<ReceptionistAppointmentDetailData> {
+  const body = await receptionistApi<Partial<ReceptionistAppointmentDetailData>>(
+    `/api/receptionist/appointments/${encodeURIComponent(appointmentId)}`
+  );
+  if (!body.appointment) {
+    throw new ClinicError("appointment_not_found");
+  }
+  return {
+    appointment: body.appointment,
+    alert: body.alert,
+    invoices: Array.isArray(body.invoices) ? body.invoices : [],
   };
 }
 
@@ -217,6 +246,23 @@ export async function fetchReceptionistBilling(filter?: {
   };
 }
 
+export async function fetchReceptionistInvoiceDetail(
+  invoiceId: string
+): Promise<ReceptionistInvoiceDetailData> {
+  const body = await receptionistApi<Partial<ReceptionistInvoiceDetailData>>(
+    `/api/receptionist/billing/${encodeURIComponent(invoiceId)}`
+  );
+  if (!body.invoice) {
+    throw new ClinicError("invoice_not_found");
+  }
+  return {
+    invoice: body.invoice,
+    patientName: body.patientName ?? null,
+    patientPhone: body.patientPhone ?? null,
+    appointment: body.appointment ?? null,
+  };
+}
+
 export async function fetchPatientTreatmentPlanOptional(
   email: string
 ): Promise<TreatmentPlan | null> {
@@ -337,7 +383,7 @@ export function ReceptionistPhoneLink({
     <a
       href={telHref}
       aria-label={interpolate(t.receptionist.callPatientLabel, { phone })}
-      className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-primary underline-offset-4 hover:bg-muted/60 hover:underline focus-visible:outline-2 focus-visible:outline-ring tabular-nums ${className}`}
+      className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-brand-link underline-offset-4 hover:bg-muted/60 hover:underline focus-visible:outline-2 focus-visible:outline-ring tabular-nums ${className}`}
     >
       <Phone aria-hidden="true" className="size-3.5 shrink-0" />
       <span>{phone}</span>
@@ -364,10 +410,12 @@ export function ReceptionistMedicalAlertSummary({
   }
 
   if (!alert.hasMedicalAlert) {
+    if (alert.consentSigned) {
+      return null;
+    }
     return (
-      <Badge variant={alert.consentSigned ? "success" : "outline"} className="text-xs">
-        <ShieldCheck aria-hidden="true" className="size-3.5" />
-        {alert.consentSigned ? copy.intakeSignedBadge : copy.intakeMissingBadge}
+      <Badge variant="outline" className="text-xs">
+        {copy.intakeMissingBadge}
       </Badge>
     );
   }
@@ -551,18 +599,20 @@ export function ReceptionistVisitActions({
             >
               {copy.cancelKeepBtn}
             </Button>
-            <Button
-              type="button"
+            <HoldButton
               variant="destructive"
+              holdDuration={1500}
               disabled={updating}
-              onClick={async () => {
+              holdingLabel={copy.updatingStatus}
+              completeLabel={copy.confirmCancelBtn}
+              onHoldComplete={async () => {
                 await onTransition("cancelled");
                 setCancelOpen(false);
               }}
-              className="min-h-11 rounded-xl bg-destructive text-xs font-semibold text-white hover:bg-destructive/90"
+              className="min-h-11 rounded-xl text-xs font-semibold"
             >
               {updating ? copy.updatingStatus : copy.confirmCancelBtn}
-            </Button>
+            </HoldButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>

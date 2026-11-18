@@ -5,7 +5,6 @@ import { useSearchParams } from "next/navigation";
 import { MotionConfig, motion } from "motion/react";
 import {
   Calendar,
-  Check,
   Clock,
   CreditCard,
   FileText,
@@ -39,6 +38,7 @@ import {
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -50,6 +50,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const defaultDateOpts: Intl.DateTimeFormatOptions = {
   weekday: "short",
@@ -145,9 +146,7 @@ export function PatientCareView() {
         </motion.div>
 
         {isHydratingCare ? (
-          <Card className="border-border bg-card p-8 text-center text-sm text-muted-foreground animate-pulse">
-            {t.system.loading}...
-          </Card>
+          <Skeleton label={t.system.loading} className="h-24 w-full rounded-2xl border border-border" />
         ) : visitSummaries.length === 0 ? (
           <Card className="border-border bg-card p-8 text-center text-muted-foreground">
             <Stethoscope className="mx-auto size-10 text-brand-primary opacity-60 mb-3" />
@@ -263,30 +262,25 @@ export function PatientCareView() {
                               const isChecked = Boolean(checkedRules[ruleKey]);
 
                               return (
-                                <motion.button
-                                  key={ruleKey}
-                                  type="button"
-                                  whileTap={{ scale: 0.99 }}
-                                  onClick={() => toggleRule(ruleKey)}
-                                  className={cn(
-                                    "min-h-11 w-full text-start flex items-start gap-3 rounded-lg p-3 text-xs sm:text-sm transition-colors cursor-pointer",
-                                    isChecked
-                                      ? "bg-muted/20 text-muted-foreground line-through"
-                                      : "bg-muted/40 text-foreground hover:bg-muted/70"
-                                  )}
-                                >
-                                  <div
+                                <motion.div key={ruleKey} whileTap={{ scale: 0.99 }}>
+                                  <Label
+                                    htmlFor={ruleKey}
                                     className={cn(
-                                      "flex size-5 shrink-0 items-center justify-center rounded-md border mt-0.5 transition-colors",
+                                      "min-h-11 w-full text-start flex items-start gap-3 rounded-lg p-3 text-xs sm:text-sm font-normal leading-snug transition-colors cursor-pointer",
                                       isChecked
-                                        ? "border-primary bg-primary text-primary-foreground"
-                                        : "border-muted-foreground/40 bg-background"
+                                        ? "bg-muted/20 text-muted-foreground line-through"
+                                        : "bg-muted/40 text-foreground hover:bg-muted/70"
                                     )}
                                   >
-                                    {isChecked && <Check className="size-3.5" />}
-                                  </div>
-                                  <span className="min-w-0 leading-snug break-words">{rule}</span>
-                                </motion.button>
+                                    <Checkbox
+                                      id={ruleKey}
+                                      checked={isChecked}
+                                      onCheckedChange={() => toggleRule(ruleKey)}
+                                      className="mt-0.5"
+                                    />
+                                    <span className="min-w-0 leading-snug break-words">{rule}</span>
+                                  </Label>
+                                </motion.div>
                               );
                             })}
                           </div>
@@ -509,9 +503,7 @@ export function PatientCareView() {
 function BillingLoadingFallback() {
   const { t } = useI18n();
   return (
-    <div className="w-full p-6 text-sm text-muted-foreground animate-pulse">
-      {t.patient.billing.loading}
-    </div>
+    <Skeleton label={t.patient.billing.loading} className="h-24 w-full rounded-2xl border border-border" />
   );
 }
 
@@ -838,7 +830,7 @@ function PatientBillingViewContent() {
                         <TableCell className="text-muted-foreground">
                           {item.tooth || t.patient.billing.generalArch}
                         </TableCell>
-                        <TableCell className="text-end font-semibold text-foreground">
+                        <TableCell className="text-end font-semibold tabular-nums text-foreground">
                           {item.feeEgp} {t.patient.overview.currencyEgp}
                         </TableCell>
                       </TableRow>
@@ -849,7 +841,7 @@ function PatientBillingViewContent() {
                       <TableCell colSpan={2} className="font-semibold text-foreground">
                         {t.patient.billing.total}
                       </TableCell>
-                      <TableCell className="text-end font-bold text-foreground">
+                      <TableCell className="text-end font-bold tabular-nums text-foreground">
                         {inv.totalFeeEgp} {t.patient.overview.currencyEgp}
                       </TableCell>
                     </TableRow>
@@ -857,7 +849,7 @@ function PatientBillingViewContent() {
                       <TableCell colSpan={2} className="text-muted-foreground">
                         {t.patient.billing.paid}
                       </TableCell>
-                      <TableCell className="text-end text-brand-primary font-medium">
+                      <TableCell className="text-end text-brand-primary font-medium tabular-nums">
                         {inv.paidAmountEgp} {t.patient.overview.currencyEgp}
                       </TableCell>
                     </TableRow>
@@ -865,7 +857,7 @@ function PatientBillingViewContent() {
                       <TableCell colSpan={2} className="font-bold text-foreground">
                         {t.patient.billing.balanceDue}
                       </TableCell>
-                      <TableCell className={cn("text-end font-bold text-base", inv.balanceEgp > 0 ? "text-destructive" : "text-brand-primary")}>
+                      <TableCell className={cn("text-end font-bold text-base tabular-nums", inv.balanceEgp > 0 ? "text-destructive" : "text-brand-primary")}>
                         {inv.balanceEgp} {t.patient.overview.currencyEgp}
                       </TableCell>
                     </TableRow>
@@ -929,19 +921,20 @@ function PatientBillingViewContent() {
 
               {/* Payment Method Selector */}
               <div className="space-y-3">
-                <Label className="text-xs sm:text-sm font-semibold">
+                <span id="patient-payment-method-label" className="block text-xs sm:text-sm font-semibold text-foreground">
                   {t.patient.billing.selectPaymentMethod}
-                </Label>
+                </span>
                 <RadioGroup
+                  aria-labelledby="patient-payment-method-label"
                   value={paymentMethod}
                   onValueChange={(val) => setPaymentMethod(val as typeof paymentMethod)}
                   className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
                 >
                   {/* Credit / Debit Card */}
-                  <label
+                  <Label
                     htmlFor="pay-card"
                     className={cn(
-                      "flex items-center gap-3 rounded-lg p-3 text-xs sm:text-sm cursor-pointer transition-colors",
+                      "flex min-h-11 items-center gap-3 rounded-lg p-3 text-xs sm:text-sm cursor-pointer transition-colors",
                       paymentMethod === "card"
                         ? "bg-primary/5 ring-2 ring-primary font-semibold text-foreground"
                         : "bg-muted/40 text-muted-foreground hover:bg-muted/70"
@@ -950,13 +943,13 @@ function PatientBillingViewContent() {
                     <RadioGroupItem value="card" id="pay-card" />
                     <CreditCard className="size-4 shrink-0 text-brand-primary" />
                     <span>{t.patient.billing.cardOptionLabel}</span>
-                  </label>
+                  </Label>
 
                   {/* Local Mobile Wallet */}
-                  <label
+                  <Label
                     htmlFor="pay-wallet"
                     className={cn(
-                      "flex items-center gap-3 rounded-lg p-3 text-xs sm:text-sm cursor-pointer transition-colors",
+                      "flex min-h-11 items-center gap-3 rounded-lg p-3 text-xs sm:text-sm cursor-pointer transition-colors",
                       paymentMethod === "mobile_wallet"
                         ? "bg-primary/5 ring-2 ring-primary font-semibold text-foreground"
                         : "bg-muted/40 text-muted-foreground hover:bg-muted/70"
@@ -965,7 +958,7 @@ function PatientBillingViewContent() {
                     <RadioGroupItem value="mobile_wallet" id="pay-wallet" />
                     <Wallet className="size-4 shrink-0 text-brand-primary" />
                     <span>{t.patient.billing.walletOptionLabel}</span>
-                  </label>
+                  </Label>
                 </RadioGroup>
               </div>
 

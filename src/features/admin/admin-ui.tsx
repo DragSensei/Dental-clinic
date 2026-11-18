@@ -2,11 +2,10 @@
 
 import type { ReactNode } from "react";
 import { motion } from "motion/react";
+import { getAppointmentStatusBadgeClass } from "@/components/shared/clinic-big-calendar";
+import { Badge } from "@/components/ui/badge";
 import type { Appointment } from "@/data/mock/catalog";
 import { useI18n } from "@/i18n/locale-provider";
-
-export const field = "min-h-11 w-full rounded-lg border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-export const labelClass = "grid gap-1.5 text-sm font-medium";
 
 // Returns a short UTC date formatter for the active language.
 export function useDateLabel() {
@@ -41,7 +40,7 @@ export function Panel({ children, className = "" }: { children: ReactNode; class
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: "easeOut" }}
-      className={`rounded-2xl border border-border bg-card p-5 sm:p-6 ${className}`}
+      className={`rounded-2xl border border-border bg-card text-card-foreground shadow-sm p-5 sm:p-6 ${className}`}
     >
       {children}
     </motion.section>
@@ -50,5 +49,9 @@ export function Panel({ children, className = "" }: { children: ReactNode; class
 export function Empty({ children }: { children: ReactNode }) { return <p className="py-8 text-center text-sm text-muted-foreground">{children}</p>; }
 export function Status({ status }: { status: Appointment["status"] }) {
   const { t } = useI18n();
-  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${status === "confirmed" ? "bg-brand-subtle text-foreground" : "bg-muted text-muted-foreground"}`}>{t.status[status]}</span>;
+  return (
+    <Badge variant="outline" className={getAppointmentStatusBadgeClass(status)}>
+      {t.status[status]}
+    </Badge>
+  );
 }

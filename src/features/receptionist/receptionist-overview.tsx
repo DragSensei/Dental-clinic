@@ -24,6 +24,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AppCombobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { Appointment, PatientInvoice } from "@/data/mock/catalog";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
@@ -426,9 +427,10 @@ export function ReceptionistOverview() {
 
         <CardContent className="space-y-4 p-5">
           {loading ? (
-            <div className="space-y-3">
-              <div className="h-32 animate-pulse rounded-2xl border border-border bg-muted/40" />
-              <div className="h-32 animate-pulse rounded-2xl border border-border bg-muted/40" />
+            <div role="status" aria-live="polite" aria-busy="true" className="space-y-3">
+              <span className="sr-only">{copy.loading}</span>
+              <Skeleton aria-hidden="true" className="h-32 w-full rounded-2xl border border-border" />
+              <Skeleton aria-hidden="true" className="h-32 w-full rounded-2xl border border-border" />
             </div>
           ) : filteredAppointments.length === 0 ? (
             <p className="rounded-xl bg-muted/40 py-10 text-center text-sm text-muted-foreground">

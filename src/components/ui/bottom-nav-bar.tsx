@@ -120,7 +120,7 @@ export function BottomNavBar({
                 className={cn(
                   "font-medium text-xs whitespace-nowrap select-none transition-opacity duration-200 overflow-hidden text-ellipsis leading-[1.9]",
                   isActive
-                    ? "text-primary dark:text-primary opacity-100"
+                    ? "text-brand-link opacity-100"
                     : "opacity-0"
                 )}
                 title={item.label}
@@ -134,7 +134,7 @@ export function BottomNavBar({
         const itemClasses = cn(
           "flex items-center justify-center gap-0 px-2.5 py-2 rounded-full transition-colors duration-200 relative h-11 min-w-[44px] min-h-[44px]",
           isActive
-            ? "bg-primary/10 dark:bg-primary/15 text-primary dark:text-primary"
+            ? "bg-primary/15 dark:bg-primary/15 text-brand-link"
             : "bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         );

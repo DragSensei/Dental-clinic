@@ -6,6 +6,8 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, CalendarCheck2, CalendarDays, CalendarPlus, Check, Clock3, ExternalLink, Sparkles, Stethoscope, UserCheck } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   fetchGoogleCalendarStatus,
   type CalendarGoogleStatus,
@@ -588,18 +590,19 @@ function BookingProgress({
         {steps.slice(0, 4).map((label, index) => (
           <li key={label} aria-current={step === index ? "step" : undefined}>
             {index < step ? (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
                 disabled={disabled}
                 onClick={() => onSelect(index)}
                 aria-label={interpolate(t.booking.returnTo, { label })}
-                className="flex min-h-11 items-center gap-2 rounded-full bg-muted px-3 text-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                className="min-h-11 gap-2 rounded-full bg-muted px-3 text-sm font-normal text-muted-foreground"
               >
                 <span className="grid size-6 place-items-center rounded-full border border-current text-xs">
                   {index + 1}
                 </span>
                 <span className="hidden sm:inline">{label}</span>
-              </button>
+              </Button>
             ) : (
               <span
                 className={`flex min-h-11 items-center gap-2 rounded-full px-3 text-sm ${
@@ -635,7 +638,7 @@ function ServiceChoices({
         {t.booking.noServices}{" "}
         <Link
           href="/services"
-          className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4"
+          className="inline-flex min-h-11 items-center font-medium text-brand-link underline underline-offset-4"
         >
           {t.booking.browseServices}
         </Link>{" "}
@@ -733,17 +736,16 @@ function DateChoices({
       <h3 className="mb-3 font-medium">{t.booking.chooseDate}</h3>
       <div className="flex flex-wrap gap-2">
         {dates.map((value) => (
-          <button
+          <Button
             key={value}
             type="button"
+            variant={date === value ? "default" : "outline"}
             aria-pressed={date === value}
-            className={`min-h-11 rounded-xl border px-4 text-sm focus-visible:outline-2 focus-visible:outline-ring ${
-              date === value ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"
-            }`}
+            className="min-h-11 rounded-xl px-4 text-sm font-normal"
             onClick={() => onDate(value)}
           >
             {prettyDate(value)}
-          </button>
+          </Button>
         ))}
       </div>
       <h3 className="mb-3 mt-7 font-medium">{t.booking.chooseTime}</h3>
@@ -752,18 +754,17 @@ function DateChoices({
           <div className="flex flex-wrap gap-2">
             {slots.length ? (
               slots.map((value) => (
-                <button
+                <Button
                   key={value}
                   type="button"
+                  variant={time === value ? "default" : "outline"}
                   aria-pressed={time === value}
-                  className={`min-h-11 rounded-xl border px-4 text-sm focus-visible:outline-2 focus-visible:outline-ring ${
-                    time === value ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"
-                  }`}
+                  className="min-h-11 rounded-xl px-4 text-sm font-normal"
                   onClick={() => onTime(value)}
                 >
-                  <Clock3 aria-hidden="true" className="me-2 inline size-4" />
+                  <Clock3 aria-hidden="true" className="me-1 size-4" />
                   {formatTime(value)}
-                </button>
+                </Button>
               ))
             ) : (
               <p role="status" className="text-sm text-muted-foreground">
@@ -802,10 +803,10 @@ function ContactFields({
   const emailInvalid = Boolean(highlightErrors && !isValidEmail(contact.email));
   const phoneInvalid = Boolean(highlightErrors && !isValidPhone(contact.phone));
   const inputClass = (invalid: boolean) =>
-    `min-h-12 rounded-xl border bg-background px-4 text-base font-normal outline-none transition-colors focus-visible:ring-3 ${
+    `min-h-12 px-4 text-base ${
       invalid
         ? "border-destructive bg-destructive/5 ring-2 ring-destructive/20 focus-visible:ring-destructive/40"
-        : "border-input focus-visible:ring-ring/40"
+        : ""
     }`;
   const errorDot = (invalid: boolean) =>
     invalid ? (
@@ -821,12 +822,13 @@ function ContactFields({
       }}
       className="mx-auto grid w-full gap-5"
     >
-      <label className={`grid gap-2 text-sm font-medium ${nameInvalid ? "text-destructive" : ""}`}>
-        <span>
+      <div className="grid gap-2">
+        <Label htmlFor="booking-contact-name" className={nameInvalid ? "text-destructive" : undefined}>
           {t.booking.contact.name}
           {errorDot(nameInvalid)}
-        </span>
-        <input
+        </Label>
+        <Input
+          id="booking-contact-name"
           autoComplete="name"
           required
           maxLength={100}
@@ -835,13 +837,14 @@ function ContactFields({
           onChange={(event) => update("patientName", event.target.value)}
           className={inputClass(nameInvalid)}
         />
-      </label>
-      <label className={`grid gap-2 text-sm font-medium ${emailInvalid ? "text-destructive" : ""}`}>
-        <span>
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="booking-contact-email" className={emailInvalid ? "text-destructive" : undefined}>
           {t.booking.contact.email}
           {errorDot(emailInvalid)}
-        </span>
-        <input
+        </Label>
+        <Input
+          id="booking-contact-email"
           type="email"
           autoComplete="email"
           required
@@ -851,13 +854,14 @@ function ContactFields({
           onChange={(event) => update("email", event.target.value)}
           className={inputClass(emailInvalid)}
         />
-      </label>
-      <label className={`grid gap-2 text-sm font-medium ${phoneInvalid ? "text-destructive" : ""}`}>
-        <span>
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="booking-contact-phone" className={phoneInvalid ? "text-destructive" : undefined}>
           {t.booking.contact.phone}
           {errorDot(phoneInvalid)}
-        </span>
-        <input
+        </Label>
+        <Input
+          id="booking-contact-phone"
           type="tel"
           autoComplete="tel"
           required
@@ -867,7 +871,7 @@ function ContactFields({
           onChange={(event) => update("phone", event.target.value)}
           className={inputClass(phoneInvalid)}
         />
-      </label>
+      </div>
       <p className="text-sm leading-6 text-muted-foreground">{t.booking.contact.note}</p>
     </form>
   );
@@ -1096,13 +1100,13 @@ function Confirmation({
           </Button>
           <Link
             href="/"
-            className="inline-flex min-h-11 items-center rounded-lg px-4 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            className="inline-flex min-h-11 items-center rounded-lg px-4 text-sm font-medium text-brand-link underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           >
             {t.booking.confirmation.home}
           </Link>
           <Link
             href="/admin/overview"
-            className="inline-flex min-h-11 items-center rounded-lg px-4 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            className="inline-flex min-h-11 items-center rounded-lg px-4 text-sm font-medium text-brand-link underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           >
             {t.booking.confirmation.staff}
           </Link>
