@@ -24,6 +24,10 @@ import { useClinic } from "@/data/use-clinic";
 import { localizedService } from "@/data/mock/localized-copy";
 import { useI18n } from "@/i18n/locale-provider";
 import { useTheme } from "@/components/theme-provider";
+import {
+  NavServiceDropModal,
+  type NavDropOrigin,
+} from "@/components/shared/nav-service-drop-modal";
 import type { Service } from "@/data/mock/catalog";
 
 const CATEGORY_ICONS: Record<string, typeof ShieldCheck> = {
@@ -46,6 +50,8 @@ export function SiteNavInteractive() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [activeNavService, setActiveNavService] = useState<Service | null>(null);
+  const [dropOrigin, setDropOrigin] = useState<NavDropOrigin | null>(null);
   const leaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
@@ -86,6 +92,21 @@ export function SiteNavInteractive() {
     leaveTimeoutRef.current = setTimeout(() => {
       setDropdownOpen(false);
     }, 180);
+  };
+
+  const handleServiceClick = (service: Service, triggerEl: HTMLElement) => {
+    const rect = triggerEl.getBoundingClientRect();
+    const cardWidth = 300;
+    const clampedLeft = Math.max(
+      16,
+      Math.min(rect.left, window.innerWidth - cardWidth - 16)
+    );
+    setDropOrigin({
+      top: Math.max(72, Math.min(rect.top, window.innerHeight - 260)),
+      left: clampedLeft,
+    });
+    setDropdownOpen(false);
+    setActiveNavService(service);
   };
 
   const active = (href: string) =>
@@ -223,11 +244,11 @@ export function SiteNavInteractive() {
                         {(categorizedServices.get(activeCategory) || []).map((service) => {
                           const copy = localizedService(service, locale);
                           return (
-                            <Link
+                            <button
                               key={service.id}
-                              href={`/services?category=${encodeURIComponent(activeCategory)}&service=${service.id}`}
-                              onClick={() => setDropdownOpen(false)}
-                              className="group flex min-h-11 items-center justify-between rounded-xl px-2.5 py-1.5 transition-colors hover:bg-secondary/70"
+                              type="button"
+                              onClick={(e) => handleServiceClick(service, e.currentTarget)}
+                              className="group flex w-full min-h-11 items-center justify-between rounded-xl px-2.5 py-1.5 text-start transition-colors hover:bg-secondary/70 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                               <div className="min-w-0 pe-2">
                                 <h4 className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors">
@@ -240,7 +261,7 @@ export function SiteNavInteractive() {
                               <span className="shrink-0 text-[11px] text-muted-foreground bg-secondary px-2 py-0.5 rounded-full font-mono">
                                 {service.durationMinutes}m
                               </span>
-                            </Link>
+                            </button>
                           );
                         })}
                       </div>
@@ -468,6 +489,11 @@ export function SiteNavInteractive() {
           </div>
         </div>
       </div>
+      <NavServiceDropModal
+        service={activeNavService}
+        origin={dropOrigin}
+        onClose={() => setActiveNavService(null)}
+      />
     </header>
   );
 }

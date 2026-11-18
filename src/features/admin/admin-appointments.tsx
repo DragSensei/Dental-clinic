@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { AlertTriangle, ArrowRight, CheckCircle2, Search, X } from "lucide-react";
-import { getAvailableDates, getAvailableSlots } from "@/data/clinic-repository";
+import { AlertTriangle, ArrowRight, CalendarCheck2, CheckCircle2, Search, X } from "lucide-react";
+import { getAvailableDates, getAvailableSlots, hydrateAppointments } from "@/data/clinic-repository";
 import type { Appointment } from "@/data/mock/catalog";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
@@ -24,6 +24,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { HoldButton } from "@/components/ui/hold-button";
+import { HistoryLink } from "@/components/shared/history-link";
+import { ScheduleCheckupDialog } from "@/components/shared/schedule-checkup-dialog";
 import { Empty, PageTitle, Panel, Status, field, labelClass, useDateLabel } from "@/features/admin/admin-ui";
 
 export function AppointmentRows({
@@ -58,6 +60,15 @@ export function AppointmentRows({
             <div className="flex min-w-0 items-start justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="min-w-0 font-semibold [overflow-wrap:anywhere]">{item.patientName}</h3>
+                {item.reasonCategory === "checkup" && (
+                  <Badge
+                    variant="outline"
+                    className="mt-1 me-1 border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-xs"
+                  >
+                    <CalendarCheck2 className="size-3 me-1" />
+                    {t.checkups.badge}
+                  </Badge>
+                )}
                 {item.attendanceConfirmed && (
                   <Badge variant="success" className="mt-1 text-xs">
                     <CheckCircle2 className="size-3 me-1" />
@@ -135,11 +146,22 @@ export function AppointmentRows({
               >
                 <td className="break-words px-3 py-4 font-medium">
                   <div>{item.patientName}</div>
-                  {item.attendanceConfirmed && (
-                    <Badge variant="success" className="mt-1 text-[11px] font-normal">
-                      Confirmed by Patient ✓
-                    </Badge>
-                  )}
+                  <div className="mt-1 flex flex-wrap items-center gap-1">
+                    {item.reasonCategory === "checkup" && (
+                      <Badge
+                        variant="outline"
+                        className="border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-[11px] font-normal"
+                      >
+                        <CalendarCheck2 className="size-3 me-1" />
+                        {t.checkups.badge}
+                      </Badge>
+                    )}
+                    {item.attendanceConfirmed && (
+                      <Badge variant="success" className="text-[11px] font-normal">
+                        Confirmed by Patient ✓
+                      </Badge>
+                    )}
+                  </div>
                   {item.note && (
                     <p className="mt-1 max-w-[200px] truncate text-xs italic text-muted-foreground" title={item.note}>
                       &ldquo;{item.note}&rdquo;
@@ -181,21 +203,30 @@ export function Appointments({
   serviceFor: (id: string) => string;
   doctorFor: (id: string) => string;
 }) {
+  const clinic = useClinic();
   const { locale, t } = useI18n();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [sort, setSort] = useState("date");
+  const [checkupDialogOpen, setCheckupDialogOpen] = useState(false);
+  const [checkupSuccess, setCheckupSuccess] = useState("");
 
-  const rows = appointments
-    .filter(
-      (item) =>
-        (status === "all" || item.status === status) &&
-        `${item.patientName} ${item.email} ${item.phone} ${serviceFor(item.serviceId)} ${doctorFor(
-          item.doctorId
-        )} ${item.note ?? ""}`
-          .toLowerCase()
-          .includes(query.toLowerCase())
-    )
+  // Cancelled appointments are excluded from /appointments and moved to /admin/history.
+  const activeAppointments = appointments.filter((item) => item.status !== "cancelled");
+
+  const rows = activeAppointments
+    .filter((item) => {
+      if (status === "checkup") {
+        if (item.reasonCategory !== "checkup") return false;
+      } else if (status !== "all" && item.status !== status) {
+        return false;
+      }
+      return `${item.patientName} ${item.email} ${item.phone} ${serviceFor(item.serviceId)} ${doctorFor(
+        item.doctorId
+      )} ${item.note ?? ""}`
+        .toLowerCase()
+        .includes(query.toLowerCase());
+    })
     .slice()
     .sort((a, b) =>
       sort === "patient"
@@ -205,7 +236,41 @@ export function Appointments({
 
   return (
     <MotionConfig reducedMotion="user">
-      <PageTitle title={t.admin.appointments.title} description={t.admin.appointments.description} />
+      <PageTitle
+        title={t.admin.appointments.title}
+        description={t.admin.appointments.description}
+        action={
+          <div className="flex flex-wrap items-center gap-3">
+            <HistoryLink href="/admin/history" label={t.history.linkLabel} />
+            <Button
+              type="button"
+              variant="accent"
+              onClick={() => setCheckupDialogOpen(true)}
+              className="min-h-11 rounded-xl px-4 font-semibold"
+            >
+              <CalendarCheck2 aria-hidden="true" className="me-1.5 size-4" />
+              <span>{t.checkups.cta}</span>
+            </Button>
+          </div>
+        }
+      />
+      {checkupSuccess && (
+        <Alert className="mb-4 border-primary/30 bg-brand-subtle text-foreground">
+          <CheckCircle2 aria-hidden="true" className="size-4 text-brand-primary" />
+          <AlertDescription className="flex items-center justify-between gap-2 text-sm">
+            <span>{checkupSuccess}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setCheckupSuccess("")}
+              className="min-h-11 text-xs"
+            >
+              {t.receptionist.dismiss}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       <Panel>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_220px] xl:gap-x-6">
           <label className={labelClass}>
@@ -242,13 +307,18 @@ export function Appointments({
           <AppCombobox
             label={t.admin.appointments.status}
             options={[
-              { value: "all", label: t.admin.appointments.statusAll },
-              { value: "confirmed", label: t.admin.appointments.statusConfirmed },
-              { value: "cancelled", label: t.admin.appointments.statusCancelled },
+              { value: "all", label: t.calendarFilters.allActive },
+              { value: "checkup", label: t.calendarFilters.onlyCheckups },
+              { value: "confirmed", label: t.status.confirmed },
+              { value: "checked_in", label: t.status.checked_in },
+              { value: "in_progress", label: t.status.in_progress },
+              { value: "completed", label: t.calendarFilters.doneCompleted },
+              { value: "no_show", label: t.status.no_show },
             ]}
             value={status}
             onValueChange={setStatus}
             placeholder={t.admin.appointments.filterStatus}
+            readOnly
           />
           <AppCombobox
             label={t.admin.appointments.sortBy}
@@ -261,7 +331,7 @@ export function Appointments({
             placeholder={t.admin.appointments.sortPlaceholder}
           />
         </div>
-        {!appointments.length && (
+        {!activeAppointments.length && (
           <div className="mt-4 rounded-xl bg-muted p-4 text-sm leading-6 text-muted-foreground">
             {t.admin.appointments.none}{" "}
             <Link
@@ -287,6 +357,23 @@ export function Appointments({
           </AnimatePresence>
         </div>
       </Panel>
+      <ScheduleCheckupDialog
+        open={checkupDialogOpen}
+        onOpenChange={setCheckupDialogOpen}
+        services={clinic.services}
+        doctors={clinic.doctors}
+        apiEndpoint="/api/receptionist/appointments"
+        onScheduled={(created) => {
+          setCheckupSuccess(
+            interpolate(t.checkups.successNotice, {
+              patient: created.patientName,
+              date: created.date,
+              time: created.time,
+            })
+          );
+          void hydrateAppointments();
+        }}
+      />
     </MotionConfig>
   );
 }
@@ -416,14 +503,25 @@ export function AppointmentDetail({
 
       <div className="grid min-w-0 gap-5 lg:grid-cols-[1.2fr_0.8fr]">
         <Panel className="min-w-0">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">{t.admin.detail.reservation}</h2>
-            {item.attendanceConfirmed && (
-              <Badge variant="success" className="text-xs">
-                <CheckCircle2 className="size-3 me-1" />
-                Confirmed by Patient ✓
-              </Badge>
-            )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {item.reasonCategory === "checkup" && (
+                <Badge
+                  variant="outline"
+                  className="border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-xs"
+                >
+                  <CalendarCheck2 className="size-3 me-1" />
+                  {t.checkups.badge}
+                </Badge>
+              )}
+              {item.attendanceConfirmed && (
+                <Badge variant="success" className="text-xs">
+                  <CheckCircle2 className="size-3 me-1" />
+                  Confirmed by Patient ✓
+                </Badge>
+              )}
+            </div>
           </div>
 
           <dl className="mt-5 grid min-w-0 gap-4 sm:grid-cols-2">
@@ -442,15 +540,40 @@ export function AppointmentDetail({
           </dl>
 
           {item.status === "confirmed" && (
-            <Button
-              type="button"
-              className="mt-6 min-h-11 transition-transform active:scale-[0.98]"
-              variant="destructive"
-              disabled={pending}
-              onClick={() => setCancelDialogOpen(true)}
-            >
-              {t.admin.detail.cancel}
-            </Button>
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              {!item.attendanceConfirmed && (
+                <Button
+                  type="button"
+                  variant="accent"
+                  className="min-h-11 transition-transform active:scale-[0.98]"
+                  disabled={pending}
+                  onClick={async () => {
+                    setError("");
+                    setNotice("");
+                    setPending(true);
+                    try {
+                      await clinic.confirmAppointmentAttendance(item.id);
+                    } catch (cause) {
+                      setError(errorKeyFrom(cause, "invalid_transition"));
+                    } finally {
+                      setPending(false);
+                    }
+                  }}
+                >
+                  <CheckCircle2 className="size-4 me-1.5" />
+                  {t.patient.banners.confirmAttendance}
+                </Button>
+              )}
+              <Button
+                type="button"
+                className="min-h-11 transition-transform active:scale-[0.98]"
+                variant="destructive"
+                disabled={pending}
+                onClick={() => setCancelDialogOpen(true)}
+              >
+                {t.admin.detail.cancel}
+              </Button>
+            </div>
           )}
 
           <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>

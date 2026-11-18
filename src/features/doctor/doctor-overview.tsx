@@ -20,6 +20,7 @@ import {
   useHydrationSafeNow,
   type CalendarGoogleStatus,
 } from "@/components/shared/clinic-big-calendar";
+import { HistoryLink } from "@/components/shared/history-link";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -123,7 +124,7 @@ export function DoctorOverview() {
         return sorted.filter((a) => a.status === "completed");
       case "all":
       default:
-        return sorted;
+        return sorted.filter((a) => a.status !== "cancelled");
     }
   }, [appointments, filter, todayIso]);
 
@@ -192,16 +193,19 @@ export function DoctorOverview() {
           )}
         </div>
 
-        <Link
-          href="/doctor/schedule"
-          className={buttonVariants({
-            variant: "outline",
-            className: "min-h-11 rounded-xl px-4 font-semibold",
-          })}
-        >
-          <CalendarDays aria-hidden="true" className="me-2 size-4" />
-          <span>{copy.calendarTitle}</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <HistoryLink href="/doctor/history" label={t.history.linkLabel} />
+          <Link
+            href="/doctor/schedule"
+            className={buttonVariants({
+              variant: "outline",
+              className: "min-h-11 rounded-xl px-4 font-semibold",
+            })}
+          >
+            <CalendarDays aria-hidden="true" className="me-2 size-4" />
+            <span>{copy.calendarTitle}</span>
+          </Link>
+        </div>
       </header>
 
       {/* Google Calendar Reminder Prompt / Status */}

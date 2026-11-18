@@ -412,3 +412,15 @@ model InvoiceLineItem {
   @@index([treatmentPhaseId])
   @@map("invoice_line_item")
 }
+
+// ==========================================
+// 8. Clinic Settings
+// ==========================================
+
+model ClinicSettings {
+  id                           String   @id @default("default")
+  attendanceConfirmWindowHours Int      @default(24)
+  updatedAt                    DateTime @updatedAt
+
+  @@map("clinic_settings")
+}

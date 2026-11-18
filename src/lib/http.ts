@@ -18,6 +18,7 @@ const CLINIC_STATUS: Record<string, number> = {
   conflict: 409,
   cancellation_policy_locked: 409,
   cancellation_window: 409,
+  confirmation_window_closed: 409,
   invalid_transition: 409,
   phase_invoiced: 409,
   already_paid: 409,

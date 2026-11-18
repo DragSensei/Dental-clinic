@@ -3,17 +3,30 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { MotionConfig } from "motion/react";
-import { ArrowRight, CheckCircle2, Clock, Mail, Phone, Stethoscope, X } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarCheck2,
+  CheckCircle2,
+  Clock,
+  Mail,
+  Phone,
+  Stethoscope,
+  X,
+} from "lucide-react";
 import {
   ClinicBigCalendar,
   getAppointmentStatusBadgeClass,
 } from "@/components/shared/clinic-big-calendar";
+import { HistoryLink } from "@/components/shared/history-link";
+import { ScheduleCheckupDialog } from "@/components/shared/schedule-checkup-dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Appointment } from "@/data/mock/catalog";
 import { hydrateAppointments } from "@/data/clinic-repository";
 import { useClinic } from "@/data/use-clinic";
+import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { PageTitle, Panel, useDateLabel } from "@/features/admin/admin-ui";
 
@@ -31,18 +44,22 @@ export function Calendar({
   const dateLabel = useDateLabel();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [syncedOverrides, setSyncedOverrides] = useState<Record<string, string | null>>({});
+  const [checkupDialogOpen, setCheckupDialogOpen] = useState(false);
+  const [checkupSuccess, setCheckupSuccess] = useState("");
 
   const mergedAppointments = useMemo(
     () =>
-      appointments.map((appt) =>
-        appt.id in syncedOverrides
-          ? {
-              ...appt,
-              calendarSynced: true,
-              googleEventId: syncedOverrides[appt.id] ?? appt.googleEventId,
-            }
-          : appt
-      ),
+      appointments
+        .filter((appt) => appt.status !== "cancelled")
+        .map((appt) =>
+          appt.id in syncedOverrides
+            ? {
+                ...appt,
+                calendarSynced: true,
+                googleEventId: syncedOverrides[appt.id] ?? appt.googleEventId,
+              }
+            : appt
+        ),
     [appointments, syncedOverrides]
   );
 
@@ -56,7 +73,42 @@ export function Calendar({
 
   return (
     <MotionConfig reducedMotion="user">
-      <PageTitle title={t.admin.calendar.title} description={t.admin.calendar.description} />
+      <PageTitle
+        title={t.admin.calendar.title}
+        description={t.admin.calendar.description}
+        action={
+          <div className="flex flex-wrap items-center gap-3">
+            <HistoryLink href="/admin/history" label={t.history.linkLabel} />
+            <Button
+              type="button"
+              variant="accent"
+              onClick={() => setCheckupDialogOpen(true)}
+              className="min-h-11 rounded-xl px-4 font-semibold"
+            >
+              <CalendarCheck2 aria-hidden="true" className="me-1.5 size-4" />
+              <span>{t.checkups.cta}</span>
+            </Button>
+          </div>
+        }
+      />
+
+      {checkupSuccess && (
+        <Alert className="mb-4 border-primary/30 bg-brand-subtle text-foreground">
+          <CheckCircle2 aria-hidden="true" className="size-4 text-brand-primary" />
+          <AlertDescription className="flex items-center justify-between gap-2 text-sm">
+            <span>{checkupSuccess}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setCheckupSuccess("")}
+              className="min-h-11 text-xs"
+            >
+              {t.receptionist.dismiss}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
 
       <div className="space-y-6">
         <Panel>
@@ -72,6 +124,7 @@ export function Calendar({
             }}
             showDoctor
             showPhone
+            showAccountPhoneFilters
             callbackURL="/admin/calendar"
           />
         </Panel>
@@ -107,6 +160,15 @@ export function Calendar({
                     <h2 className="text-lg font-semibold text-foreground">
                       {selectedAppointment.patientName}
                     </h2>
+                    {selectedAppointment.reasonCategory === "checkup" && (
+                      <Badge
+                        variant="outline"
+                        className="border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-xs"
+                      >
+                        <CalendarCheck2 aria-hidden="true" className="size-3.5" />
+                        {t.checkups.badge}
+                      </Badge>
+                    )}
                     <Badge
                       variant="outline"
                       className={getAppointmentStatusBadgeClass(selectedAppointment.status)}
@@ -163,6 +225,25 @@ export function Calendar({
           </CardContent>
         </Card>
       </div>
+
+      <ScheduleCheckupDialog
+        open={checkupDialogOpen}
+        onOpenChange={setCheckupDialogOpen}
+        services={services}
+        doctors={doctors}
+        apiEndpoint="/api/receptionist/appointments"
+        onScheduled={(created) => {
+          setSelectedId(created.id);
+          setCheckupSuccess(
+            interpolate(t.checkups.successNotice, {
+              patient: created.patientName,
+              date: created.date,
+              time: created.time,
+            })
+          );
+          void hydrateAppointments();
+        }}
+      />
     </MotionConfig>
   );
 }

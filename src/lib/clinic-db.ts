@@ -1,5 +1,10 @@
 import prisma from "@/lib/prisma";
-import { clinicInstant, hoursUntil, CANCEL_WINDOW_HOURS } from "@/lib/clinic-time";
+import {
+  clinicInstant,
+  hoursUntil,
+  CANCEL_WINDOW_HOURS,
+  DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS,
+} from "@/lib/clinic-time";
 import { assertDoctorPatientRelation, type Role } from "@/lib/authz";
 import {
   ACTIVE_APPOINTMENT_STATUSES,
@@ -394,7 +399,9 @@ export async function updateDoctor(
 // 3. Availability & Scheduling Engine
 function computeOpenDates(
   doctorWorkingHours: Array<{ dayOfWeek: number; isOff: boolean }>,
-  clinicHours: Array<{ dayOfWeek: number; isClosed: boolean }>
+  clinicHours: Array<{ dayOfWeek: number; isClosed: boolean }>,
+  maxDaysAhead = 21,
+  limit = 10
 ): string[] {
   const closedDays = new Set(clinicHours.filter((h) => h.isClosed).map((h) => h.dayOfWeek));
   // Default Friday closed if no records
@@ -404,7 +411,7 @@ function computeOpenDates(
   const cursor = new Date();
   cursor.setUTCHours(0, 0, 0, 0);
 
-  for (let offset = 1; offset <= 21 && dates.length < 10; offset += 1) {
+  for (let offset = 1; offset <= maxDaysAhead && dates.length < limit; offset += 1) {
     const day = new Date(cursor);
     day.setUTCDate(cursor.getUTCDate() + offset);
     const dayOfWeek = day.getUTCDay();
@@ -419,7 +426,11 @@ function computeOpenDates(
   return dates;
 }
 
-export async function getAvailableDates(serviceId: string, doctorId: string): Promise<string[]> {
+export async function getAvailableDates(
+  serviceId: string,
+  doctorId: string,
+  options?: { maxDaysAhead?: number; limit?: number }
+): Promise<string[]> {
   const [doctor, service, clinicHours] = await Promise.all([
     prisma.doctor.findUnique({
       where: { id: doctorId },
@@ -437,17 +448,29 @@ export async function getAvailableDates(serviceId: string, doctorId: string): Pr
     return [];
   }
 
-  return computeOpenDates(doctor.workingHours, clinicHours);
+  return computeOpenDates(
+    doctor.workingHours,
+    clinicHours,
+    options?.maxDaysAhead ?? 21,
+    options?.limit ?? 10
+  );
 }
 
-export async function getAvailableSlots(serviceId: string, doctorId: string, date: string, excludeId?: string): Promise<string[]> {
+export async function getAvailableSlots(
+  serviceId: string,
+  doctorId: string,
+  date: string,
+  excludeId?: string,
+  options?: { maxDaysAhead?: number }
+): Promise<string[]> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return [];
 
+  const maxDaysAhead = options?.maxDaysAhead ?? 21;
   const cursor = new Date();
   cursor.setUTCHours(0, 0, 0, 0);
   const targetMs = Date.parse(`${date}T00:00:00Z`);
   const diffDays = Math.round((targetMs - cursor.getTime()) / 86_400_000);
-  if (diffDays < 1 || diffDays > 21) return [];
+  if (diffDays < 1 || diffDays > maxDaysAhead) return [];
 
   const dayOfWeek = new Date(targetMs).getUTCDay();
   const [doctor, service, clinicHours, active] = await Promise.all([
@@ -476,8 +499,9 @@ export async function getAvailableSlots(serviceId: string, doctorId: string, dat
     return [];
   }
 
-  const dates = computeOpenDates(doctor.workingHours, clinicHours);
-  if (!dates.includes(date)) return [];
+  const closedDays = new Set(clinicHours.filter((h) => h.isClosed).map((h) => h.dayOfWeek));
+  if (clinicHours.length === 0) closedDays.add(5);
+  if (closedDays.has(dayOfWeek)) return [];
 
   const docDay = doctor.workingHours.find((h) => h.dayOfWeek === dayOfWeek);
   const clinicDay = clinicHours.find((h) => h.dayOfWeek === dayOfWeek);
@@ -507,17 +531,20 @@ export async function getAvailableSlots(serviceId: string, doctorId: string, dat
 }
 
 // 4. Appointment Booking, Cancellation & Rescheduling
-export async function bookAppointment(input: {
-  serviceId: string;
-  doctorId: string;
-  date: string;
-  time: string;
-  patientName: string;
-  email: string;
-  phone: string;
-  note?: string;
-  reasonCategory?: string;
-}) {
+export async function bookAppointment(
+  input: {
+    serviceId: string;
+    doctorId: string;
+    date: string;
+    time: string;
+    patientName: string;
+    email: string;
+    phone: string;
+    note?: string;
+    reasonCategory?: string;
+  },
+  options?: { maxDaysAhead?: number }
+) {
   const patientName = input.patientName.trim();
   const email = input.email.trim().toLowerCase();
   const phone = input.phone.trim();
@@ -526,7 +553,13 @@ export async function bookAppointment(input: {
   }
 
   // 1. Server-side slot validation
-  const available = await getAvailableSlots(input.serviceId, input.doctorId, input.date);
+  const available = await getAvailableSlots(
+    input.serviceId,
+    input.doctorId,
+    input.date,
+    undefined,
+    options
+  );
   if (!available.includes(input.time)) {
     throw new ClinicError("slot_unavailable");
   }
@@ -735,16 +768,35 @@ export async function rescheduleAppointment(
   });
 }
 
+export async function getClinicSettings(): Promise<{ attendanceConfirmWindowHours: number }> {
+  const row = await prisma.clinicSettings.findUnique({ where: { id: "default" } });
+  return {
+    attendanceConfirmWindowHours:
+      row?.attendanceConfirmWindowHours ?? DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS,
+  };
+}
+
+export async function updateClinicSettings(input: {
+  attendanceConfirmWindowHours: number;
+}): Promise<{ attendanceConfirmWindowHours: number }> {
+  const row = await prisma.clinicSettings.upsert({
+    where: { id: "default" },
+    update: { attendanceConfirmWindowHours: input.attendanceConfirmWindowHours },
+    create: {
+      id: "default",
+      attendanceConfirmWindowHours: input.attendanceConfirmWindowHours,
+    },
+  });
+  return { attendanceConfirmWindowHours: row.attendanceConfirmWindowHours };
+}
+
 export async function confirmAppointmentAttendance(
   id: string,
   caller?: { email: string; isStaff: boolean }
 ) {
   const appointment = await prisma.appointment.findUnique({ where: { id } });
   if (!appointment) throw new ClinicError("appointment_not_found");
-  if (caller && appointment.email.toLowerCase() !== caller.email.toLowerCase()) {
-    if (caller.isStaff) {
-      throw new ClinicForbiddenError();
-    }
+  if (caller && !caller.isStaff && appointment.email.toLowerCase() !== caller.email.toLowerCase()) {
     throw new ClinicError("appointment_not_found");
   }
 
@@ -759,6 +811,13 @@ export async function confirmAppointmentAttendance(
 
   if (appointment.attendanceConfirmed) {
     throw new ClinicError("invalid_transition");
+  }
+
+  if (!caller?.isStaff) {
+    const { attendanceConfirmWindowHours } = await getClinicSettings();
+    if (remaining > attendanceConfirmWindowHours) {
+      throw new ClinicError("confirmation_window_closed");
+    }
   }
 
   return await prisma.appointment.update({

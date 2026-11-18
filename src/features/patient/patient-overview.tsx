@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   Clock,
   ArrowRight,
-  Download,
   AlertTriangle,
   Stethoscope,
   CreditCard,
@@ -27,8 +26,9 @@ import { useClinic } from "@/data/use-clinic";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
-import type { Appointment } from "@/data/mock/catalog";
+import { ClinicError } from "@/data/clinic-repository";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
+import { HistoryLink } from "@/components/shared/history-link";
 import { PatientGoogleCalendarBanner } from "./patient-google-banner";
 
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -48,43 +48,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-function downloadIcsFile(appointment: Appointment, serviceTitle: string, doctorName: string) {
-  const start = new Date(`${appointment.date}T${appointment.time}:00Z`);
-  const end = new Date(start.getTime() + 45 * 60 * 1000);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const toIcs = (d: Date) =>
-    `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(
-      d.getUTCMinutes()
-    )}${pad(d.getUTCSeconds())}Z`;
-
-  const ics = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//BlueHaven Dental//Appointment//EN",
-    "BEGIN:VEVENT",
-    `UID:${appointment.id}@bluehaven.clinic`,
-    `DTSTAMP:${toIcs(new Date())}`,
-    `DTSTART:${toIcs(start)}`,
-    `DTEND:${toIcs(end)}`,
-    `SUMMARY:Dental Appointment - ${serviceTitle}`,
-    `DESCRIPTION:Appointment with ${doctorName} at BlueHaven Dental Clinic.`,
-    "LOCATION:BlueHaven Dental Clinic, Makram Ebeid, Nasr City, Cairo",
-    "STATUS:CONFIRMED",
-    "END:VEVENT",
-    "END:VCALENDAR",
-  ].join("\r\n");
-
-  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.setAttribute("download", `appointment-${appointment.date}.ics`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
 export function PatientOverview() {
   const { signedInEmail, name } = useSession();
   const clinic = useClinic();
@@ -92,6 +55,8 @@ export function PatientOverview() {
 
   const [syncingCalendar, setSyncingCalendar] = useState(false);
   const [calendarError, setCalendarError] = useState("");
+  const [confirmingAttendance, setConfirmingAttendance] = useState(false);
+  const [attendanceError, setAttendanceError] = useState("");
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [cancelPolicyBlocked, setCancelPolicyBlocked] = useState(false);
   const [remainingHoursNotice, setRemainingHoursNotice] = useState(0);
@@ -121,6 +86,7 @@ export function PatientOverview() {
 
   // Only one solid (accent) button on the page: when attendance is pending, Confirm takes that role.
   const needsConfirmation = !!nextAppointment && !nextAppointment.attendanceConfirmed;
+  const confirmPolicy = nextAppointment ? clinic.canConfirmAttendance(nextAppointment) : null;
 
   // Intake Form
   const intakeForm = clinic.getPatientIntakeForm(email);
@@ -149,7 +115,23 @@ export function PatientOverview() {
 
   const handleConfirmAttendance = async () => {
     if (!nextAppointment) return;
-    await clinic.confirmAppointmentAttendance(nextAppointment.id);
+    setAttendanceError("");
+    setConfirmingAttendance(true);
+    try {
+      await clinic.confirmAppointmentAttendance(nextAppointment.id);
+    } catch (err) {
+      if (err instanceof ClinicError && err.code === "confirmation_window_closed") {
+        setAttendanceError(
+          interpolate(t.patient.overview.confirmWindowLocked, {
+            hours: clinic.attendanceConfirmWindowHours,
+          })
+        );
+      } else {
+        setAttendanceError(t.patient.overview.confirmFailed);
+      }
+    } finally {
+      setConfirmingAttendance(false);
+    }
   };
 
   const handleSyncGoogleCalendar = async () => {
@@ -228,7 +210,7 @@ export function PatientOverview() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="max-w-7xl space-y-8">
+      <div className="w-full space-y-6">
         {/* Welcome Header */}
         <motion.div
           initial={{ opacity: 0, y: 8 }}
@@ -244,7 +226,8 @@ export function PatientOverview() {
               {t.patient.nav.subtitle}
             </p>
           </div>
-          <div className="mt-3 sm:mt-0">
+          <div className="mt-3 sm:mt-0 flex flex-wrap items-center gap-3">
+            <HistoryLink href="/patient/history" label={t.history.linkLabel} />
             <Link
               href="/patient/appointments?book=1"
               className={buttonVariants({
@@ -260,22 +243,82 @@ export function PatientOverview() {
 
         <PatientGoogleCalendarBanner callbackURL="/patient/overview" />
 
-        {calendarError && (
+        {(calendarError || attendanceError) && (
           <AlertErrorWithEverything
-            description={calendarError}
-            onDismiss={() => setCalendarError("")}
+            description={calendarError || attendanceError}
+            onDismiss={() => {
+              setCalendarError("");
+              setAttendanceError("");
+            }}
             dismissLabel={t.patient.booking.dismiss}
           />
         )}
 
-        {/* 1. MAIN CARD: NEXT VISIT (ATTENDANCE CONFIRMATION + RESCHEDULE/CANCEL) */}
+        {/* Quick Care Snapshot KPI Strip */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-card p-4 shadow-xs">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+              <CalendarCheck2 className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-muted-foreground">{t.patient.overview.nextVisitEyebrow}</p>
+              <p className="truncate text-sm font-bold text-foreground tabular-nums">
+                {nextAppointment
+                  ? `${formatDate(nextAppointment.date, shortDateOpts)} · ${formatTime(nextAppointment.time)}`
+                  : t.patient.overview.noUpcomingTitle}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-card p-4 shadow-xs">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+              <FileCheck2 className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-muted-foreground">{t.patient.nav.intake}</p>
+              <p className="truncate text-sm font-bold text-foreground">
+                {intakeForm.consentSigned ? t.patient.overview.formsDoneTitle : t.patient.overview.formsPendingTitle}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-card p-4 shadow-xs">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+              <Stethoscope className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-muted-foreground">{t.patient.overview.treatmentEyebrow}</p>
+              <p className="truncate text-sm font-bold text-foreground tabular-nums">
+                {treatmentPlan
+                  ? `${treatmentPlan.status === "approved" ? t.patient.overview.treatmentStatusApproved : t.patient.overview.treatmentStatusProposed} (${planProgressPercent}%)`
+                  : t.patient.treatment.emptyTitle}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3.5 rounded-2xl border border-border bg-card p-4 shadow-xs">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+              <CreditCard className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-muted-foreground">{t.patient.overview.balanceDue}</p>
+              <p className="truncate text-sm font-bold text-foreground tabular-nums">
+                {totalBalanceDue.toLocaleString()} {t.patient.overview.currencyEgp}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* 1. TOP BENTO ROW: NEXT VISIT (7 cols) + TO-DO (5 cols) */}
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.22, delay: 0.04, ease: "easeOut" }}
           whileHover={{ y: -2 }}
+          className="h-full xl:col-span-7"
         >
-          <Card className="overflow-hidden rounded-3xl border border-border shadow-md transition-[border-color,box-shadow] duration-200 hover:border-primary/40 hover:shadow-lg">
+          <Card className="flex h-full flex-col overflow-hidden rounded-3xl border border-border shadow-md transition-[border-color,box-shadow] duration-200 hover:border-primary/40 hover:shadow-lg">
         <CardHeader className="flex flex-col gap-2 bg-muted/30 pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <span className="eyebrow">{t.patient.overview.nextVisitEyebrow}</span>
@@ -284,10 +327,21 @@ export function PatientOverview() {
             </CardTitle>
           </div>
           {nextAppointment && (
-            <Badge variant="outline" className="h-7 text-xs font-medium">
-              <Clock className="size-3 me-1" />
-              {interpolate(t.patient.overview.durationMins, { count: service?.durationMinutes ?? 45 })}
-            </Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              {nextAppointment.reasonCategory === "checkup" && (
+                <Badge
+                  variant="outline"
+                  className="h-7 border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-xs font-medium"
+                >
+                  <CalendarCheck2 className="size-3 me-1" />
+                  {t.checkups.badge}
+                </Badge>
+              )}
+              <Badge variant="outline" className="h-7 text-xs font-medium">
+                <Clock className="size-3 me-1" />
+                {interpolate(t.patient.overview.durationMins, { count: service?.durationMinutes ?? 45 })}
+              </Badge>
+            </div>
           )}
         </CardHeader>
 
@@ -333,15 +387,31 @@ export function PatientOverview() {
                   </div>
 
                   {needsConfirmation && (
-                    <Button
-                      type="button"
-                      variant="accent"
-                      onClick={handleConfirmAttendance}
-                      className="min-h-11 w-full rounded-xl px-4 font-semibold"
-                    >
-                      <CheckCircle2 className="size-4 me-2" />
-                      {t.patient.banners.confirmAttendance}
-                    </Button>
+                    confirmPolicy?.allowed ? (
+                      <div className="space-y-1.5">
+                        <Button
+                          type="button"
+                          variant="accent"
+                          disabled={confirmingAttendance}
+                          onClick={handleConfirmAttendance}
+                          className="min-h-11 w-full rounded-xl px-4 font-semibold"
+                        >
+                          <CheckCircle2 className="size-4 me-2" />
+                          {t.patient.banners.confirmAttendance}
+                        </Button>
+                        <p className="text-[11px] text-muted-foreground text-center">
+                          {interpolate(t.patient.overview.confirmDeadlineHint, {
+                            hours: confirmPolicy.windowHours,
+                          })}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-border bg-background/70 p-3 text-xs text-muted-foreground">
+                        {interpolate(t.patient.overview.confirmWindowLocked, {
+                          hours: confirmPolicy?.windowHours ?? clinic.attendanceConfirmWindowHours,
+                        })}
+                      </div>
+                    )
                   )}
                 </div>
 
@@ -375,16 +445,6 @@ export function PatientOverview() {
                     {nextAppointment.calendarSynced
                       ? t.patient.overview.synced
                       : t.patient.overview.syncGoogleCalendar}
-                  </Button>
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => downloadIcsFile(nextAppointment, serviceTitle, doctorName)}
-                    className="min-h-11 w-full justify-start rounded-xl text-xs font-semibold"
-                  >
-                    <Download className="size-4 me-2 text-primary" />
-                    {t.patient.overview.downloadIcs}
                   </Button>
                 </div>
 
@@ -435,8 +495,9 @@ export function PatientOverview() {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.22, delay: 0.08, ease: "easeOut" }}
+        className="h-full xl:col-span-5"
       >
-      <Card className="rounded-3xl border border-border shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-primary/35 hover:shadow-md">
+      <Card className="flex h-full flex-col rounded-3xl border border-border shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-primary/35 hover:shadow-md">
         <CardHeader className="pb-2">
           <span className="eyebrow">{t.patient.overview.todoEyebrow}</span>
           <CardTitle className="mt-1 text-lg font-bold">{t.patient.overview.todoTitle}</CardTitle>
@@ -524,9 +585,10 @@ export function PatientOverview() {
         </CardContent>
       </Card>
       </motion.div>
+        </div>
 
-      {/* 3. MIDDLE SECTION: ACTIVE CARE (WORKFLOWS #4 & #5) */}
-      <div className="grid gap-6 md:grid-cols-2">
+      {/* 3. BOTTOM SECTION: TREATMENT PLAN, CARE & RX, AND BILLING */}
+      <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
         {/* Workflow #4: Active Treatment Plan Card */}
         <motion.div
           initial={{ opacity: 0, y: 12 }}
@@ -722,16 +784,15 @@ export function PatientOverview() {
           )}
         </Card>
         </motion.div>
-      </div>
-
-      {/* 4. BOTTOM SECTION: ACCOUNT & BILLING (WORKFLOW #5) */}
+      {/* 4. ACCOUNT & BILLING (WORKFLOW #5) */}
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.22, delay: 0.2, ease: "easeOut" }}
         whileHover={{ y: -2 }}
+        className="h-full lg:col-span-2 xl:col-span-1"
       >
-      <Card className="rounded-3xl border border-border shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-primary/40 hover:shadow-md">
+      <Card className="flex h-full flex-col justify-between rounded-3xl border border-border shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-primary/40 hover:shadow-md">
         <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pb-4">
           <div>
             <span className="eyebrow">{t.patient.overview.billingEyebrow}</span>
@@ -811,6 +872,7 @@ export function PatientOverview() {
         </CardContent>
       </Card>
       </motion.div>
+      </div>
 
       {/* 24-Hour Policy Lock Warning / Cancellation Dialog */}
       <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>

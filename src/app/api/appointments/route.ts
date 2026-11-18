@@ -22,6 +22,7 @@ export async function GET(request: NextRequest) {
       from: searchParams.get("from") || undefined,
       to: searchParams.get("to") || undefined,
       status: searchParams.get("status") || undefined,
+      scope: searchParams.get("scope") || undefined,
     });
 
     let email: string | undefined;
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest) {
         doctorId = doctor.id;
       }
       email = query.email;
-      if (!date && !fromDate && !toDate) {
+      if (query.scope !== "all" && !date && !fromDate && !toDate) {
         const now = new Date();
         fromDate = now.toISOString().slice(0, 10);
         const future = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
@@ -83,10 +84,18 @@ export async function POST(request: NextRequest) {
       throw new HttpError(400, "email_required");
     }
 
-    const appointment = await bookAppointment({
-      ...parsed,
-      email,
-    });
+    const isExtendedStaffCheckup =
+      isActiveSessionUser(u) &&
+      (u.role === "admin" || u.role === "receptionist") &&
+      parsed.reasonCategory === "checkup";
+
+    const appointment = await bookAppointment(
+      {
+        ...parsed,
+        email,
+      },
+      isExtendedStaffCheckup ? { maxDaysAhead: 365 } : undefined
+    );
 
     return NextResponse.json({ appointment: toAppointmentDTO(appointment) }, { status: 201 });
   } catch (err: unknown) {

@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import Link from "next/link";
 import {
   ArrowRight,
+  CalendarCheck2,
   CalendarClock,
+  CheckCircle2,
   CreditCard,
   Mail,
   Search,
@@ -14,6 +16,8 @@ import {
   X,
 } from "lucide-react";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
+import { ScheduleCheckupDialog } from "@/components/shared/schedule-checkup-dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -42,6 +46,8 @@ export function ReceptionistPatients() {
   const [patients, setPatients] = useState<ReceptionistPatientRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  const [checkupPatient, setCheckupPatient] = useState<ReceptionistPatientRecord | null>(null);
+  const [checkupSuccess, setCheckupSuccess] = useState("");
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -192,6 +198,24 @@ export function ReceptionistPatients() {
         </CardHeader>
 
         <CardContent className="space-y-4 p-5">
+          {checkupSuccess && (
+            <Alert className="border-primary/30 bg-brand-subtle text-foreground">
+              <CheckCircle2 aria-hidden="true" className="size-4 text-brand-primary" />
+              <AlertDescription className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+                <span>{checkupSuccess}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setCheckupSuccess("")}
+                  className="min-h-11 text-xs"
+                >
+                  {copy.dismiss}
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
+
           {errorMsg && (
             <AlertErrorWithEverything
               description={errorMsg}
@@ -272,6 +296,17 @@ export function ReceptionistPatients() {
                         )}
                       </div>
 
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setCheckupPatient(patient)}
+                        className="min-h-11 rounded-xl px-3.5 text-xs font-semibold"
+                      >
+                        <CalendarCheck2 aria-hidden="true" className="me-1.5 size-4" />
+                        <span>{t.checkups.cta}</span>
+                      </Button>
+
                       <Link
                         href={`/receptionist/billing?email=${encodeURIComponent(patient.email)}`}
                         className={buttonVariants({
@@ -316,6 +351,39 @@ export function ReceptionistPatients() {
           )}
         </CardContent>
       </Card>
+
+      <ScheduleCheckupDialog
+        open={Boolean(checkupPatient)}
+        onOpenChange={(open) => {
+          if (!open) setCheckupPatient(null);
+        }}
+        services={clinic.services}
+        doctors={clinic.doctors}
+        defaultPatient={
+          checkupPatient
+            ? {
+                name: checkupPatient.name,
+                email: checkupPatient.email,
+                phone: checkupPatient.phone,
+              }
+            : undefined
+        }
+        apiEndpoint="/api/receptionist/appointments"
+        onScheduled={(created) => {
+          setCheckupSuccess(
+            interpolate(t.checkups.successNotice, {
+              patient: created.patientName,
+              date: formatDate(created.date, {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+              }),
+              time: formatTime(created.time),
+            })
+          );
+          void loadPatients(debouncedQuery);
+        }}
+      />
     </div>
   );
 }

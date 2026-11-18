@@ -12,10 +12,10 @@ export async function GET(request: Request | NextRequest) {
     const email = resolvePatientEmail(user, searchParams.get("email"));
 
     const treatmentPlan = await getTreatmentPlan(email);
-    if (!treatmentPlan) {
-      throw new HttpError(404, "not_found");
-    }
-    return NextResponse.json({ treatmentPlan: toTreatmentPlanDTO(treatmentPlan) });
+    // No plan yet is a normal state, not an error (matches the intake route's null shape).
+    return NextResponse.json({
+      treatmentPlan: treatmentPlan ? toTreatmentPlanDTO(treatmentPlan) : null,
+    });
   } catch (error) {
     return toErrorResponse(error);
   }

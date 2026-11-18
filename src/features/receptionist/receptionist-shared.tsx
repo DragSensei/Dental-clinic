@@ -109,6 +109,22 @@ export async function transitionReceptionistAppointment(
   return body.appointment;
 }
 
+export async function confirmReceptionistAttendance(
+  appointmentId: string
+): Promise<Appointment> {
+  const body = await receptionistApi<{ appointment?: Appointment }>(
+    `/api/appointments/${encodeURIComponent(appointmentId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ action: "confirm_attendance" }),
+    }
+  );
+  if (!body.appointment) {
+    throw new ClinicError("request_failed");
+  }
+  return body.appointment;
+}
+
 export async function deskBookAppointment(input: {
   serviceId: string;
   doctorId: string;
@@ -407,10 +423,12 @@ export function ReceptionistVisitActions({
   appointment,
   updating,
   onTransition,
+  onConfirmAttendance,
 }: {
   appointment: Appointment;
   updating: boolean;
   onTransition: (nextStatus: "checked_in" | "confirmed" | "no_show" | "cancelled") => Promise<void> | void;
+  onConfirmAttendance?: () => Promise<void> | void;
 }) {
   const { formatDate, formatTime, t } = useI18n();
   const copy = t.receptionist;
@@ -422,6 +440,19 @@ export function ReceptionistVisitActions({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
+        {appointment.status === "confirmed" && !appointment.attendanceConfirmed && onConfirmAttendance && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={updating}
+            onClick={() => void onConfirmAttendance()}
+            className="min-h-11 rounded-xl px-3.5 text-xs font-semibold"
+          >
+            <CheckCircle2 aria-hidden="true" className="me-1.5 size-4 text-primary" />
+            {updating ? copy.updatingStatus : t.patient.banners.confirmAttendance}
+          </Button>
+        )}
         {allowed.map((nextStatus) => {
           if (nextStatus === "checked_in") {
             return (

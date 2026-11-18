@@ -128,7 +128,7 @@ export function PatientCareView() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="max-w-4xl space-y-8">
+      <div className="w-full space-y-8">
         {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: 8 }}
@@ -157,7 +157,7 @@ export function PatientCareView() {
             </p>
           </Card>
         ) : (
-          <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             {visitSummaries.map((visit, index) => {
               const doctor = clinic.doctors.find((d) => d.id === visit.doctorId);
               const localizedDoc = doctor ? localizedDoctor(doctor, locale) : null;
@@ -509,7 +509,7 @@ export function PatientCareView() {
 function BillingLoadingFallback() {
   const { t } = useI18n();
   return (
-    <div className="max-w-4xl p-6 text-sm text-muted-foreground animate-pulse">
+    <div className="w-full p-6 text-sm text-muted-foreground animate-pulse">
       {t.patient.billing.loading}
     </div>
   );
@@ -613,7 +613,7 @@ function PatientBillingViewContent() {
   }
 
   return (
-    <div className="max-w-7xl space-y-8">
+    <div className="w-full space-y-8">
       {/* Header */}
       <motion.div
         initial={{ opacity: 0, y: 8 }}

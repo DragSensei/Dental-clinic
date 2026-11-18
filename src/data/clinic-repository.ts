@@ -21,7 +21,12 @@ import {
   createDefaultTreatmentPlan,
   createDefaultVisitSummary,
 } from "@/data/mock/catalog";
-import { hoursUntil, CANCEL_WINDOW_HOURS } from "@/lib/clinic-time";
+import {
+  hoursUntil,
+  CANCEL_WINDOW_HOURS,
+  DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS,
+  canConfirmAttendanceWindow,
+} from "@/lib/clinic-time";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 import { ClinicError, type ClinicErrorCode } from "@/lib/clinic-errors";
 
@@ -47,6 +52,7 @@ type ClinicSnapshot = Readonly<{
   visitSummaries: readonly VisitCareSummary[];
   invoices: readonly PatientInvoice[];
   workingHours: readonly ClinicWorkingHoursDTO[];
+  attendanceConfirmWindowHours: number;
   hydratedPatientEmails: Readonly<Record<string, boolean>>;
 }>;
 
@@ -82,6 +88,7 @@ const initialSnapshot: ClinicSnapshot = Object.freeze({
     { dayOfWeek: 5, isClosed: true },
     { dayOfWeek: 6, isClosed: false },
   ],
+  attendanceConfirmWindowHours: DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS,
   hydratedPatientEmails: Object.freeze({}),
 });
 let snapshot = initialSnapshot;
@@ -111,6 +118,7 @@ export async function hydrateClinicData(): Promise<void> {
       services?: Service[];
       doctors?: Doctor[];
       workingHours?: ClinicWorkingHoursDTO[];
+      settings?: { attendanceConfirmWindowHours?: number };
     }>("/api/clinic");
 
     publish({
@@ -126,6 +134,10 @@ export async function hydrateClinicData(): Promise<void> {
       workingHours: Array.isArray(data.workingHours)
         ? data.workingHours
         : snapshot.workingHours,
+      attendanceConfirmWindowHours:
+        typeof data.settings?.attendanceConfirmWindowHours === "number"
+          ? data.settings.attendanceConfirmWindowHours
+          : snapshot.attendanceConfirmWindowHours,
     });
   } catch (err) {
     console.warn("Could not hydrate clinic catalog from API:", err);
@@ -135,7 +147,7 @@ export async function hydrateClinicData(): Promise<void> {
 export async function hydrateAppointments(): Promise<void> {
   if (typeof window === "undefined") return;
   try {
-    const data = await api<{ appointments?: Appointment[] }>("/api/appointments");
+    const data = await api<{ appointments?: Appointment[] }>("/api/appointments?scope=all");
     if (Array.isArray(data.appointments)) {
       publish({
         ...snapshot,
@@ -493,6 +505,46 @@ export function canCancelAppointment(
   const statusOk = !appointment.status || appointment.status === "confirmed";
   const allowed = statusOk && remaining >= CANCEL_WINDOW_HOURS;
   return { allowed, hoursRemaining };
+}
+
+export function canConfirmAttendance(
+  appointment: Pick<Appointment, "date" | "time"> & {
+    status?: Appointment["status"];
+    attendanceConfirmed?: boolean;
+  },
+  now?: Date
+): { allowed: boolean; hoursRemaining: number; windowHours: number } {
+  const windowHours = snapshot.attendanceConfirmWindowHours;
+  const statusOk = !appointment.status || appointment.status === "confirmed";
+  const notYetConfirmed = !appointment.attendanceConfirmed;
+  const { allowed: withinWindow, hoursRemaining } = canConfirmAttendanceWindow(
+    appointment.date,
+    appointment.time,
+    windowHours,
+    now?.getTime()
+  );
+  return {
+    allowed: statusOk && notYetConfirmed && withinWindow,
+    hoursRemaining,
+    windowHours,
+  };
+}
+
+export async function updateClinicSettings(input: {
+  attendanceConfirmWindowHours: number;
+}): Promise<{ attendanceConfirmWindowHours: number }> {
+  const data = await api<{ settings: { attendanceConfirmWindowHours: number } }>(
+    "/api/admin/settings",
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+    }
+  );
+  publish({
+    ...snapshot,
+    attendanceConfirmWindowHours: data.settings.attendanceConfirmWindowHours,
+  });
+  return data.settings;
 }
 
 export async function rescheduleAppointment(

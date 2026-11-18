@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, CalendarCheck } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { ExpandableCard } from "@/components/shared/expandable-card";
+import {
+  SERVICE_CARD_EXPANDED_CLASS,
+  SERVICE_FALLBACK_IMAGE,
+  ServiceDetailBody,
+} from "@/components/shared/service-detail-body";
 import { localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
-import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
-
-const DEFAULT_FALLBACK_IMAGE =
-  "https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=800&q=80";
 
 export function CareGuide() {
   const { services } = useClinic();
@@ -49,37 +50,19 @@ export function CareGuide() {
                 <ExpandableCard
                   key={service.id}
                   title={copy.title}
-                  src={service.image || DEFAULT_FALLBACK_IMAGE}
+                  src={service.image || SERVICE_FALLBACK_IMAGE}
                   description={copy.description}
                   category={copy.categoryLabel}
                   duration={service.durationMinutes}
                   className="p-4 sm:p-5"
-                  classNameExpanded="[&_h4]:text-foreground [&_h4]:font-semibold [&_h4]:text-base [&_h4]:mt-3.5 [&_h4:first-child]:mt-0 [&_h4]:mb-1 [&_p]:text-muted-foreground [&_p]:text-sm [&_p]:leading-relaxed"
+                  classNameExpanded={SERVICE_CARD_EXPANDED_CLASS}
                 >
-                  <h4>{t.services.card.overviewHeading}</h4>
-                  <p>{copy.extendedDetails?.overview || copy.description}</p>
-
-                  <h4>{t.services.card.procedureHeading}</h4>
-                  <p>{copy.extendedDetails?.procedure || t.services.card.fallbackProcedure}</p>
-
-                  <h4>{t.services.card.benefitsHeading}</h4>
-                  <p>{copy.extendedDetails?.benefits || t.services.card.fallbackBenefits}</p>
-
-                  <h4>{t.services.card.aftercareHeading}</h4>
-                  <p>{copy.extendedDetails?.aftercare || t.services.card.fallbackAftercare}</p>
-
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-brand-border pt-3.5 w-full">
-                    <Link
-                      href={`/book?serviceId=${service.id}`}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-action px-5 text-sm font-semibold text-action-foreground hover:bg-action-hover shadow-sm transition-all"
-                    >
-                      <CalendarCheck className="size-4" />
-                      {t.services.card.bookNow}
-                    </Link>
-                    <span className="text-xs text-muted-foreground">
-                      {interpolate(t.services.card.consultationDuration, { count: service.durationMinutes })}
-                    </span>
-                  </div>
+                  <ServiceDetailBody
+                    serviceId={service.id}
+                    durationMinutes={service.durationMinutes}
+                    description={copy.description}
+                    extendedDetails={copy.extendedDetails}
+                  />
                 </ExpandableCard>
               );
             })}

@@ -45,6 +45,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { ClinicBigCalendar, getAppointmentStatusBadgeClass } from "@/components/shared/clinic-big-calendar";
+import { HistoryLink } from "@/components/shared/history-link";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 import { PatientGoogleCalendarBanner } from "./patient-google-banner";
 
@@ -194,18 +195,19 @@ function PatientAppointmentsContent() {
     return matchedSlot ? matchedSlot.doctorId : clinic.doctors[0]?.id || "doctor-1";
   }, [anyAvailableDoctor, selectedDoctorId, availableSlotsForDate, selectedTime, clinic.doctors]);
 
-  // Patient Appointments
+  // Patient Appointments (cancelled visits are excluded from /appointments and live in /patient/history)
   const userAppointments = useMemo(() => {
     return clinic.appointments
-      .filter((a) => a.email.toLowerCase() === email.toLowerCase())
+      .filter(
+        (a) =>
+          a.email.toLowerCase() === email.toLowerCase() &&
+          a.status !== "cancelled"
+      )
       .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
   }, [clinic.appointments, email]);
 
   const upcomingAppointments = userAppointments.filter((a) =>
     (ACTIVE_APPOINTMENT_STATUSES as readonly string[]).includes(a.status)
-  );
-  const pastAppointments = userAppointments.filter(
-    (a) => !(ACTIVE_APPOINTMENT_STATUSES as readonly string[]).includes(a.status)
   );
   const selectedCalendarApt = useMemo(
     () => (selectedCalendarId ? userAppointments.find((a) => a.id === selectedCalendarId) ?? null : null),
@@ -338,17 +340,20 @@ function PatientAppointmentsContent() {
             </p>
           </div>
 
-          <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "manage" | "book")} className="shrink-0">
-            <TabsList className="rounded-2xl p-1 bg-muted flex-wrap h-auto">
-              <TabsTrigger value="manage" className="rounded-xl text-xs font-semibold px-3 sm:px-4 min-h-11">
-                {t.patient.booking.tabManage}
-              </TabsTrigger>
-              <TabsTrigger value="book" className="rounded-xl text-xs font-semibold px-3 sm:px-4 min-h-11">
-                <CalendarPlus className="size-3.5 me-1.5" />
-                {t.patient.booking.tabBook}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <HistoryLink href="/patient/history" label={t.history.linkLabel} />
+            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "manage" | "book")} className="shrink-0">
+              <TabsList className="rounded-2xl p-1 bg-muted flex-wrap h-auto">
+                <TabsTrigger value="manage" className="rounded-xl text-xs font-semibold px-3 sm:px-4 min-h-11">
+                  {t.patient.booking.tabManage}
+                </TabsTrigger>
+                <TabsTrigger value="book" className="rounded-xl text-xs font-semibold px-3 sm:px-4 min-h-11">
+                  <CalendarPlus className="size-3.5 me-1.5" />
+                  {t.patient.booking.tabBook}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
         </motion.div>
 
         <PatientGoogleCalendarBanner callbackURL="/patient/appointments" />
@@ -455,6 +460,15 @@ function PatientAppointmentsContent() {
                             <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                               {t.patient.booking.selectedVisitTitle}
                             </span>
+                            {selectedCalendarApt.reasonCategory === "checkup" && (
+                              <Badge
+                                variant="outline"
+                                className="border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-[11px]"
+                              >
+                                <CalendarCheck2 className="size-3" />
+                                {t.checkups.badge}
+                              </Badge>
+                            )}
                             <Badge
                               variant="outline"
                               className={getAppointmentStatusBadgeClass(selectedCalendarApt.status)}
@@ -625,6 +639,15 @@ function PatientAppointmentsContent() {
                                 <div className="space-y-1">
                                   <div className="flex flex-wrap items-center gap-2">
                                     <h3 className="font-bold text-base text-foreground">{sTitle}</h3>
+                                    {apt.reasonCategory === "checkup" && (
+                                      <Badge
+                                        variant="outline"
+                                        className="border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-[11px]"
+                                      >
+                                        <CalendarCheck2 className="size-3" />
+                                        {t.checkups.badge}
+                                      </Badge>
+                                    )}
                                     {apt.attendanceConfirmed ? (
                                       <Badge variant="success" className="text-[11px] gap-1">
                                         <Check className="size-3" />
@@ -742,35 +765,6 @@ function PatientAppointmentsContent() {
                   </div>
                 )}
               </div>
-
-              {/* Past / Cancelled Visits */}
-              {pastAppointments.length > 0 && (
-                <div className="pt-6">
-                  <h2 className="text-sm font-semibold text-muted-foreground mb-3">
-                    {t.patient.booking.pastTitle}
-                  </h2>
-                  <div className="divide-y divide-border/60 rounded-2xl border border-border bg-card p-4">
-                    {pastAppointments.map((apt) => {
-                      const s = clinic.services.find((it) => it.id === apt.serviceId);
-                      const sTitle = s ? localizedService(s, locale).title : t.patient.overview.careDefaultDone;
-                      return (
-                        <div key={apt.id} className="py-2.5 flex items-center justify-between text-xs text-muted-foreground">
-                          <div>
-                            <span className="font-medium text-foreground">{sTitle}</span>
-                            <span> · {formatDate(apt.date, { month: "short", day: "numeric" })} · {formatTime(apt.time)}</span>
-                          </div>
-                          <Badge
-                            variant="outline"
-                            className={cn("text-[10px]", getAppointmentStatusBadgeClass(apt.status))}
-                          >
-                            {t.status[apt.status] ?? apt.status}
-                          </Badge>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
             </motion.div>
           ) : (
             <motion.div

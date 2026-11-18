@@ -11,8 +11,9 @@ import { Accounts } from "@/features/admin/admin-accounts";
 import { AccountCreator } from "@/features/admin/admin-account-creator";
 import { AdminOverview } from "@/features/admin/admin-overview";
 import { AdminSettings } from "@/features/admin/admin-settings";
+import { AppointmentHistoryView } from "@/components/shared/appointment-history-view";
 
-type View = "overview" | "appointments" | "appointment" | "calendar" | "accounts" | "account-create" | "doctors" | "doctor" | "services" | "service" | "service-create" | "patients" | "settings";
+type View = "overview" | "appointments" | "appointment" | "calendar" | "history" | "accounts" | "account-create" | "doctors" | "doctor" | "services" | "service" | "service-create" | "patients" | "settings";
 
 export function AdminView({ view, id }: { view: View; id?: string }) {
   const clinic = useClinic();
@@ -31,6 +32,18 @@ export function AdminView({ view, id }: { view: View; id?: string }) {
     case "appointments": return <AdminAppointments appointments={appointments} serviceFor={serviceFor} doctorFor={doctorFor}/>;
     case "appointment": return <AppointmentDetail id={id ?? ""} appointments={appointments} serviceFor={serviceFor} doctorFor={doctorFor}/>;
     case "calendar": return <AdminCalendar appointments={appointments} serviceFor={serviceFor} doctorFor={doctorFor}/>;
+    case "history": return (
+      <AppointmentHistoryView
+        role="admin"
+        appointments={appointments}
+        services={services}
+        doctors={doctors}
+        backHref="/admin/appointments"
+        backLabel={t.history.backToAppointments}
+        detailHrefFor={(appt) => `/admin/appointments/${appt.id}`}
+        detailLabel={t.history.viewDetails}
+      />
+    );
     case "accounts": return <Accounts/>;
     case "account-create": return <AccountCreator/>;
     case "doctors": return <Accounts initialRole="doctor"/>;

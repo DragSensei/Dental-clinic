@@ -13,6 +13,7 @@ export type ClinicErrorCode =
   | "doctor_service_blocked"
   | "cancellation_policy_locked"
   | "cancellation_window"
+  | "confirmation_window_closed"
   | "invalid_transition"
   | "phase_invoiced"
   | "forbidden"

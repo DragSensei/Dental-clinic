@@ -45,7 +45,10 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const parsed = deskBookAppointmentSchema.parse(body);
 
-    const appointment = await bookAppointment(parsed);
+    const appointment = await bookAppointment(
+      parsed,
+      parsed.reasonCategory === "checkup" ? { maxDaysAhead: 365 } : undefined
+    );
 
     return NextResponse.json({ appointment: toAppointmentDTO(appointment) }, { status: 201 });
   } catch (err) {

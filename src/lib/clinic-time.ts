@@ -48,3 +48,17 @@ export function hoursUntil(date: string, time: string, now = Date.now()): number
 }
 
 export const CANCEL_WINDOW_HOURS = 24;
+export const DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS = 24;
+
+export function canConfirmAttendanceWindow(
+  date: string,
+  time: string,
+  windowHours = DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS,
+  now = Date.now()
+): { allowed: boolean; hoursRemaining: number } {
+  const remaining = hoursUntil(date, time, now);
+  return {
+    allowed: remaining > 0 && remaining <= windowHours,
+    hoursRemaining: Math.max(0, Math.round(remaining * 10) / 10),
+  };
+}

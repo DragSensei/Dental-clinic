@@ -204,6 +204,7 @@ export const getAppointmentsQuerySchema = z.object({
   from: isoDateSchema.optional(),
   to: isoDateSchema.optional(),
   status: z.enum(APPOINTMENT_STATUSES).optional(),
+  scope: z.enum(["upcoming", "all"]).optional(),
 });
 
 export const bookAppointmentSchema = z.object({
@@ -215,11 +216,22 @@ export const bookAppointmentSchema = z.object({
   email: emailSchema.optional(),
   phone: phoneSchema,
   note: noteSchema,
-  reasonCategory: z.enum(["new-exam", "emergency", "cleaning", "follow-up"]).optional(),
+  reasonCategory: z.enum(["new-exam", "emergency", "cleaning", "follow-up", "checkup"]).optional(),
 });
 
 export const deskBookAppointmentSchema = bookAppointmentSchema.extend({
   email: emailSchema,
+});
+
+export const scheduleCheckupSchema = z.object({
+  serviceId: z.string().min(1).max(100),
+  doctorId: z.string().min(1).max(100).optional(),
+  date: isoDateSchema,
+  time: hhmmSchema,
+  patientName: nameSchema,
+  email: emailSchema,
+  phone: phoneSchema,
+  note: noteSchema,
 });
 
 export const patchAppointmentSchema = z.discriminatedUnion("action", [
@@ -403,4 +415,9 @@ export const availabilityQuerySchema = z.object({
   serviceId: z.string().min(1).max(100),
   doctorId: z.string().min(1).max(100),
   date: isoDateSchema.optional(),
+  extended: z.enum(["1", "true"]).optional(),
+});
+
+export const clinicSettingsSchema = z.object({
+  attendanceConfirmWindowHours: z.number().int().min(0).max(168),
 });

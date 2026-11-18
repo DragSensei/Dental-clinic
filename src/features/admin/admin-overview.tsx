@@ -53,7 +53,7 @@ export function AdminOverview({ appointments, services, doctors }: OverviewProps
   const { locale, t } = useI18n();
   const dateLabel = useDateLabel();
   const confirmed = appointments.filter((item) => item.status === "confirmed");
-  const cancelled = appointments.length - confirmed.length;
+  const cancelled = appointments.filter((item) => item.status === "cancelled").length;
   const serviceCoverage = useMemo(() => services.map((service) => {
     const matches = doctors.filter((doctor) => doctor.serviceIds.includes(service.id));
     const firstDate = matches.flatMap((doctor) => getAvailableDates(service.id, doctor.id)).sort()[0];

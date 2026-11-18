@@ -483,10 +483,11 @@ export function AdminDemoGate({
 
               {/* Content Panel 1: Shown when covering Signup (mode === 'login') */}
               <div
-                className={`relative z-10 flex flex-col items-center justify-center max-w-sm transition-all duration-500 ${
+                aria-hidden={mode !== "login"}
+                className={`absolute inset-0 z-10 mx-auto flex max-w-md flex-col items-center justify-center p-8 text-center transition-all duration-500 motion-reduce:transition-none sm:p-10 ${
                   mode === "login"
                     ? "pointer-events-auto opacity-100 scale-100"
-                    : "pointer-events-none opacity-0 scale-95 absolute"
+                    : "pointer-events-none opacity-0 scale-95"
                 }`}
               >
                 <div className="mb-4 grid size-12 place-items-center rounded-2xl border border-white/25 bg-white/10 text-white shadow-inner backdrop-blur-md">
@@ -513,10 +514,11 @@ export function AdminDemoGate({
 
               {/* Content Panel 2: Shown when covering Login (mode === 'signup') */}
               <div
-                className={`relative z-10 flex flex-col items-center justify-center max-w-sm transition-all duration-500 ${
+                aria-hidden={mode !== "signup"}
+                className={`absolute inset-0 z-10 mx-auto flex max-w-md flex-col items-center justify-center p-8 text-center transition-all duration-500 motion-reduce:transition-none sm:p-10 ${
                   mode === "signup"
                     ? "pointer-events-auto opacity-100 scale-100"
-                    : "pointer-events-none opacity-0 scale-95 absolute"
+                    : "pointer-events-none opacity-0 scale-95"
                 }`}
               >
                 <div className="mb-4 grid size-12 place-items-center rounded-2xl border border-white/25 bg-white/10 text-white shadow-inner backdrop-blur-md">

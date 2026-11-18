@@ -151,7 +151,7 @@ export function PatientTreatmentPlan() {
 
   if (isHydrating) {
     return (
-      <div className="max-w-7xl space-y-6">
+      <div className="w-full space-y-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
             {t.patient.treatment.title}
@@ -170,7 +170,7 @@ export function PatientTreatmentPlan() {
   if (!plan) {
     return (
       <MotionConfig reducedMotion="user">
-        <div className="max-w-7xl space-y-6">
+        <div className="w-full space-y-6">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
               {t.patient.treatment.title}
@@ -280,7 +280,7 @@ export function PatientTreatmentPlan() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="max-w-7xl space-y-8">
+      <div className="w-full space-y-8">
         {/* Header and Status */}
         <motion.div
           initial={{ opacity: 0, y: 8 }}

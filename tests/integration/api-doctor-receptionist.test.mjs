@@ -40,6 +40,12 @@ const { GET: recApptsGET, POST: recApptsPOST } = await import(
 const { PATCH: recStatusPATCH } = await import(
   "../../src/app/api/receptionist/appointments/[id]/status/route.ts"
 );
+const { GET: availabilityGET } = await import(
+  "../../src/app/api/availability/route.ts"
+);
+const { POST: doctorCheckupPOST } = await import(
+  "../../src/app/api/doctor/checkups/route.ts"
+);
 const { GET: recPatientsGET } = await import(
   "../../src/app/api/receptionist/patients/route.ts"
 );
@@ -834,4 +840,101 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
     })
   );
   assert.equal(calRec.status, 200);
+
+  // Scheduled checkups beyond 21-day window: Doctor + Receptionist + extended availability + scope=all
+  const futureCheckupDateObj = new Date(Date.now() + 60 * 86_400_000);
+  if (futureCheckupDateObj.getUTCDay() === 5) {
+    futureCheckupDateObj.setUTCDate(futureCheckupDateObj.getUTCDate() + 1);
+  }
+  const futureCheckupDate = futureCheckupDateObj.toISOString().slice(0, 10);
+
+  // Patient cannot access extended availability (still capped at 21 days -> empty slots)
+  const patExtAvailRes = await availabilityGET(
+    req(
+      `/api/availability?serviceId=${encodeURIComponent(srvExam.id)}&doctorId=${encodeURIComponent(docA.doctorId)}&date=${futureCheckupDate}&extended=1`,
+      { cookie: patient.cookie }
+    )
+  );
+  assert.equal(patExtAvailRes.status, 200);
+  assert.deepEqual((await patExtAvailRes.json()).slots, []);
+
+  // Staff (Doctor) gets real open slots on +60d date
+  const docExtAvailRes = await availabilityGET(
+    req(
+      `/api/availability?serviceId=${encodeURIComponent(srvExam.id)}&doctorId=${encodeURIComponent(docA.doctorId)}&date=${futureCheckupDate}&extended=1`,
+      { cookie: docA.cookie }
+    )
+  );
+  assert.equal(docExtAvailRes.status, 200);
+  const extSlots = (await docExtAvailRes.json()).slots;
+  assert.ok(Array.isArray(extSlots) && extSlots.length > 0);
+
+  // Non-doctor rejected on POST /api/doctor/checkups -> 403
+  const patCheckupRes = await doctorCheckupPOST(
+    req("/api/doctor/checkups", {
+      method: "POST",
+      cookie: patient.cookie,
+      body: {
+        serviceId: srvExam.id,
+        date: futureCheckupDate,
+        time: extSlots[0],
+        patientName: patient.name,
+        email: patient.email,
+        phone: "+201012345678",
+      },
+    })
+  );
+  assert.equal(patCheckupRes.status, 403);
+
+  // Doctor schedules checkup +60d -> 201 with reasonCategory: "checkup"
+  const docCheckupRes = await doctorCheckupPOST(
+    req("/api/doctor/checkups", {
+      method: "POST",
+      cookie: docA.cookie,
+      body: {
+        serviceId: srvExam.id,
+        date: futureCheckupDate,
+        time: extSlots[0],
+        patientName: patient.name,
+        email: patient.email,
+        phone: "+201012345678",
+        note: "60-day checkup",
+      },
+    })
+  );
+  assert.equal(docCheckupRes.status, 201);
+  const { appointment: docCheckupAppt } = await docCheckupRes.json();
+  assert.equal(docCheckupAppt.reasonCategory, "checkup");
+  assert.equal(docCheckupAppt.date, futureCheckupDate);
+
+  // Receptionist schedules checkup +60d for Doc B -> 201 with reasonCategory: "checkup"
+  const recCheckupRes = await recApptsPOST(
+    req("/api/receptionist/appointments", {
+      method: "POST",
+      cookie: receptionist.cookie,
+      body: {
+        serviceId: srvExam.id,
+        doctorId: docB.doctorId,
+        date: futureCheckupDate,
+        time: extSlots[0],
+        patientName: patient.name,
+        email: patient.email,
+        phone: "+201012345678",
+        reasonCategory: "checkup",
+      },
+    })
+  );
+  assert.equal(recCheckupRes.status, 201);
+  const { appointment: recCheckupAppt } = await recCheckupRes.json();
+  assert.equal(recCheckupAppt.reasonCategory, "checkup");
+
+  // Admin GET /api/appointments?scope=all includes appointments beyond 30 days
+  const admin = await createUserWithSession("admin", "sc-admin");
+  const adminAllRes = await appointmentsGET(
+    req("/api/appointments?scope=all", { cookie: admin.cookie })
+  );
+  assert.equal(adminAllRes.status, 200);
+  const adminAllBody = await adminAllRes.json();
+  assert.ok(adminAllBody.appointments.some((a) => a.id === docCheckupAppt.id));
+  assert.ok(adminAllBody.appointments.some((a) => a.id === recCheckupAppt.id));
 });

@@ -324,7 +324,7 @@ export function PatientIntakeForms() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="max-w-3xl space-y-8">
+      <div className="w-full space-y-6">
         {/* Header & Title */}
         <motion.div
           initial={{ opacity: 0, y: 8 }}
@@ -353,6 +353,8 @@ export function PatientIntakeForms() {
         </motion.div>
 
         {/* Progress Card */}
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start">
+        <div className="min-w-0 space-y-6">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
@@ -886,6 +888,43 @@ export function PatientIntakeForms() {
             </motion.div>
           )}
         </AnimatePresence>
+        </div>
+
+        {/* Right Summary Rail on Desktop */}
+        <aside className="space-y-4 xl:sticky xl:top-20">
+          <Card className="border-border bg-card shadow-xs">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base font-bold">{t.patient.intake.progressHeader}</CardTitle>
+              <CardDescription className="text-xs">
+                {interpolate(t.patient.intake.progressPercent, { percent: progressPercent })}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs">
+              <div className="flex flex-col gap-1 rounded-xl bg-muted/40 px-3.5 py-2.5">
+                <span className="text-muted-foreground">{t.patient.intake.primaryPhoneLabel}</span>
+                <span className="font-semibold text-foreground tabular-nums break-words">
+                  {phone || "—"}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1 rounded-xl bg-muted/40 px-3.5 py-2.5">
+                <span className="text-muted-foreground">{t.patient.intake.emergencyContact}</span>
+                <span className="font-semibold text-foreground break-words">
+                  {emergencyContact || "—"}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1.5 rounded-xl bg-muted/40 px-3.5 py-2.5">
+                <span className="text-muted-foreground">{t.patient.intake.steps[2]}</span>
+                <Badge
+                  variant={consentSigned ? "success" : "secondary"}
+                  className="h-auto w-fit max-w-full whitespace-normal py-1 text-start text-[11px] leading-snug"
+                >
+                  {consentSigned ? t.patient.overview.formsDoneTitle : t.patient.overview.formsPendingTitle}
+                </Badge>
+              </div>
+            </CardContent>
+          </Card>
+        </aside>
+        </div>
       </div>
     </MotionConfig>
   );

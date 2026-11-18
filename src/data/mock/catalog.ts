@@ -112,7 +112,7 @@ export const DOCTOR_IMAGE_PRESETS = Object.freeze([
   }),
 ]);
 
-export type VisitReasonCategory = "new-exam" | "emergency" | "cleaning" | "follow-up";
+export type VisitReasonCategory = "new-exam" | "emergency" | "cleaning" | "follow-up" | "checkup";
 
 export type VisitReasonCategoryOption = {
   id: VisitReasonCategory;

@@ -23,7 +23,7 @@ export function PatientSatisfaction() {
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             {metrics.map(([label, value]) => (
               <div className="rounded-2xl border border-border bg-secondary/40 px-4 py-5 sm:px-6" key={label}>
-                <p className="font-display text-2xl font-semibold tracking-tight text-foreground tabular-nums sm:text-3xl">
+                <p className="font-body text-3xl font-semibold leading-none tracking-tight text-foreground tabular-nums sm:text-4xl">
                   {value}
                 </p>
                 <p className="mt-1.5 text-xs font-medium leading-snug text-muted-foreground sm:text-sm">

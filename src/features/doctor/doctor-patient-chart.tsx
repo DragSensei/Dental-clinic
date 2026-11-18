@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
+  CalendarPlus,
   CheckCircle2,
   CircleX,
   Mail,
@@ -30,6 +31,7 @@ import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { FdiDentalChart } from "@/components/shared/fdi-dental-chart";
+import { ScheduleCheckupDialog } from "@/components/shared/schedule-checkup-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -199,6 +201,8 @@ export function DoctorPatientChart({ patientEmail }: { patientEmail: string }) {
   const [isSavingTeeth, setIsSavingTeeth] = useState(false);
   const [teethError, setTeethError] = useState<string | null>(null);
   const [teethSavedNotice, setTeethSavedNotice] = useState<string | null>(null);
+  const [checkupDialogOpen, setCheckupDialogOpen] = useState(false);
+  const [checkupSuccess, setCheckupSuccess] = useState("");
 
   const applyChartResult = useCallback(
     (result: FetchChartResult, opts?: { keepExisting?: boolean }) => {
@@ -481,14 +485,32 @@ export function DoctorPatientChart({ patientEmail }: { patientEmail: string }) {
           </p>
         </div>
 
-        <Link
-          href="/doctor/schedule"
-          className={buttonVariants({ variant: "outline", className: "min-h-11 gap-2 shrink-0" })}
-        >
-          <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
-          <span>{t.doctor.chart.backToSchedule}</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="accent"
+            onClick={() => setCheckupDialogOpen(true)}
+            className="min-h-11 gap-2 rounded-xl px-4 font-semibold"
+          >
+            <CalendarPlus aria-hidden="true" className="size-4" />
+            <span>{t.checkups.cta}</span>
+          </Button>
+          <Link
+            href="/doctor/schedule"
+            className={buttonVariants({ variant: "outline", className: "min-h-11 gap-2 shrink-0" })}
+          >
+            <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
+            <span>{t.doctor.chart.backToSchedule}</span>
+          </Link>
+        </div>
       </div>
+
+      {checkupSuccess && (
+        <Alert className="border-primary/30 bg-brand-subtle text-foreground">
+          <CheckCircle2 aria-hidden="true" className="size-4 text-brand-primary" />
+          <AlertTitle className="text-sm font-semibold">{checkupSuccess}</AlertTitle>
+        </Alert>
+      )}
 
       {/* Patient Identity Header Card */}
       <Card className="border-border bg-card shadow-xs">
@@ -910,6 +932,30 @@ export function DoctorPatientChart({ patientEmail }: { patientEmail: string }) {
         careSummaries={chart.careSummaries}
         services={services}
         onSaved={refreshChart}
+      />
+
+      <ScheduleCheckupDialog
+        open={checkupDialogOpen}
+        onOpenChange={setCheckupDialogOpen}
+        services={services}
+        doctors={clinic.doctors}
+        fixedDoctorId={chart.appointments[0]?.doctorId}
+        defaultPatient={{
+          name: chart.patient.name,
+          email: chart.patient.email,
+          phone: chart.patient.phone,
+        }}
+        apiEndpoint="/api/doctor/checkups"
+        onScheduled={(created) => {
+          setCheckupSuccess(
+            interpolate(t.checkups.successNotice, {
+              patient: created.patientName,
+              date: created.date,
+              time: created.time,
+            })
+          );
+          void refreshChart();
+        }}
       />
     </div>
   );

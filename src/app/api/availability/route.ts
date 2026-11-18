@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { isActiveSessionUser } from "@/lib/authz";
 import { getAvailableDates, getAvailableSlots } from "@/lib/clinic-db";
 import { toErrorResponse } from "@/lib/http";
 import { availabilityQuerySchema } from "@/lib/clinic-schemas";
@@ -13,14 +15,37 @@ export async function GET(request: NextRequest) {
       serviceId: searchParams.get("serviceId"),
       doctorId: searchParams.get("doctorId"),
       date: searchParams.get("date") || undefined,
+      extended: searchParams.get("extended") || undefined,
     });
 
+    let maxDaysAhead = 21;
+    if (parsed.extended) {
+      const session = await auth.api.getSession({ headers: request.headers }).catch(() => null);
+      const u = session?.user as (Record<string, unknown> | undefined);
+      const role = typeof u?.role === "string" ? u.role : "patient";
+      if (
+        isActiveSessionUser(u) &&
+        (role === "admin" || role === "receptionist" || role === "doctor")
+      ) {
+        maxDaysAhead = 365;
+      }
+    }
+
     if (parsed.date) {
-      const slots = await getAvailableSlots(parsed.serviceId, parsed.doctorId, parsed.date);
+      const slots = await getAvailableSlots(
+        parsed.serviceId,
+        parsed.doctorId,
+        parsed.date,
+        undefined,
+        { maxDaysAhead }
+      );
       return NextResponse.json({ slots });
     }
 
-    const dates = await getAvailableDates(parsed.serviceId, parsed.doctorId);
+    const dates = await getAvailableDates(parsed.serviceId, parsed.doctorId, {
+      maxDaysAhead,
+      limit: maxDaysAhead > 21 ? 90 : 10,
+    });
     return NextResponse.json({ dates });
   } catch (error) {
     return toErrorResponse(error);

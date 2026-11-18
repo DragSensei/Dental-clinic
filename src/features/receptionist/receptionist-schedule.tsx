@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  CalendarCheck2,
   CalendarPlus,
   CheckCircle2,
   Clock,
@@ -16,19 +17,19 @@ import {
   syncAppointmentToGoogle,
   type ClinicAlertSummary,
 } from "@/components/shared/clinic-big-calendar";
+import { HistoryLink } from "@/components/shared/history-link";
+import { ScheduleCheckupDialog } from "@/components/shared/schedule-checkup-dialog";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { AppCombobox } from "@/components/ui/combobox";
 import type { Appointment } from "@/data/mock/catalog";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
-import { APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 import {
   DeskBookAppointmentDialog,
   DeskRescheduleDialog,
@@ -41,6 +42,7 @@ import {
   ReceptionistStatusBadge,
   ReceptionistVisitActions,
   transitionReceptionistAppointment,
+  confirmReceptionistAttendance,
 } from "./receptionist-shared";
 
 export function ReceptionistSchedule() {
@@ -54,13 +56,12 @@ export function ReceptionistSchedule() {
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
-  const [doctorFilter, setDoctorFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
 
   const [bookDialogOpen, setBookDialogOpen] = useState(false);
+  const [checkupDialogOpen, setCheckupDialogOpen] = useState(false);
   const [rescheduleTarget, setRescheduleTarget] = useState<Appointment | null>(null);
 
   const reload = useCallback(async () => {
@@ -109,42 +110,15 @@ export function ReceptionistSchedule() {
     [clinic.doctors]
   );
 
-  const filteredAppointments = useMemo(
-    () =>
-      appointments.filter((appt) => {
-        if (doctorFilter !== "all" && appt.doctorId !== doctorFilter) return false;
-        if (statusFilter !== "all" && appt.status !== statusFilter) return false;
-        return true;
-      }),
-    [appointments, doctorFilter, statusFilter]
+  const activeAppointments = useMemo(
+    () => appointments.filter((appt) => appt.status !== "cancelled"),
+    [appointments]
   );
 
   const selectedAppt = useMemo(
     () =>
-      selectedId ? appointments.find((a) => a.id === selectedId) ?? null : null,
-    [appointments, selectedId]
-  );
-
-  const doctorOptions = useMemo(
-    () => [
-      { value: "all", label: copy.allDoctors },
-      ...clinic.doctors.map((doc) => ({
-        value: doc.id,
-        label: localizedDoctor(doc, locale).name,
-      })),
-    ],
-    [clinic.doctors, copy.allDoctors, locale]
-  );
-
-  const statusOptions = useMemo(
-    () => [
-      { value: "all", label: copy.allStatuses },
-      ...APPOINTMENT_STATUSES.map((status) => ({
-        value: status,
-        label: t.status[status] ?? status,
-      })),
-    ],
-    [copy.allStatuses, t.status]
+      selectedId ? activeAppointments.find((a) => a.id === selectedId) ?? null : null,
+    [activeAppointments, selectedId]
   );
 
   const handleTransition = async (
@@ -156,6 +130,23 @@ export function ReceptionistSchedule() {
     setUpdatingId(appointmentId);
     try {
       const updated = await transitionReceptionistAppointment(appointmentId, nextStatus);
+      setAppointments((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+    } catch (err) {
+      const key = errorKeyFrom(err, "invalid_transition");
+      setErrorMsg(t.errors[key] || copy.statusUpdateFailed);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleConfirmAttendance = async (appointmentId: string) => {
+    setErrorMsg("");
+    setSuccessMsg("");
+    setUpdatingId(appointmentId);
+    try {
+      const updated = await confirmReceptionistAttendance(appointmentId);
       setAppointments((prev) =>
         prev.map((item) => (item.id === updated.id ? updated : item))
       );
@@ -230,36 +221,28 @@ export function ReceptionistSchedule() {
           <p className="mt-1 text-sm text-muted-foreground">{copy.scheduleSubtitle}</p>
         </div>
 
-        <Button
-          type="button"
-          variant="accent"
-          onClick={() => setBookDialogOpen(true)}
-          className="min-h-11 rounded-xl px-4 font-semibold"
-        >
-          <CalendarPlus aria-hidden="true" className="me-2 size-4" />
-          <span>{copy.bookForPatient}</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <HistoryLink href="/receptionist/history" label={t.history.linkLabel} />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setCheckupDialogOpen(true)}
+            className="min-h-11 rounded-xl px-4 font-semibold"
+          >
+            <CalendarCheck2 aria-hidden="true" className="me-2 size-4" />
+            <span>{t.checkups.cta}</span>
+          </Button>
+          <Button
+            type="button"
+            variant="accent"
+            onClick={() => setBookDialogOpen(true)}
+            className="min-h-11 rounded-xl px-4 font-semibold"
+          >
+            <CalendarPlus aria-hidden="true" className="me-2 size-4" />
+            <span>{copy.bookForPatient}</span>
+          </Button>
+        </div>
       </header>
-
-      {/* Filters Bar */}
-      <div className="grid gap-4 rounded-2xl border border-border bg-card p-4 shadow-xs sm:grid-cols-2">
-        <AppCombobox
-          label={copy.doctorFilterLabel}
-          options={doctorOptions}
-          value={doctorFilter}
-          onValueChange={setDoctorFilter}
-          placeholder={copy.allDoctors}
-          readOnly
-        />
-        <AppCombobox
-          label={copy.statusFilterLabel}
-          options={statusOptions}
-          value={statusFilter}
-          onValueChange={setStatusFilter}
-          placeholder={copy.allStatuses}
-          readOnly
-        />
-      </div>
 
       {successMsg && (
         <Alert className="border-primary/30 bg-brand-subtle text-foreground">
@@ -326,6 +309,15 @@ export function ReceptionistSchedule() {
                         <h2 className="text-lg font-semibold text-foreground">
                           {selectedAppt.patientName}
                         </h2>
+                        {selectedAppt.reasonCategory === "checkup" && (
+                          <Badge
+                            variant="outline"
+                            className="border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-xs"
+                          >
+                            <CalendarCheck2 aria-hidden="true" className="size-3.5" />
+                            {t.checkups.badge}
+                          </Badge>
+                        )}
                         <ReceptionistStatusBadge status={selectedAppt.status} />
                       </div>
                       <p className="text-sm font-medium text-primary">{selectedServiceTitle}</p>
@@ -408,6 +400,7 @@ export function ReceptionistSchedule() {
                         onTransition={(nextStatus) =>
                           handleTransition(selectedAppt.id, nextStatus)
                         }
+                        onConfirmAttendance={() => handleConfirmAttendance(selectedAppt.id)}
                       />
 
                       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
@@ -457,7 +450,7 @@ export function ReceptionistSchedule() {
           {/* Shared Transposed Big Calendar */}
           <div className="order-2 min-w-0 2xl:order-1">
             <ClinicBigCalendar
-              appointments={filteredAppointments}
+              appointments={activeAppointments}
               services={clinic.services}
               doctors={clinic.doctors}
               alertsByEmail={alertsByEmail}
@@ -466,6 +459,7 @@ export function ReceptionistSchedule() {
               onAppointmentSynced={handleMarkSynced}
               showDoctor
               showPhone
+              showAccountPhoneFilters
               callbackURL="/receptionist/schedule"
             />
           </div>
@@ -481,6 +475,29 @@ export function ReceptionistSchedule() {
           setSelectedId(created.id);
           setSuccessMsg(
             interpolate(copy.bookSuccessNotice, {
+              patient: created.patientName,
+              date: formatDate(created.date, {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+              }),
+              time: formatTime(created.time),
+            })
+          );
+          void reload();
+        }}
+      />
+
+      <ScheduleCheckupDialog
+        open={checkupDialogOpen}
+        onOpenChange={setCheckupDialogOpen}
+        services={clinic.services}
+        doctors={clinic.doctors}
+        apiEndpoint="/api/receptionist/appointments"
+        onScheduled={(created) => {
+          setSelectedId(created.id);
+          setSuccessMsg(
+            interpolate(t.checkups.successNotice, {
               patient: created.patientName,
               date: formatDate(created.date, {
                 weekday: "short",

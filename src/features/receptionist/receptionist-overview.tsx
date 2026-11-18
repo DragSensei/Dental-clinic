@@ -18,6 +18,7 @@ import {
   useHydrationSafeNow,
   type ClinicAlertSummary,
 } from "@/components/shared/clinic-big-calendar";
+import { HistoryLink } from "@/components/shared/history-link";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,6 +42,7 @@ import {
   ReceptionistStatusBadge,
   ReceptionistVisitActions,
   transitionReceptionistAppointment,
+  confirmReceptionistAttendance,
 } from "./receptionist-shared";
 
 type DeskQueueFilter = "active" | "today" | "needsCall" | "checkedIn" | "all";
@@ -155,11 +157,13 @@ export function ReceptionistOverview() {
       if (filter === "active") {
         if (!(ACTIVE_APPOINTMENT_STATUSES as readonly string[]).includes(appt.status)) return false;
       } else if (filter === "today") {
-        if (appt.date !== todayIso) return false;
+        if (appt.date !== todayIso || appt.status === "cancelled") return false;
       } else if (filter === "needsCall") {
         if (appt.status !== "confirmed" || appt.attendanceConfirmed) return false;
       } else if (filter === "checkedIn") {
         if (appt.status !== "checked_in") return false;
+      } else if (filter === "all") {
+        if (appt.status === "cancelled") return false;
       }
 
       if (!q) return true;
@@ -180,6 +184,22 @@ export function ReceptionistOverview() {
     setUpdatingId(appointmentId);
     try {
       const updated = await transitionReceptionistAppointment(appointmentId, nextStatus);
+      setAppointments((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+    } catch (err) {
+      const key = errorKeyFrom(err, "invalid_transition");
+      setErrorMsg(t.errors[key] || copy.statusUpdateFailed);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleConfirmAttendance = async (appointmentId: string) => {
+    setErrorMsg("");
+    setUpdatingId(appointmentId);
+    try {
+      const updated = await confirmReceptionistAttendance(appointmentId);
       setAppointments((prev) =>
         prev.map((item) => (item.id === updated.id ? updated : item))
       );
@@ -221,7 +241,8 @@ export function ReceptionistOverview() {
           <p className="mt-1 text-sm text-muted-foreground">{copy.overviewSubtitle}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <HistoryLink href="/receptionist/history" label={t.history.linkLabel} />
           <Link
             href="/receptionist/schedule"
             className={buttonVariants({
@@ -487,6 +508,7 @@ export function ReceptionistOverview() {
                       appointment={appt}
                       updating={updatingId === appt.id}
                       onTransition={(nextStatus) => handleTransition(appt.id, nextStatus)}
+                      onConfirmAttendance={() => handleConfirmAttendance(appt.id)}
                     />
                     <span className="text-[11px] text-muted-foreground">
                       {copy.clinicTimeNote}

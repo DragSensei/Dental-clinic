@@ -17,6 +17,15 @@
 
 ## BUG TRIAGE LOG
 
+### BUG-2026-003 — Primary Button & History Category Chip Dark/Unreadable Hover State
+- STATUS: GUARDED
+- ROOT CAUSE: `Button` `variant="default"` in `src/components/ui/button.tsx` (and the CTA link in `src/features/booking/booking-search-preview.tsx`) paired `bg-primary text-primary-foreground` with `hover:bg-brand-hover`. When Calm Luxury tokens were introduced in `src/app/globals.css`, `--primary` became sky blue (`oklch(0.74 0.11 230)`) with dark navy `--primary-foreground` (`oklch(0.22 0.05 250)`), while `:root` `--brand-hover` remained near-black navy (`oklch(0.20 0.04 250)` — matching `:root` `--brand-primary`, whereas `.dark` `--brand-hover` was sky blue `oklch(0.80 0.10 230)`). Hovering any active `Button` (`variant="default"`, including active category chips in `AppointmentHistoryView` across `/patient/history`, `/doctor/history`, `/receptionist/history`, and `/admin/history`) in light mode turned the button background near-black against dark navy text.
+- CANONICAL OWNER: `src/components/ui/button.tsx`, `src/features/booking/booking-search-preview.tsx`, `src/app/globals.css`
+- PREVENTION CLASS: TEST
+- GUARD / TEST PATH: `tests/unit/button-contrast-tokens.test.mjs#primary button hover contrast tokens`
+- VERIFICATION OWNER: `npx tsx --test ./tests/unit/button-contrast-tokens.test.mjs`, `npx tsx --test ./tests/unit/*.test.mjs`, `npx tsc --noEmit`
+- FIXED-BY REFERENCE: Working tree remediation (`hover:bg-action-hover` on `Button` `default` variant and `booking-search-preview.tsx`, plus OKLCH contrast & token-pairing regression test)
+
 ### BUG-2026-002 — Unauthenticated 404 Footer Hydration Mismatch (#418) & Inline Patient Copy
 - STATUS: RESOLVED
 - ROOT CAUSE: Unauthenticated visits to `/patient/*` and `/admin/*` are rewritten by `src/proxy.ts` to `/__not-found`, rendering the public footer in SSR/prerendered HTML while `SiteFooterClient` returned `null` on client when `pathname` started with `/admin` or `/patient`, triggering minified React error `#418`; `SiteFooterClient` also prefetched `/admin/overview` on public pages causing background 404 RSC noise. Separately, `(app)` layout shells lacked explicit `<Suspense>` boundaries, patient portal subviews contained inline English strings outside `src/i18n/dictionaries/`, `/login` quick-demo role buttons used `text-xs` (below the `14px` mobile floor), and `User` deletion relied on `onDelete: Cascade` over clinical/billing records while rate limiting was in-memory only.
@@ -285,6 +294,7 @@ The records below describe earlier milestones. Their static-booking and old-them
 - Preview is running at `http://localhost:3000`. The confirmed project-owned development server was restarted to refresh a stale stylesheet. No changes were staged or committed.
 
 ## BUG TRIAGE LOG
+
 ### BUG-2026-ADMIN-LOGIN-REDIRECT — Router state update during `AdminLayoutShell` render on `/admin/login`
 - STATUS: RESOLVED
 - ROOT CAUSE: `AdminLayoutShell` called `router.replace("/admin/overview")` directly inside its render body when `signedInEmail` was truthy and `pathname === "/admin/login"`, triggering React's `Cannot update a component (Router) while rendering a different component (AdminLayoutShell)` console error.
@@ -395,6 +405,7 @@ Define the appointment and clinic availability rules, staff authentication/autho
 - Verification: `npm run lint` passed. Visual audit passed at 375px, 768px, and 1440px with no horizontal overflow and all audited mobile controls meeting 44px touch targets. Browser review confirmed the header remains at `top: 0` while scrolling, the smile illustrations load after scroll, and the page has no browser runtime errors. Closed the project-owned preview process on port 3000 at the user's request after visual review.
 
 ## BUG TRIAGE LOG
+
 ### BUG-2026-002 — ExpandableCard modal uncentering, stacking underneath siblings, and scale stretching
 - STATUS: RESOLVED
 - ROOT CAUSE: Three interacting factors: (1) An ancestor route container (`.route-enter` in `template.tsx`) retained an active CSS transform (`matrix(1, 0, 0, 1, 0, 0)`), which under CSS Transforms specs turned it into a containing block for `position: fixed`, trapping the overlay relative to the multi-thousand-pixel route container instead of the viewport. (2) Upstream Badtz-UI (`https://badtz-ui.com/r/expandable-card.json`) applied `layoutId` without `layout="position"` to multi-line text elements (`title`, `description`), used mismatched image aspect ratios between card and modal, and kept expanded detail containers mounted inside `<AnimatePresence>` during close; when morphing between 660px and 302px widths, Framer Motion applied non-uniform 2D CSS scale transforms (`scaleX`/`scaleY`) that distorted glyphs and squished images/text. (3) On close, `<AnimatePresence>` immediately unmounted the plain `div.fixed.z-[100]` modal wrapper and handed `layoutId` projection back to the grid card (`z-index: auto`), causing the closing card to animate underneath subsequent grid cards in DOM order and underneath the `z-10` backdrop.

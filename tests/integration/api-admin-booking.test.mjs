@@ -114,9 +114,9 @@ test("API: /api/appointments POST books appointment and PATCH cancels/reschedule
   const dates = await getAvailableDates(srv.id, doc.id);
   assert.ok(dates.length > 0);
 
-  let availableDate = dates[0];
+  let availableDate = dates[dates.length - 1];
   let availableTime = "10:30";
-  for (const d of dates) {
+  for (const d of dates.slice(2)) {
     const slots = await getAvailableSlots(srv.id, doc.id, d);
     if (slots.length > 1) {
       availableDate = d;
@@ -163,10 +163,22 @@ test("API: /api/appointments POST books appointment and PATCH cancels/reschedule
   const conflictRes = await appointmentsPOST(conflictReq);
   assert.equal(conflictRes.status, 409);
 
-  // 3. Patch Confirm Attendance (by appointment owner)
-  const confirmReq = req(`/api/appointments/${appointment.id}`, {
+  // 3. Patch Confirm Attendance: patient > 24h out is blocked (409), staff can confirm (200)
+  const earlyConfirmReq = req(`/api/appointments/${appointment.id}`, {
     method: "PATCH",
     cookie: patient.cookie,
+    body: { action: "confirm_attendance" },
+  });
+  const earlyConfirmRes = await appointmentPATCH(earlyConfirmReq, {
+    params: Promise.resolve({ id: appointment.id }),
+  });
+  assert.equal(earlyConfirmRes.status, 409);
+  const earlyConfirmData = await earlyConfirmRes.json();
+  assert.equal(earlyConfirmData.error, "confirmation_window_closed");
+
+  const confirmReq = req(`/api/appointments/${appointment.id}`, {
+    method: "PATCH",
+    cookie: admin.cookie,
     body: { action: "confirm_attendance" },
   });
   const confirmRes = await appointmentPATCH(confirmReq, {

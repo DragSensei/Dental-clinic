@@ -33,15 +33,21 @@ import {
   CalendarDays,
   CalendarPlus,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
   Phone,
+  Search,
   Stethoscope,
+  X,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import ShadcnBigCalendar from "@/components/shadcn-big-calendar/shadcn-big-calendar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { AppCombobox } from "@/components/ui/combobox";
+import { Input } from "@/components/ui/input";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import type { Appointment, AppointmentStatus, Doctor, Service } from "@/data/mock/catalog";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
@@ -58,17 +64,9 @@ const SERVER_ANCHOR_DATE = new Date(2026, 10, 17, 12, 0, 0);
 const DEFAULT_HOURS_START = 8;
 const DEFAULT_HOURS_END = 19;
 const HOUR_COL_WIDTH_PX = 210;
-const LANE_HEIGHT_PX = 86;
+const LANE_HEIGHT_PX = 94;
 
 const CALENDAR_VIEWS_ORDER: readonly View[] = ["week", "day", "month", "agenda"];
-const LEGEND_STATUSES: readonly AppointmentStatus[] = [
-  "confirmed",
-  "checked_in",
-  "in_progress",
-  "completed",
-  "no_show",
-  "cancelled",
-];
 
 let cachedClientNow: Date | null = null;
 const noopSubscribe = () => () => {};
@@ -125,8 +123,9 @@ export type ClinicBigCalendarProps = {
   showDoctor?: boolean;
   showPhone?: boolean;
   primaryLabel?: "patient" | "service";
-  showLegend?: boolean;
   showMiniCalendar?: boolean;
+  showFilters?: boolean;
+  showAccountPhoneFilters?: boolean;
   showGoogleSyncBar?: boolean;
   initialView?: View;
   initialDate?: string;
@@ -145,6 +144,8 @@ type ClinicCalendarEventMeta = {
   serviceTitle: string;
   doctorName: string;
   durationMinutes: number;
+  isCheckup: boolean;
+  checkupLabel: string;
   alert?: ClinicAlertSummary;
   showDoctor: boolean;
   showPhone: boolean;
@@ -177,6 +178,10 @@ type TransposedConfigValue = {
   dayColumnHeader: string;
   noVisitsDay: string;
   medicalAlertLabel: string;
+  showMiniCalendarButton: boolean;
+  miniCalOpen: boolean;
+  toggleMiniCalendarLabel: string;
+  onToggleMiniCalendar?: () => void;
   onSelectAppointment?: (appointment: Appointment) => void;
   onRequestViewChange?: (view: View, nextDate?: Date) => void;
 };
@@ -235,8 +240,15 @@ export function getAppointmentStatusBadgeClass(status: AppointmentStatus): strin
   }
 }
 
-export function getAppointmentCardClasses(status: AppointmentStatus, isSelected: boolean): string {
+export function getAppointmentCardClasses(
+  status: AppointmentStatus,
+  isSelected: boolean,
+  isCheckup = false
+): string {
   const base = (() => {
+    if (isCheckup && status === "confirmed") {
+      return "border-sky-500/50 bg-sky-500/12 text-foreground hover:border-sky-500/80 hover:bg-sky-500/18";
+    }
     switch (status) {
       case "confirmed":
         return "border-primary/40 bg-primary/12 text-foreground hover:border-primary/70 hover:bg-primary/18";
@@ -694,10 +706,10 @@ function TransposedScheduleGrid({
                           insetInlineStart: `${offsetPct}%`,
                           width: `${widthPct}%`,
                         }}
-                        aria-label={`${meta.primaryTitle} · ${meta.formattedTime} · ${meta.primaryLabel === "service" ? meta.doctorName : meta.serviceTitle} · ${meta.statusLabel}`}
+                        aria-label={`${meta.primaryTitle} · ${meta.formattedTime} · ${meta.primaryLabel === "service" ? meta.doctorName : meta.serviceTitle} · ${meta.statusLabel}${meta.isCheckup ? ` · ${meta.checkupLabel}` : ""}`}
                         className={cn(
                           "absolute z-10 flex min-h-11 flex-col justify-between overflow-hidden rounded-xl border px-2.5 py-1.5 text-start shadow-xs transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                          getAppointmentCardClasses(appt.status, isSelected)
+                          getAppointmentCardClasses(appt.status, isSelected, meta.isCheckup)
                         )}
                       >
                         <div className="flex w-full items-center justify-between gap-1.5">
@@ -705,6 +717,15 @@ function TransposedScheduleGrid({
                             {meta.primaryTitle}
                           </span>
                           <div className="flex shrink-0 items-center gap-1">
+                            {meta.isCheckup && (
+                              <span
+                                title={meta.checkupLabel}
+                                aria-label={meta.checkupLabel}
+                                className="inline-flex items-center gap-0.5 rounded-full bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-sky-900 dark:text-sky-200"
+                              >
+                                <CalendarCheck2 aria-hidden="true" className="size-2.5 shrink-0" />
+                              </span>
+                            )}
                             {meta.alert?.hasMedicalAlert && (
                               <span
                                 title={meta.medicalAlertLabel}
@@ -729,6 +750,7 @@ function TransposedScheduleGrid({
                           </span>
                           <span aria-hidden="true">·</span>
                           <span className="truncate">
+                            {meta.isCheckup ? `${meta.checkupLabel} · ` : ""}
                             {meta.primaryLabel === "service"
                               ? meta.showDoctor
                                 ? meta.doctorName
@@ -859,77 +881,275 @@ export const TransposedDayView: TransposedViewComponent = Object.assign(Transpos
   },
 });
 
-function CalendarToolbar(props: ToolbarProps<ClinicCalendarEvent>) {
-  const ctx = useContext(TransposedConfigContext);
-  const messages = props.localizer.messages;
+function MiniCalendarPanel({
+  currentDate,
+  todayIso,
+  mounted,
+  locale,
+  appointmentDates,
+  onSelectDate,
+}: {
+  currentDate: Date;
+  todayIso: string;
+  mounted: boolean;
+  locale: Locale;
+  appointmentDates: ReadonlySet<string>;
+  onSelectDate: (d: Date) => void;
+}) {
+  const copy = getCalendarCopy(locale);
+  const tag = intlLocaleTag(locale);
+  const [monthOffset, setMonthOffset] = useState(0);
+
+  const visibleMonthDate = useMemo(() => {
+    return new Date(currentDate.getFullYear(), currentDate.getMonth() + monthOffset, 1, 12, 0, 0);
+  }, [currentDate, monthOffset]);
+
+  const monthHeading = useMemo(
+    () =>
+      new Intl.DateTimeFormat(tag, { month: "long", year: "numeric" }).format(
+        visibleMonthDate
+      ),
+    [tag, visibleMonthDate]
+  );
+
+  const weekdayHeaders = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(tag, { weekday: "narrow" });
+    return Array.from({ length: 7 }, (_, dayIdx) => {
+      return fmt.format(new Date(Date.UTC(2026, 10, 15 + dayIdx, 12, 0, 0)));
+    });
+  }, [tag]);
+
+  const calendarCells = useMemo(() => {
+    const year = visibleMonthDate.getFullYear();
+    const month = visibleMonthDate.getMonth();
+    const firstOfMonth = new Date(year, month, 1, 12, 0, 0);
+    const startWeekday = firstOfMonth.getDay();
+    const startGrid = new Date(year, month, 1 - startWeekday, 12, 0, 0);
+    return Array.from({ length: 42 }, (_, idx) => {
+      const cell = new Date(
+        startGrid.getFullYear(),
+        startGrid.getMonth(),
+        startGrid.getDate() + idx,
+        12,
+        0,
+        0
+      );
+      return {
+        date: cell,
+        iso: toLocalIsoDate(cell),
+        inMonth: cell.getMonth() === month,
+      };
+    });
+  }, [visibleMonthDate]);
+
+  const selectedIso = toLocalIsoDate(currentDate);
 
   return (
-    <div className="flex flex-col gap-3 border-b border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => props.onNavigate(Navigate.TODAY)}
-          className="min-h-11 rounded-xl px-3.5 font-medium"
-        >
-          {messages.today}
-        </Button>
-
-        <div className="inline-flex items-center gap-1">
+    <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-3.5 shadow-xs">
+      <div className="mb-2 flex items-center justify-between gap-1">
+        <span className="text-sm font-semibold text-foreground">{monthHeading}</span>
+        <div className="flex items-center gap-0.5">
           <Button
             type="button"
-            variant="outline"
-            size="icon"
-            aria-label={String(messages.previous ?? "Previous")}
-            onClick={() => props.onNavigate(Navigate.PREVIOUS)}
-            className="min-h-11 min-w-11 rounded-xl"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={copy.prevMonth}
+            onClick={() => setMonthOffset((v) => v - 1)}
+            className="min-h-11 min-w-11 rounded-lg"
           >
             <ChevronLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
           </Button>
           <Button
             type="button"
-            variant="outline"
-            size="icon"
-            aria-label={String(messages.next ?? "Next")}
-            onClick={() => props.onNavigate(Navigate.NEXT)}
-            className="min-h-11 min-w-11 rounded-xl"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={copy.nextMonth}
+            onClick={() => setMonthOffset((v) => v + 1)}
+            className="min-h-11 min-w-11 rounded-lg"
           >
             <ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" />
           </Button>
         </div>
-
-        <h2 className="ms-1 text-base font-semibold tracking-tight text-foreground sm:text-lg">
-          {props.label}
-        </h2>
       </div>
 
-      <div
-        role="group"
-        aria-label={ctx?.dayColumnHeader ?? "Calendar views"}
-        className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-muted/50 p-1"
-      >
-        {CALENDAR_VIEWS_ORDER.map((viewKey) => {
-          const isActive = props.view === viewKey;
-          const label = ctx?.viewLabels[viewKey] ?? String(messages[viewKey] ?? viewKey);
+      <div className="grid grid-cols-7 gap-0.5 text-center text-[11px] font-medium text-muted-foreground">
+        {weekdayHeaders.map((hdr, idx) => (
+          <div key={idx} className="py-1">
+            {hdr}
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-7 gap-0.5">
+        {calendarCells.map(({ date, iso, inMonth }) => {
+          const isSelected = iso === selectedIso;
+          const isToday = mounted && iso === todayIso;
+          const hasEvents = appointmentDates.has(iso);
           return (
-            <Button
-              key={viewKey}
+            <button
+              key={iso}
               type="button"
-              variant={isActive ? "default" : "ghost"}
-              size="sm"
-              onClick={() => props.onView(viewKey)}
-              aria-pressed={isActive}
+              onClick={() => {
+                setMonthOffset(0);
+                onSelectDate(date);
+              }}
               className={cn(
-                "min-h-11 rounded-lg px-3 text-xs font-semibold sm:text-sm",
-                isActive ? "shadow-xs" : "text-muted-foreground hover:text-foreground"
+                "relative flex h-9 w-full flex-col items-center justify-center rounded-lg text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                !inMonth && "text-muted-foreground/50",
+                inMonth && !isSelected && !isToday && "text-foreground hover:bg-muted",
+                isToday && !isSelected && "bg-primary/15 font-semibold text-primary",
+                isSelected && "bg-primary font-semibold text-primary-foreground"
               )}
             >
-              {label}
-            </Button>
+              <span>{date.getDate()}</span>
+              {hasEvents && (
+                <span
+                  className={cn(
+                    "mt-0.5 size-1 rounded-full",
+                    isSelected ? "bg-primary-foreground" : "bg-primary"
+                  )}
+                />
+              )}
+            </button>
           );
         })}
       </div>
+    </div>
+  );
+}
+
+type MiniCalendarConfigValue = {
+  open: boolean;
+  currentDate: Date;
+  todayIso: string;
+  mounted: boolean;
+  locale: Locale;
+  appointmentDates: ReadonlySet<string>;
+  onSelectDate: (d: Date) => void;
+};
+
+const MiniCalendarContext = createContext<MiniCalendarConfigValue | null>(null);
+
+function CalendarToolbar(props: ToolbarProps<ClinicCalendarEvent>) {
+  const ctx = useContext(TransposedConfigContext);
+  const miniCal = useContext(MiniCalendarContext);
+  const messages = props.localizer.messages;
+
+  return (
+    <div className="border-b border-border bg-card">
+      <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => props.onNavigate(Navigate.TODAY)}
+            className="min-h-11 rounded-xl px-3.5 font-medium"
+          >
+            {messages.today}
+          </Button>
+
+          <div className="inline-flex items-center gap-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label={String(messages.previous ?? "Previous")}
+              onClick={() => props.onNavigate(Navigate.PREVIOUS)}
+              className="min-h-11 min-w-11 rounded-xl"
+            >
+              <ChevronLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label={String(messages.next ?? "Next")}
+              onClick={() => props.onNavigate(Navigate.NEXT)}
+              className="min-h-11 min-w-11 rounded-xl"
+            >
+              <ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" />
+            </Button>
+          </div>
+
+          {ctx?.showMiniCalendarButton ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-expanded={ctx.miniCalOpen}
+              aria-label={ctx.toggleMiniCalendarLabel}
+              onClick={ctx.onToggleMiniCalendar}
+              className="ms-1 min-h-11 gap-2 rounded-xl px-3.5 text-sm font-semibold tracking-tight text-foreground sm:text-base"
+            >
+              <CalendarDays aria-hidden="true" className="size-4 text-primary" />
+              <span>{props.label}</span>
+              <ChevronDown
+                aria-hidden="true"
+                className={cn(
+                  "size-4 text-muted-foreground transition-transform duration-200",
+                  ctx.miniCalOpen && "rotate-180"
+                )}
+              />
+            </Button>
+          ) : (
+            <h2 className="ms-1 text-base font-semibold tracking-tight text-foreground sm:text-lg">
+              {props.label}
+            </h2>
+          )}
+        </div>
+
+        <div
+          role="group"
+          aria-label={ctx?.dayColumnHeader ?? "Calendar views"}
+          className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-muted/50 p-1"
+        >
+          {CALENDAR_VIEWS_ORDER.map((viewKey) => {
+            const isActive = props.view === viewKey;
+            const label = ctx?.viewLabels[viewKey] ?? String(messages[viewKey] ?? viewKey);
+            return (
+              <Button
+                key={viewKey}
+                type="button"
+                variant={isActive ? "default" : "ghost"}
+                size="sm"
+                onClick={() => props.onView(viewKey)}
+                aria-pressed={isActive}
+                className={cn(
+                  "min-h-11 rounded-lg px-3 text-xs font-semibold sm:text-sm",
+                  isActive ? "shadow-xs" : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {label}
+              </Button>
+            );
+          })}
+        </div>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {ctx?.showMiniCalendarButton && miniCal?.open && (
+          <motion.div
+            key="mini-calendar-slidedown"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
+            className="overflow-hidden border-t border-border bg-muted/25"
+          >
+            <div className="px-4 py-3.5">
+              <MiniCalendarPanel
+                currentDate={miniCal.currentDate}
+                todayIso={miniCal.todayIso}
+                mounted={miniCal.mounted}
+                locale={miniCal.locale}
+                appointmentDates={miniCal.appointmentDates}
+                onSelectDate={miniCal.onSelectDate}
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -939,6 +1159,12 @@ function MonthOrAgendaEvent({ event }: EventProps<ClinicCalendarEvent>) {
   return (
     <div className="flex items-center justify-between gap-1 text-xs leading-tight">
       <span className="truncate font-medium">
+        {meta.isCheckup && (
+          <CalendarCheck2
+            aria-label={meta.checkupLabel}
+            className="me-1 inline size-3 shrink-0 text-sky-600 dark:text-sky-300"
+          />
+        )}
         <span className="tabular-nums opacity-85">{meta.formattedTime}</span>{" "}
         {meta.primaryTitle}
       </span>
@@ -960,6 +1186,15 @@ function AgendaEventRow({ event }: EventProps<ClinicCalendarEvent>) {
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold text-foreground">{meta.primaryTitle}</span>
+          {meta.isCheckup && (
+            <Badge
+              variant="outline"
+              className="border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200"
+            >
+              <CalendarCheck2 aria-hidden="true" className="size-3" />
+              {meta.checkupLabel}
+            </Badge>
+          )}
           <Badge variant="outline" className={getAppointmentStatusBadgeClass(appt.status)}>
             {meta.statusLabel}
           </Badge>
@@ -998,178 +1233,193 @@ function CustomDateHeader({ label, onDrillDown, isOffRange }: DateHeaderProps) {
   );
 }
 
-function MiniCalendarSidebar({
+const MOBILE_QUERY = "(max-width: 767px)";
+function subscribeMobile(listener: () => void) {
+  const mq = window.matchMedia(MOBILE_QUERY);
+  mq.addEventListener("change", listener);
+  return () => mq.removeEventListener("change", listener);
+}
+function useIsMobileViewport(): boolean {
+  return useSyncExternalStore(
+    subscribeMobile,
+    () => window.matchMedia(MOBILE_QUERY).matches,
+    () => false
+  );
+}
+
+/** Phone-style month grid: compact day tiles with status bars + selected-day list below. */
+function MobileMonthView({
+  events,
   currentDate,
   todayIso,
-  mounted,
   locale,
-  appointmentDates,
   onSelectDate,
-  legendStatuses,
-  statusLabels,
-  showMiniCalendar,
-  showLegend,
+  onSelectAppointment,
+  selectedAppointmentId,
 }: {
+  events: ClinicCalendarEvent[];
   currentDate: Date;
   todayIso: string;
-  mounted: boolean;
   locale: Locale;
-  appointmentDates: ReadonlySet<string>;
   onSelectDate: (d: Date) => void;
-  legendStatuses: readonly AppointmentStatus[];
-  statusLabels: Readonly<Record<AppointmentStatus, string>>;
-  showMiniCalendar: boolean;
-  showLegend: boolean;
+  onSelectAppointment?: (appointment: Appointment) => void;
+  selectedAppointmentId: string | null;
 }) {
-  const copy = getCalendarCopy(locale);
   const tag = intlLocaleTag(locale);
-  const [monthOffset, setMonthOffset] = useState(0);
-
-  const visibleMonthDate = useMemo(() => {
-    const d = new Date(currentDate.getFullYear(), currentDate.getMonth() + monthOffset, 1, 12, 0, 0);
-    return d;
-  }, [currentDate, monthOffset]);
-
-  const monthHeading = useMemo(
-    () =>
-      new Intl.DateTimeFormat(tag, { month: "long", year: "numeric" }).format(
-        visibleMonthDate
-      ),
-    [tag, visibleMonthDate]
-  );
-
-  const weekdayHeaders = useMemo(() => {
-    const fmt = new Intl.DateTimeFormat(tag, { weekday: "narrow" });
-    return Array.from({ length: 7 }, (_, dayIdx) => {
-      // Nov 15, 2026 is Sunday (day 0)
-      return fmt.format(new Date(Date.UTC(2026, 10, 15 + dayIdx, 12, 0, 0)));
-    });
-  }, [tag]);
-
-  const calendarCells = useMemo(() => {
-    const year = visibleMonthDate.getFullYear();
-    const month = visibleMonthDate.getMonth();
-    const firstOfMonth = new Date(year, month, 1, 12, 0, 0);
-    const startWeekday = firstOfMonth.getDay();
-    const startGrid = new Date(year, month, 1 - startWeekday, 12, 0, 0);
-    return Array.from({ length: 42 }, (_, idx) => {
-      const cell = new Date(
-        startGrid.getFullYear(),
-        startGrid.getMonth(),
-        startGrid.getDate() + idx,
-        12,
-        0,
-        0
-      );
-      return {
-        date: cell,
-        iso: toLocalIsoDate(cell),
-        inMonth: cell.getMonth() === month,
-      };
-    });
-  }, [visibleMonthDate]);
-
   const selectedIso = toLocalIsoDate(currentDate);
+  const month = currentDate.getMonth();
+
+  const byDay = useMemo(() => {
+    const map = new Map<string, ClinicCalendarEvent[]>();
+    for (const ev of events) {
+      const iso = ev.resource.appointment.date;
+      const list = map.get(iso);
+      if (list) list.push(ev);
+      else map.set(iso, [ev]);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => a.start.getTime() - b.start.getTime());
+    }
+    return map;
+  }, [events]);
+
+  const weeks = useMemo(() => {
+    const first = new Date(currentDate.getFullYear(), month, 1, 12);
+    const gridStart = new Date(first);
+    gridStart.setDate(1 - first.getDay()); // Sunday-first
+    const daysInMonth = new Date(currentDate.getFullYear(), month + 1, 0).getDate();
+    const rows = Math.ceil((first.getDay() + daysInMonth) / 7);
+    return Array.from({ length: rows }, (_, w) =>
+      Array.from({ length: 7 }, (_, d) => {
+        const day = new Date(gridStart);
+        day.setDate(gridStart.getDate() + w * 7 + d);
+        return day;
+      })
+    );
+  }, [currentDate, month]);
+
+  const weekdayFmt = new Intl.DateTimeFormat(tag, { weekday: "narrow" });
+  const longFmt = new Intl.DateTimeFormat(tag, { weekday: "short" });
+  const selectedEvents = byDay.get(selectedIso) ?? [];
 
   return (
-    <aside className="hidden xl:flex xl:w-64 xl:shrink-0 xl:flex-col xl:gap-4">
-      {showMiniCalendar && (
-        <div className="rounded-2xl border border-border bg-card p-3.5 shadow-xs">
-          <div className="mb-2 flex items-center justify-between gap-1">
-            <span className="text-sm font-semibold text-foreground">{monthHeading}</span>
-            <div className="flex items-center gap-0.5">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={copy.prevMonth}
-                onClick={() => setMonthOffset((v) => v - 1)}
-                className="min-h-11 min-w-11 rounded-lg"
-              >
-                <ChevronLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={copy.nextMonth}
-                onClick={() => setMonthOffset((v) => v + 1)}
-                className="min-h-11 min-w-11 rounded-lg"
-              >
-                <ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" />
-              </Button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-7 gap-0.5 text-center text-[11px] font-medium text-muted-foreground">
-            {weekdayHeaders.map((hdr, idx) => (
-              <div key={idx} className="py-1">
-                {hdr}
-              </div>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-7 gap-0.5">
-            {calendarCells.map(({ date, iso, inMonth }) => {
+    <div className="px-3 pb-4 pt-3">
+      <div className="mb-1.5 grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-muted-foreground">
+        {weeks[0].map((day) => (
+          <span
+            key={day.getDay()}
+            className={cn((day.getDay() === 0 || day.getDay() === 6) && "text-destructive")}
+          >
+            {weekdayFmt.format(day)}
+          </span>
+        ))}
+      </div>
+      <div className="grid gap-1">
+        {weeks.map((week) => (
+          <div key={toLocalIsoDate(week[0])} className="grid grid-cols-7 gap-1">
+            {week.map((day) => {
+              const iso = toLocalIsoDate(day);
+              const dayEvents = byDay.get(iso) ?? [];
+              const inMonth = day.getMonth() === month;
+              const isToday = iso === todayIso;
               const isSelected = iso === selectedIso;
-              const isToday = mounted && iso === todayIso;
-              const hasEvents = appointmentDates.has(iso);
+              const weekend = day.getDay() === 0 || day.getDay() === 6;
               return (
                 <button
                   key={iso}
                   type="button"
-                  onClick={() => {
-                    setMonthOffset(0);
-                    onSelectDate(date);
-                  }}
+                  onClick={() => onSelectDate(day)}
+                  aria-pressed={isSelected}
+                  aria-label={`${day.toLocaleDateString(tag, { dateStyle: "full" })}${
+                    dayEvents.length ? `, ${dayEvents.length}` : ""
+                  }`}
                   className={cn(
-                    "relative flex h-9 w-full flex-col items-center justify-center rounded-lg text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-                    !inMonth && "text-muted-foreground/50",
-                    inMonth && !isSelected && !isToday && "text-foreground hover:bg-muted",
-                    isToday && !isSelected && "bg-primary/15 font-semibold text-primary",
-                    isSelected && "bg-primary font-semibold text-primary-foreground"
+                    "flex min-h-14 flex-col items-center gap-1 rounded-lg border border-transparent px-0.5 py-1.5 transition-colors",
+                    dayEvents.length ? "bg-primary/10" : "bg-muted/50",
+                    !inMonth && "opacity-40",
+                    isSelected && "border-foreground/60"
                   )}
                 >
-                  <span>{date.getDate()}</span>
-                  {hasEvents && (
-                    <span
-                      className={cn(
-                        "mt-0.5 size-1 rounded-full",
-                        isSelected ? "bg-primary-foreground" : "bg-primary"
-                      )}
-                    />
-                  )}
+                  <span
+                    className={cn(
+                      "grid size-6 place-items-center rounded-md text-sm font-semibold tabular-nums",
+                      weekend && inMonth && "text-destructive",
+                      isToday && "bg-foreground text-background"
+                    )}
+                  >
+                    {day.getDate()}
+                  </span>
+                  <span className="flex w-full flex-col gap-0.5 px-1">
+                    {dayEvents.slice(0, 3).map((ev) => (
+                      <span
+                        key={ev.id}
+                        className={cn(
+                          "h-[3px] w-full rounded-full",
+                          getAppointmentStatusDotClass(ev.resource.appointment.status)
+                        )}
+                      />
+                    ))}
+                  </span>
                 </button>
               );
             })}
           </div>
-        </div>
-      )}
+        ))}
+      </div>
 
-      {showLegend && (
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {copy.legendLabel}
-          </p>
-          <ul className="space-y-2 text-xs">
-            {legendStatuses.map((status) => (
-              <li key={status} className="flex items-center gap-2 text-foreground">
+      <div className="mt-5 flex items-baseline gap-2">
+        <span className="text-3xl font-bold tabular-nums">{currentDate.getDate()}</span>
+        <span className="text-sm font-bold uppercase">{longFmt.format(currentDate)}</span>
+        <span className="text-xs text-muted-foreground">({selectedEvents.length})</span>
+      </div>
+      <ul className="mt-3 space-y-2">
+        {selectedEvents.map((ev) => {
+          const meta = ev.resource;
+          return (
+            <li key={ev.id}>
+              <button
+                type="button"
+                onClick={() => onSelectAppointment?.(meta.appointment)}
+                className={cn(
+                  "flex min-h-11 w-full items-center gap-3 rounded-xl bg-muted/50 px-3 py-2.5 text-start",
+                  selectedAppointmentId === ev.id && "ring-2 ring-primary"
+                )}
+              >
                 <span
-                  aria-hidden="true"
-                  className={cn("size-2.5 shrink-0 rounded-full", getAppointmentStatusDotClass(status))}
+                  className={cn(
+                    "h-9 w-1 shrink-0 rounded-full",
+                    getAppointmentStatusDotClass(meta.appointment.status)
+                  )}
                 />
-                <span>{statusLabels[status]}</span>
-              </li>
-            ))}
-            <li className="flex items-center gap-2 border-t border-border pt-2 text-destructive">
-              <AlertTriangle aria-hidden="true" className="size-3.5 shrink-0" />
-              <span className="font-medium">{copy.medicalAlert}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">
+                    <span className="tabular-nums">{meta.formattedTime}</span> · {meta.primaryTitle}
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {meta.primaryLabel === "service"
+                      ? meta.showDoctor
+                        ? meta.doctorName
+                        : meta.statusLabel
+                      : `${meta.serviceTitle} · ${meta.statusLabel}`}
+                  </span>
+                </span>
+                {meta.alert?.hasMedicalAlert && (
+                  <AlertTriangle
+                    aria-label={meta.medicalAlertLabel}
+                    className="size-4 shrink-0 text-destructive"
+                  />
+                )}
+              </button>
             </li>
-          </ul>
-        </div>
-      )}
-    </aside>
+          );
+        })}
+      </ul>
+    </div>
   );
+}
+
+function normalizePhoneForFilter(value: string): string {
+  return value.replace(/[^0-9+]/g, "").toLowerCase();
 }
 
 export function ClinicBigCalendar({
@@ -1183,8 +1433,9 @@ export function ClinicBigCalendar({
   showDoctor = false,
   showPhone = false,
   primaryLabel = "patient",
-  showLegend = true,
   showMiniCalendar = true,
+  showFilters = true,
+  showAccountPhoneFilters = false,
   showGoogleSyncBar = true,
   initialView = "week",
   initialDate,
@@ -1197,6 +1448,7 @@ export function ClinicBigCalendar({
 }: ClinicBigCalendarProps) {
   const { locale, dir, t, formatTime } = useI18n();
   const { mounted, now } = useHydrationSafeNow();
+  const isMobile = useIsMobileViewport();
   const copy = useMemo(() => getCalendarCopy(locale), [locale]);
 
   const anchorDate = useMemo(
@@ -1206,6 +1458,12 @@ export function ClinicBigCalendar({
 
   const [view, setView] = useState<View>(initialView);
   const [userSelectedDate, setUserSelectedDate] = useState<Date | null>(null);
+  const [miniCalOpen, setMiniCalOpen] = useState(false);
+  const [accountFilter, setAccountFilter] = useState("all");
+  const [phoneFilter, setPhoneFilter] = useState("");
+  const [doctorFilter, setDoctorFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [googleStatus, setGoogleStatus] = useState<CalendarGoogleStatus>(
     showGoogleSyncBar ? "loading" : "disconnected"
   );
@@ -1236,8 +1494,114 @@ export function ClinicBigCalendar({
   const serviceMap = useMemo(() => new Map(services.map((s) => [s.id, s])), [services]);
   const doctorMap = useMemo(() => new Map(doctors.map((d) => [d.id, d])), [doctors]);
 
+  // Cancelled appointments are never displayed on active calendars across all 4 dashboards.
+  const activeCalendarSource = useMemo(
+    () => appointments.filter((a) => a.status !== "cancelled"),
+    [appointments]
+  );
+
+  const accountOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const appt of activeCalendarSource) {
+      const email = appt.email.trim().toLowerCase();
+      if (email && !seen.has(email)) {
+        seen.set(email, `${appt.patientName} (${email})`);
+      }
+    }
+    return [
+      { value: "all", label: t.calendarFilters.allAccounts },
+      ...Array.from(seen.entries())
+        .sort((a, b) => a[1].localeCompare(b[1]))
+        .map(([value, label]) => ({ value, label })),
+    ];
+  }, [activeCalendarSource, t.calendarFilters.allAccounts]);
+
+  const doctorOptions = useMemo(
+    () => [
+      { value: "all", label: t.calendarFilters.allDoctors },
+      ...doctors.map((doc) => ({
+        value: doc.id,
+        label: localizedDoctor(doc, locale).name,
+      })),
+    ],
+    [doctors, locale, t.calendarFilters.allDoctors]
+  );
+
+  const categoryOptions = useMemo(
+    () => [
+      { value: "all", label: t.calendarFilters.allActive },
+      { value: "checkup", label: t.calendarFilters.onlyCheckups },
+      { value: "confirmed", label: t.status.confirmed },
+      { value: "checked_in", label: t.status.checked_in },
+      { value: "in_progress", label: t.status.in_progress },
+      { value: "completed", label: t.calendarFilters.doneCompleted },
+      { value: "no_show", label: t.status.no_show },
+    ],
+    [t.calendarFilters, t.status]
+  );
+
+  const filteredAppointments = useMemo(() => {
+    const normalizedPhone = normalizePhoneForFilter(phoneFilter.trim());
+    const q = searchQuery.trim().toLowerCase();
+
+    return activeCalendarSource.filter((appt) => {
+      if (showAccountPhoneFilters && accountFilter !== "all") {
+        if (appt.email.trim().toLowerCase() !== accountFilter.toLowerCase()) return false;
+      }
+      if (showAccountPhoneFilters && normalizedPhone) {
+        const apptPhone = normalizePhoneForFilter(appt.phone ?? "");
+        if (!apptPhone.includes(normalizedPhone)) return false;
+      }
+      if (showDoctor && doctors.length > 1 && doctorFilter !== "all") {
+        if (appt.doctorId !== doctorFilter) return false;
+      }
+      if (categoryFilter === "checkup") {
+        if (appt.reasonCategory !== "checkup") return false;
+      } else if (categoryFilter !== "all") {
+        if (appt.status !== categoryFilter) return false;
+      }
+      if (q) {
+        const srv = serviceMap.get(appt.serviceId);
+        const doc = doctorMap.get(appt.doctorId);
+        const srvTitle = srv ? localizedService(srv, locale).title : appt.serviceId;
+        const docName = doc ? localizedDoctor(doc, locale).name : appt.doctorId;
+        const haystack = `${appt.patientName} ${appt.email} ${appt.phone} ${srvTitle} ${docName} ${appt.note ?? ""}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [
+    activeCalendarSource,
+    showAccountPhoneFilters,
+    accountFilter,
+    phoneFilter,
+    showDoctor,
+    doctors.length,
+    doctorFilter,
+    categoryFilter,
+    searchQuery,
+    serviceMap,
+    doctorMap,
+    locale,
+  ]);
+
+  const hasActiveFilters =
+    accountFilter !== "all" ||
+    Boolean(phoneFilter.trim()) ||
+    doctorFilter !== "all" ||
+    categoryFilter !== "all" ||
+    Boolean(searchQuery.trim());
+
+  const clearFilters = () => {
+    setAccountFilter("all");
+    setPhoneFilter("");
+    setDoctorFilter("all");
+    setCategoryFilter("all");
+    setSearchQuery("");
+  };
+
   const calendarEvents: ClinicCalendarEvent[] = useMemo(() => {
-    return appointments.map((appt) => {
+    return filteredAppointments.map((appt) => {
       const srv = serviceMap.get(appt.serviceId);
       const doc = doctorMap.get(appt.doctorId);
       const serviceTitle = srv ? localizedService(srv, locale).title : appt.serviceId;
@@ -1247,6 +1611,7 @@ export function ClinicBigCalendar({
       const alert = alertsByEmail?.[appt.email.toLowerCase()];
       const statusLabel = t.status[appt.status] ?? appt.status;
       const formattedTime = formatTime(appt.time);
+      const isCheckup = appt.reasonCategory === "checkup";
 
       const primaryTitle = primaryLabel === "service" ? serviceTitle : appt.patientName;
 
@@ -1265,6 +1630,8 @@ export function ClinicBigCalendar({
           serviceTitle,
           doctorName,
           durationMinutes,
+          isCheckup,
+          checkupLabel: t.checkups.badge,
           alert,
           showDoctor,
           showPhone,
@@ -1278,12 +1645,13 @@ export function ClinicBigCalendar({
       };
     });
   }, [
-    appointments,
+    filteredAppointments,
     serviceMap,
     doctorMap,
     locale,
     alertsByEmail,
     t.status,
+    t.checkups.badge,
     formatTime,
     primaryLabel,
     showDoctor,
@@ -1293,16 +1661,16 @@ export function ClinicBigCalendar({
   ]);
 
   const appointmentDates = useMemo(
-    () => new Set(appointments.map((a) => a.date)),
-    [appointments]
+    () => new Set(filteredAppointments.map((a) => a.date)),
+    [filteredAppointments]
   );
 
   const selectedAppointment = useMemo(
     () =>
       selectedAppointmentId
-        ? appointments.find((a) => a.id === selectedAppointmentId) ?? null
+        ? filteredAppointments.find((a) => a.id === selectedAppointmentId) ?? null
         : null,
-    [appointments, selectedAppointmentId]
+    [filteredAppointments, selectedAppointmentId]
   );
 
   const handleNavigate = useCallback(
@@ -1429,6 +1797,10 @@ export function ClinicBigCalendar({
       dayColumnHeader: copy.dayColumnHeader,
       noVisitsDay: copy.noVisitsDay,
       medicalAlertLabel: copy.medicalAlert,
+      showMiniCalendarButton: showMiniCalendar,
+      miniCalOpen,
+      toggleMiniCalendarLabel: t.calendarFilters.toggleMiniCalendar,
+      onToggleMiniCalendar: () => setMiniCalOpen((prev) => !prev),
       onSelectAppointment,
       onRequestViewChange: handleRequestViewChange,
     }),
@@ -1442,9 +1814,25 @@ export function ClinicBigCalendar({
       nowMinutesOfDay,
       selectedAppointmentId,
       copy,
+      showMiniCalendar,
+      miniCalOpen,
+      t.calendarFilters.toggleMiniCalendar,
       onSelectAppointment,
       handleRequestViewChange,
     ]
+  );
+
+  const miniCalConfig: MiniCalendarConfigValue = useMemo(
+    () => ({
+      open: miniCalOpen,
+      currentDate,
+      todayIso,
+      mounted,
+      locale,
+      appointmentDates,
+      onSelectDate: (d) => setUserSelectedDate(d),
+    }),
+    [miniCalOpen, currentDate, todayIso, mounted, locale, appointmentDates]
   );
 
   const calendarViews = useMemo(
@@ -1473,7 +1861,11 @@ export function ClinicBigCalendar({
       return {
         className: cn(
           "border text-foreground",
-          getAppointmentCardClasses(appt.status, selectedAppointmentId === appt.id)
+          getAppointmentCardClasses(
+            appt.status,
+            selectedAppointmentId === appt.id,
+            event.resource.isCheckup
+          )
         ),
         style: {
           backgroundColor: "var(--secondary)",
@@ -1485,107 +1877,232 @@ export function ClinicBigCalendar({
     [selectedAppointmentId]
   );
 
-  const statusLabels: Readonly<Record<AppointmentStatus, string>> = t.status;
-
   return (
     <TransposedConfigContext.Provider value={transposedConfig}>
-      <section className={cn("min-w-0 space-y-4", className)}>
-        {(title || subtitle) && (
-          <div className="flex flex-col gap-1">
-            {title && (
-              <h2 className="text-xl font-semibold tracking-tight text-foreground">{title}</h2>
-            )}
-            {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
-          </div>
-        )}
+      <MiniCalendarContext.Provider value={miniCalConfig}>
+        <section className={cn("min-w-0 space-y-4", className)}>
+          {(title || subtitle) && (
+            <div className="flex flex-col gap-1">
+              {title && (
+                <h2 className="text-xl font-semibold tracking-tight text-foreground">{title}</h2>
+              )}
+              {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+            </div>
+          )}
 
-        {/* Google Calendar Sync & OAuth Status Bar */}
-        {showGoogleSyncBar && (
-          <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-subtle text-brand-primary">
-                <CalendarDays aria-hidden="true" className="size-5" />
-              </span>
-              <div className="min-w-0">
-                {googleStatus === "connected" ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="success" className="text-xs">
-                      <CheckCircle2 aria-hidden="true" className="size-3.5" />
-                      {copy.googleConnected}
-                    </Badge>
-                    <span className="text-xs text-muted-foreground">
-                      <Clock aria-hidden="true" className="me-1 inline size-3" />
-                      Africa/Cairo
-                    </span>
-                  </div>
-                ) : (
-                  <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                    {copy.googleConnectPrompt}
-                  </p>
+          {/* Google Calendar Sync & OAuth Status Bar */}
+          {showGoogleSyncBar && (
+            <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-subtle text-brand-primary">
+                  <CalendarDays aria-hidden="true" className="size-5" />
+                </span>
+                <div className="min-w-0">
+                  {googleStatus === "connected" ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="success" className="text-xs">
+                        <CheckCircle2 aria-hidden="true" className="size-3.5" />
+                        {copy.googleConnected}
+                      </Badge>
+                      <span className="text-xs text-muted-foreground">
+                        <Clock aria-hidden="true" className="me-1 inline size-3" />
+                        Africa/Cairo
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                      {copy.googleConnectPrompt}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedAppointment && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={syncingId === selectedAppointment.id}
+                    onClick={handleSyncSelected}
+                    className="min-h-11 rounded-xl px-3.5 text-xs font-semibold sm:text-sm"
+                  >
+                    <CalendarPlus aria-hidden="true" className="me-1.5 size-4" />
+                    {syncingId === selectedAppointment.id
+                      ? copy.syncingGoogle
+                      : selectedAppointment.calendarSynced
+                      ? copy.syncedShort
+                      : copy.syncSelectedGoogle}
+                  </Button>
+                )}
+                {googleStatus !== "connected" && (
+                  <Button
+                    type="button"
+                    variant="accent"
+                    size="sm"
+                    disabled={connectingGoogle || googleStatus === "loading"}
+                    onClick={handleConnectGoogle}
+                    className="min-h-11 rounded-xl px-3.5 text-xs font-semibold sm:text-sm"
+                  >
+                    <CalendarCheck2 aria-hidden="true" className="me-1.5 size-4" />
+                    {connectingGoogle ? copy.connectingGoogle : copy.connectGoogle}
+                  </Button>
                 )}
               </div>
             </div>
+          )}
 
-            <div className="flex flex-wrap items-center gap-2">
-              {selectedAppointment && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={syncingId === selectedAppointment.id}
-                  onClick={handleSyncSelected}
-                  className="min-h-11 rounded-xl px-3.5 text-xs font-semibold sm:text-sm"
-                >
-                  <CalendarPlus aria-hidden="true" className="me-1.5 size-4" />
-                  {syncingId === selectedAppointment.id
-                    ? copy.syncingGoogle
-                    : selectedAppointment.calendarSynced
-                    ? copy.syncedShort
-                    : copy.syncSelectedGoogle}
-                </Button>
-              )}
-              {googleStatus !== "connected" && (
-                <Button
-                  type="button"
-                  variant="accent"
-                  size="sm"
-                  disabled={connectingGoogle || googleStatus === "loading"}
-                  onClick={handleConnectGoogle}
-                  className="min-h-11 rounded-xl px-3.5 text-xs font-semibold sm:text-sm"
-                >
-                  <CalendarCheck2 aria-hidden="true" className="me-1.5 size-4" />
-                  {connectingGoogle ? copy.connectingGoogle : copy.connectGoogle}
-                </Button>
+          {/* Unified Calendar Filters Bar */}
+          {showFilters && (
+            <div className="rounded-2xl border border-border bg-card p-3.5 shadow-xs">
+              <div
+                className={cn(
+                  "grid gap-3",
+                  showAccountPhoneFilters
+                    ? showDoctor && doctors.length > 1
+                      ? "sm:grid-cols-2 lg:grid-cols-4"
+                      : "sm:grid-cols-2 lg:grid-cols-3"
+                    : showDoctor && doctors.length > 1
+                    ? "sm:grid-cols-3"
+                    : "sm:grid-cols-2"
+                )}
+              >
+                {showAccountPhoneFilters ? (
+                  <>
+                    <AppCombobox
+                      label={t.calendarFilters.accountLabel}
+                      options={accountOptions}
+                      value={accountFilter}
+                      onValueChange={setAccountFilter}
+                      placeholder={t.calendarFilters.accountPlaceholder}
+                    />
+                    <div className="grid min-w-0 gap-1.5 text-sm font-medium">
+                      <label htmlFor="calendar-phone-filter">{t.calendarFilters.phoneLabel}</label>
+                      <div className="relative">
+                        <Phone
+                          aria-hidden="true"
+                          className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                        />
+                        <Input
+                          id="calendar-phone-filter"
+                          type="search"
+                          value={phoneFilter}
+                          onChange={(e) => setPhoneFilter(e.target.value)}
+                          placeholder={t.calendarFilters.phonePlaceholder}
+                          className="min-h-11 ps-9 pe-9"
+                        />
+                        {phoneFilter && (
+                          <button
+                            type="button"
+                            aria-label={t.calendarFilters.clearFilters}
+                            onClick={() => setPhoneFilter("")}
+                            className="absolute end-1 top-1/2 grid size-9 min-h-11 min-w-11 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:text-foreground"
+                          >
+                            <X aria-hidden="true" className="size-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="grid min-w-0 gap-1.5 text-sm font-medium">
+                    <label htmlFor="calendar-search-filter">{t.admin.appointments.search}</label>
+                    <div className="relative">
+                      <Search
+                        aria-hidden="true"
+                        className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                      />
+                      <Input
+                        id="calendar-search-filter"
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={t.calendarFilters.searchPlaceholder}
+                        className="min-h-11 ps-9"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {showDoctor && doctors.length > 1 && (
+                  <AppCombobox
+                    label={t.calendarFilters.doctorLabel}
+                    options={doctorOptions}
+                    value={doctorFilter}
+                    onValueChange={setDoctorFilter}
+                    placeholder={t.calendarFilters.allDoctors}
+                    readOnly
+                  />
+                )}
+
+                <AppCombobox
+                  label={t.calendarFilters.categoryLabel}
+                  options={categoryOptions}
+                  value={categoryFilter}
+                  onValueChange={setCategoryFilter}
+                  placeholder={t.calendarFilters.allActive}
+                  readOnly
+                />
+              </div>
+
+              {hasActiveFilters && (
+                <div className="mt-2.5 flex justify-end">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={clearFilters}
+                    className="min-h-11 gap-1.5 rounded-xl text-xs font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    <X aria-hidden="true" className="size-3.5" />
+                    {t.calendarFilters.clearFilters}
+                  </Button>
+                </div>
               )}
             </div>
-          </div>
-        )}
+          )}
 
-        {googleError && (
-          <AlertErrorWithEverything
-            description={googleError}
-            onDismiss={() => setGoogleError("")}
-            dismissLabel={t.doctor.schedule.dismiss}
-          />
-        )}
-
-        <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
-          {(showMiniCalendar || showLegend) && (
-            <MiniCalendarSidebar
-              currentDate={currentDate}
-              todayIso={todayIso}
-              mounted={mounted}
-              locale={locale}
-              appointmentDates={appointmentDates}
-              onSelectDate={(d) => setUserSelectedDate(d)}
-              legendStatuses={LEGEND_STATUSES}
-              statusLabels={statusLabels}
-              showMiniCalendar={showMiniCalendar}
-              showLegend={showLegend}
+          {googleError && (
+            <AlertErrorWithEverything
+              description={googleError}
+              onDismiss={() => setGoogleError("")}
+              dismissLabel={t.doctor.schedule.dismiss}
             />
           )}
 
-          <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+          <div className="min-w-0 w-full overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+            {isMobile && view === "month" ? (
+              <>
+                <CalendarToolbar
+                  {...({
+                    label: new Intl.DateTimeFormat(intlLocaleTag(locale), {
+                      month: "long",
+                      year: "numeric",
+                    }).format(currentDate),
+                    view: "month",
+                    views: calendarViews,
+                    localizer: { messages: calendarMessages },
+                    onView: setView,
+                    onNavigate: (action: NavigateAction) => {
+                      if (action === Navigate.TODAY) return setUserSelectedDate(new Date());
+                      const next = new Date(currentDate);
+                      next.setDate(1);
+                      next.setMonth(next.getMonth() + (action === Navigate.NEXT ? 1 : -1));
+                      setUserSelectedDate(next);
+                    },
+                  } as unknown as ToolbarProps<ClinicCalendarEvent>)}
+                />
+                <MobileMonthView
+                  events={calendarEvents}
+                  currentDate={currentDate}
+                  todayIso={todayIso}
+                  locale={locale}
+                  onSelectDate={setUserSelectedDate}
+                  onSelectAppointment={onSelectAppointment}
+                  selectedAppointmentId={selectedAppointmentId}
+                />
+              </>
+            ) : (
             <ShadcnBigCalendar<ClinicCalendarEvent>
               localizer={calendarLocalizer}
               events={calendarEvents}
@@ -1615,28 +2132,10 @@ export function ClinicBigCalendar({
                   "[&_.rbc-agenda-view]:min-h-[300px] [&_.rbc-agenda-view]:overflow-x-auto [&_.rbc-agenda-table]:min-w-[520px]"
               )}
             />
+            )}
           </div>
-        </div>
-
-        {/* Compact Status Legend for < xl viewports */}
-        {showLegend && (
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5 text-xs xl:hidden">
-            {LEGEND_STATUSES.map((status) => (
-              <span key={status} className="inline-flex items-center gap-1.5 text-foreground">
-                <span
-                  aria-hidden="true"
-                  className={cn("size-2.5 rounded-full", getAppointmentStatusDotClass(status))}
-                />
-                <span>{statusLabels[status]}</span>
-              </span>
-            ))}
-            <span className="inline-flex items-center gap-1 font-medium text-destructive">
-              <AlertTriangle aria-hidden="true" className="size-3.5" />
-              {copy.medicalAlert}
-            </span>
-          </div>
-        )}
-      </section>
+        </section>
+      </MiniCalendarContext.Provider>
     </TransposedConfigContext.Provider>
   );
 }

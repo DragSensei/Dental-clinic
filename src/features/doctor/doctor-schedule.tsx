@@ -15,7 +15,10 @@ import {
   ClinicBigCalendar,
   syncAppointmentToGoogle,
 } from "@/components/shared/clinic-big-calendar";
+import { HistoryLink } from "@/components/shared/history-link";
+import { ScheduleCheckupDialog } from "@/components/shared/schedule-checkup-dialog";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -49,6 +52,8 @@ export function DoctorSchedule() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [checkupDialogOpen, setCheckupDialogOpen] = useState(false);
+  const [checkupSuccess, setCheckupSuccess] = useState("");
 
   const serviceMap = useMemo(
     () => new Map(clinic.services.map((s) => [s.id, s])),
@@ -96,25 +101,56 @@ export function DoctorSchedule() {
 
   return (
     <div className="max-w-7xl space-y-6">
-      <header className="flex flex-col gap-2 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="eyebrow">{copy.portalTitle}</p>
           <h1 className="mt-1.5 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
             {copy.scheduleTitle}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">{copy.scheduleSubtitle}</p>
+          {doctorInfo && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Badge variant="secondary" className="text-xs">
+                {doctorInfo.name}
+              </Badge>
+              <Badge variant="outline" className="text-xs">
+                {doctorInfo.specialty}
+              </Badge>
+            </div>
+          )}
         </div>
-        {doctorInfo && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary" className="text-xs">
-              {doctorInfo.name}
-            </Badge>
-            <Badge variant="outline" className="text-xs">
-              {doctorInfo.specialty}
-            </Badge>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <HistoryLink href="/doctor/history" label={t.history.linkLabel} />
+          <Button
+            type="button"
+            variant="accent"
+            disabled={!data?.doctor}
+            onClick={() => setCheckupDialogOpen(true)}
+            className="min-h-11 rounded-xl px-4 font-semibold"
+          >
+            <CalendarPlus aria-hidden="true" className="me-1.5 size-4" />
+            <span>{t.checkups.cta}</span>
+          </Button>
+        </div>
       </header>
+
+      {checkupSuccess && (
+        <Alert className="border-primary/30 bg-brand-subtle text-foreground">
+          <CheckCircle2 aria-hidden="true" className="size-4 text-brand-primary" />
+          <AlertDescription className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+            <span>{checkupSuccess}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setCheckupSuccess("")}
+              className="min-h-11 text-xs"
+            >
+              {copy.dismiss}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
 
       {errorMsg && (
         <AlertErrorWithEverything
@@ -161,6 +197,14 @@ export function DoctorSchedule() {
                         <h3 className="text-lg font-semibold text-foreground">
                           {selectedAppt.patientName}
                         </h3>
+                        {selectedAppt.reasonCategory === "checkup" && (
+                          <Badge
+                            variant="outline"
+                            className="border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-xs"
+                          >
+                            {t.checkups.badge}
+                          </Badge>
+                        )}
                         <AppointmentStatusBadge status={selectedAppt.status} />
                       </div>
                       <p className="text-sm font-medium text-primary">{selectedServiceTitle}</p>
@@ -278,10 +322,33 @@ export function DoctorSchedule() {
               selectedAppointmentId={selectedId}
               onSelectAppointment={(appt) => setSelectedId(appt.id)}
               onAppointmentSynced={markCalendarSynced}
+              showAccountPhoneFilters
               callbackURL="/doctor/schedule"
             />
           </div>
         </div>
+      )}
+
+      {data?.doctor && (
+        <ScheduleCheckupDialog
+          open={checkupDialogOpen}
+          onOpenChange={setCheckupDialogOpen}
+          services={clinic.services}
+          doctors={[data.doctor]}
+          fixedDoctorId={data.doctor.id}
+          apiEndpoint="/api/doctor/checkups"
+          onScheduled={(created) => {
+            setSelectedId(created.id);
+            setCheckupSuccess(
+              interpolate(t.checkups.successNotice, {
+                patient: created.patientName,
+                date: created.date,
+                time: created.time,
+              })
+            );
+            void reload();
+          }}
+        />
       )}
     </div>
   );
