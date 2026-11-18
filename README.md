@@ -71,6 +71,6 @@ npm run build
 
 The focused repository tests use Node 22 TypeScript stripping and an alias loader; Node may print experimental-loader/module-format warnings. No additional test dependency is needed.
 
-See [MOCK_DATA.md](MOCK_DATA.md) for canonical data owners, simulated scheduling assumptions, and backend replacement steps. [DESIGN.md](DESIGN.md) owns current design decisions; [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md) records review and verification progress.
+See [documents/MOCK_DATA.md](documents/MOCK_DATA.md) for canonical data owners, simulated scheduling assumptions, and backend replacement steps. [DESIGN.md](DESIGN.md) owns current design decisions; [documents/IMPLEMENTATION_PROGRESS.md](documents/IMPLEMENTATION_PROGRESS.md) records review and verification progress.
 
 </details>
