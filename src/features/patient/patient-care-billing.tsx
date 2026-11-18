@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { MotionConfig, motion } from "motion/react";
 import {
@@ -18,6 +18,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useSession } from "@/data/use-session";
+import { hydrateClinicData, hydratePatientData } from "@/data/clinic-repository";
 import { useClinic } from "@/data/use-clinic";
 import { useI18n } from "@/i18n/locale-provider";
 import { interpolate } from "@/i18n/format";
@@ -71,12 +72,40 @@ export function PatientCareView() {
   const session = useSession();
   const { signedInEmail, name } = session;
   const clinic = useClinic();
-  const { locale, formatDate, t } = useI18n();
+  const { locale, formatDate, formatTime, t } = useI18n();
 
   const patientEmail = signedInEmail || "mariam.a@example.com";
+  const normalizedPatientEmail = patientEmail.trim().toLowerCase();
   const patientDisplayName = name || t.patient.nav.defaultUserName;
 
-  const visitSummaries = clinic.getPatientVisitSummaries(patientEmail);
+  const [careLoadedForEmail, setCareLoadedForEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!signedInEmail) return;
+    const targetEmail = signedInEmail.trim().toLowerCase();
+    let active = true;
+    void Promise.all([hydrateClinicData(), hydratePatientData(targetEmail)]).finally(() => {
+      if (active) setCareLoadedForEmail(targetEmail);
+    });
+    return () => {
+      active = false;
+    };
+  }, [signedInEmail]);
+
+  const visitSummaries = useMemo(() => {
+    return [...clinic.visitSummaries]
+      .filter((s) => s.patientEmail.toLowerCase() === normalizedPatientEmail)
+      .sort((a, b) => b.visitDate.localeCompare(a.visitDate));
+  }, [clinic.visitSummaries, normalizedPatientEmail]);
+
+  const isHydratingCare =
+    Boolean(signedInEmail) &&
+    careLoadedForEmail !== normalizedPatientEmail &&
+    visitSummaries.length === 0;
+
+  const safeVisitDateLabel = (visitDate: string, opts: Intl.DateTimeFormatOptions) => {
+    return /^\d{4}-\d{2}-\d{2}$/.test(visitDate) ? formatDate(visitDate, opts) : visitDate;
+  };
 
   // Active visit selected for printable e-Prescription modal
   const [activePrescriptionVisit, setActivePrescriptionVisit] = useState<VisitCareSummary | null>(null);
@@ -115,7 +144,11 @@ export function PatientCareView() {
           </p>
         </motion.div>
 
-        {visitSummaries.length === 0 ? (
+        {isHydratingCare ? (
+          <Card className="border-border bg-card p-8 text-center text-sm text-muted-foreground animate-pulse">
+            {t.system.loading}...
+          </Card>
+        ) : visitSummaries.length === 0 ? (
           <Card className="border-border bg-card p-8 text-center text-muted-foreground">
             <Stethoscope className="mx-auto size-10 text-brand-primary opacity-60 mb-3" />
             <p className="text-base font-semibold text-foreground">{t.patient.care.emptyTitle}</p>
@@ -127,12 +160,19 @@ export function PatientCareView() {
           <div className="space-y-6">
             {visitSummaries.map((visit, index) => {
               const doctor = clinic.doctors.find((d) => d.id === visit.doctorId);
-              const doctorName = doctor ? localizedDoctor(doctor, locale).name : t.brand.name;
-              const doctorSpecialty = doctor ? localizedDoctor(doctor, locale).specialty : t.patient.overview.careDefaultDone;
+              const localizedDoc = doctor ? localizedDoctor(doctor, locale) : null;
+              const doctorLabel = localizedDoc
+                ? `${localizedDoc.name} (${localizedDoc.specialty})`
+                : t.admin.unknownDoctor;
               const service = clinic.services.find((s) => s.id === visit.serviceId);
               const serviceTitle = service ? localizedService(service, locale).title : t.patient.overview.careDefaultDone;
+              const linkedAppointment = visit.appointmentId
+                ? clinic.appointments.find((a) => a.id === visit.appointmentId)
+                : undefined;
 
-              const hasPrescriptions = visit.prescriptions && visit.prescriptions.length > 0;
+              const postOpRules = visit.postOpInstructions ?? [];
+              const prescriptions = visit.prescriptions ?? [];
+              const hasPrescriptions = prescriptions.length > 0;
 
               return (
                 <motion.div
@@ -149,7 +189,7 @@ export function PatientCareView() {
                 <Card className="border-border bg-card shadow-xs overflow-hidden transition-[border-color,box-shadow] duration-200 hover:border-primary/40 hover:shadow-md">
                   <CardHeader className="bg-muted/30 border-b border-border pb-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="space-y-1">
+                      <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2">
                           <Badge variant="outline" className="text-xs font-semibold">
                             {interpolate(t.patient.care.visitSummaryBadge, { id: visit.id.slice(-6).toUpperCase() })}
@@ -158,16 +198,19 @@ export function PatientCareView() {
                             {t.patient.care.completedVisitBadge}
                           </Badge>
                         </div>
-                        <CardTitle className="text-lg sm:text-xl font-bold pt-1">
+                        <CardTitle className="text-lg sm:text-xl font-bold pt-1 break-words">
                           {serviceTitle}
                         </CardTitle>
                         <CardDescription className="text-xs sm:text-sm flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span>
-                            {formatDate(visit.visitDate, defaultDateOpts)}
+                            {safeVisitDateLabel(visit.visitDate, defaultDateOpts)}
+                            {linkedAppointment && /^\d{2}:\d{2}$/.test(linkedAppointment.time)
+                              ? ` · ${formatTime(linkedAppointment.time)}`
+                              : ""}
                           </span>
                           <span>•</span>
                           <span className="font-medium text-foreground">
-                            {interpolate(t.patient.care.doctorSigned, { name: `${doctorName} (${doctorSpecialty})` })}
+                            {interpolate(t.patient.care.doctorSigned, { name: doctorLabel })}
                           </span>
                         </CardDescription>
                       </div>
@@ -193,59 +236,63 @@ export function PatientCareView() {
                         <FileText className="size-4 text-brand-primary" />
                         <span>{t.patient.care.whatWasDone}</span>
                       </div>
-                      <div className="rounded-xl bg-muted/40 p-4 text-xs sm:text-sm leading-relaxed text-foreground">
+                      <div className="rounded-xl bg-muted/40 p-4 text-xs sm:text-sm leading-relaxed text-foreground whitespace-pre-wrap break-words">
                         {visit.whatWasDone}
                       </div>
                     </div>
 
-                    <Separator />
+                    {postOpRules.length > 0 && (
+                      <>
+                        <Separator />
 
-                    {/* Post-Op Instructions Checklist */}
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                          <ShieldCheck className="size-4 text-brand-primary" />
-                          <span>{t.patient.care.postOpRules}</span>
+                        {/* Post-Op Instructions Checklist */}
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                              <ShieldCheck className="size-4 text-brand-primary" />
+                              <span>{t.patient.care.postOpRules}</span>
+                            </div>
+                            <span className="text-xs text-muted-foreground">
+                              {t.patient.care.checkOffHint}
+                            </span>
+                          </div>
+
+                          <div className="space-y-2">
+                            {postOpRules.map((rule, idx) => {
+                              const ruleKey = `${visit.id}-rule-${idx}`;
+                              const isChecked = Boolean(checkedRules[ruleKey]);
+
+                              return (
+                                <motion.button
+                                  key={ruleKey}
+                                  type="button"
+                                  whileTap={{ scale: 0.99 }}
+                                  onClick={() => toggleRule(ruleKey)}
+                                  className={cn(
+                                    "min-h-11 w-full text-start flex items-start gap-3 rounded-lg p-3 text-xs sm:text-sm transition-colors cursor-pointer",
+                                    isChecked
+                                      ? "bg-muted/20 text-muted-foreground line-through"
+                                      : "bg-muted/40 text-foreground hover:bg-muted/70"
+                                  )}
+                                >
+                                  <div
+                                    className={cn(
+                                      "flex size-5 shrink-0 items-center justify-center rounded-md border mt-0.5 transition-colors",
+                                      isChecked
+                                        ? "border-primary bg-primary text-primary-foreground"
+                                        : "border-muted-foreground/40 bg-background"
+                                    )}
+                                  >
+                                    {isChecked && <Check className="size-3.5" />}
+                                  </div>
+                                  <span className="min-w-0 leading-snug break-words">{rule}</span>
+                                </motion.button>
+                              );
+                            })}
+                          </div>
                         </div>
-                        <span className="text-xs text-muted-foreground">
-                          {t.patient.care.checkOffHint}
-                        </span>
-                      </div>
-
-                      <div className="space-y-2">
-                        {visit.postOpInstructions.map((rule, idx) => {
-                          const ruleKey = `${visit.id}-rule-${idx}`;
-                          const isChecked = Boolean(checkedRules[ruleKey]);
-
-                          return (
-                            <motion.button
-                              key={ruleKey}
-                              type="button"
-                              whileTap={{ scale: 0.99 }}
-                              onClick={() => toggleRule(ruleKey)}
-                              className={cn(
-                                "min-h-11 w-full text-start flex items-start gap-3 rounded-lg p-3 text-xs sm:text-sm transition-colors cursor-pointer",
-                                isChecked
-                                  ? "bg-muted/20 text-muted-foreground line-through"
-                                  : "bg-muted/40 text-foreground hover:bg-muted/70"
-                              )}
-                            >
-                              <div
-                                className={cn(
-                                  "flex size-5 shrink-0 items-center justify-center rounded-md border mt-0.5 transition-colors",
-                                  isChecked
-                                    ? "border-primary bg-primary text-primary-foreground"
-                                    : "border-muted-foreground/40 bg-background"
-                                )}
-                              >
-                                {isChecked && <Check className="size-3.5" />}
-                              </div>
-                              <span className="leading-snug">{rule}</span>
-                            </motion.button>
-                          );
-                        })}
-                      </div>
-                    </div>
+                      </>
+                    )}
 
                     <Separator />
 
@@ -258,32 +305,32 @@ export function PatientCareView() {
                         </div>
                         {hasPrescriptions && (
                           <Badge variant="secondary" className="text-xs">
-                            {interpolate(t.patient.care.activeRxBadge, { count: visit.prescriptions.length })}
+                            {interpolate(t.patient.care.activeRxBadge, { count: prescriptions.length })}
                           </Badge>
                         )}
                       </div>
 
                       {hasPrescriptions ? (
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                          {visit.prescriptions.map((rx) => (
+                          {prescriptions.map((rx) => (
                             <div
                               key={rx.id}
-                              className="rounded-xl bg-muted/40 p-4 space-y-2 transition-colors hover:bg-muted/55"
+                              className="rounded-xl bg-muted/40 p-4 space-y-2 transition-colors hover:bg-muted/55 min-w-0"
                             >
-                              <div className="flex items-center justify-between">
-                                <span className="font-bold text-sm text-foreground">
+                              <div className="flex items-start justify-between gap-2 min-w-0">
+                                <span className="min-w-0 font-bold text-sm text-foreground break-words">
                                   {rx.medication}
                                 </span>
-                                <Badge variant="outline" className="text-xs">
+                                <Badge variant="outline" className="text-xs shrink-0">
                                   {interpolate(t.patient.care.duration, { days: rx.durationDays })}
                                 </Badge>
                               </div>
                               <div className="space-y-1 text-xs text-muted-foreground">
-                                <p className="text-foreground">
+                                <p className="text-foreground break-words">
                                   <strong>{interpolate(t.patient.care.dosage, { dosage: rx.dosage })}</strong> •{" "}
                                   {interpolate(t.patient.care.frequency, { frequency: rx.frequency })}
                                 </p>
-                                <p className="italic text-muted-foreground pt-0.5">
+                                <p className="italic text-muted-foreground pt-0.5 break-words">
                                   {interpolate(t.patient.care.instructions, { instructions: rx.instructions })}
                                 </p>
                               </div>
@@ -367,11 +414,11 @@ export function PatientCareView() {
                 <div>
                   <span className="text-muted-foreground block">{t.patient.care.attendingDoctorLabel}</span>
                   <span className="font-semibold text-foreground">
-                    {activePrescriptionDoctor ? localizedDoctor(activePrescriptionDoctor, locale).name : t.brand.name}
+                    {activePrescriptionDoctor ? localizedDoctor(activePrescriptionDoctor, locale).name : t.admin.unknownDoctor}
                   </span>
                   <span className="text-[11px] text-muted-foreground block">
                     {interpolate(t.patient.care.issueDateLabel, {
-                      date: formatDate(activePrescriptionVisit.visitDate, shortDateOpts),
+                      date: safeVisitDateLabel(activePrescriptionVisit.visitDate, shortDateOpts),
                     })}
                   </span>
                 </div>
@@ -486,9 +533,19 @@ function PatientBillingViewContent() {
   const searchParams = useSearchParams();
 
   const patientEmail = signedInEmail || "mariam.a@example.com";
+  const normalizedPatientEmail = patientEmail.trim().toLowerCase();
   const patientDisplayName = name || t.patient.nav.defaultUserName;
 
+  useEffect(() => {
+    if (!signedInEmail) return;
+    void hydratePatientData(signedInEmail);
+  }, [signedInEmail]);
+
   const invoices = clinic.getPatientInvoices(patientEmail);
+  const isHydratingBilling =
+    Boolean(signedInEmail) &&
+    !clinic.hydratedPatientEmails[normalizedPatientEmail] &&
+    invoices.length === 0;
 
   // Auto-open pay modal if query param ?pay=1 is present
   const defaultPayableInvoice = useMemo(() => {
@@ -550,6 +607,10 @@ function PatientBillingViewContent() {
       window.print();
     }
   };
+
+  if (isHydratingBilling) {
+    return <BillingLoadingFallback />;
+  }
 
   return (
     <div className="max-w-7xl space-y-8">
@@ -669,8 +730,16 @@ function PatientBillingViewContent() {
           {t.patient.billing.itemizedHeading}
         </h2>
 
-        {invoices.map((inv, index) => {
+        {invoices.length === 0 ? (
+          <Card className="border-border bg-card p-8 text-center text-muted-foreground">
+            <Receipt className="mx-auto mb-3 size-10 text-brand-primary opacity-60" />
+            <p className="text-base font-semibold text-foreground">{t.patient.billing.emptyTitle}</p>
+            <p className="mt-1 text-xs sm:text-sm">{t.patient.billing.emptyDesc}</p>
+          </Card>
+        ) : (
+        invoices.map((inv, index) => {
           const isPaid = inv.status === "paid";
+          const isVoid = inv.status === "void";
           const doctor = clinic.doctors.find((d) => d.id === inv.doctorId);
           const doctorName = doctor ? localizedDoctor(doctor, locale).name : t.brand.name;
 
@@ -697,6 +766,10 @@ function PatientBillingViewContent() {
                       {isPaid ? (
                         <Badge variant="success" className="text-xs font-semibold">
                           {t.patient.billing.statusPaid} ✓
+                        </Badge>
+                      ) : isVoid ? (
+                        <Badge variant="secondary" className="text-xs font-semibold">
+                          {t.status.void}
                         </Badge>
                       ) : (
                         <Badge variant="destructive" className="text-xs font-semibold">
@@ -732,7 +805,7 @@ function PatientBillingViewContent() {
                         <Receipt className="size-3.5 me-1.5" />
                         {t.patient.billing.downloadReceipt}
                       </Button>
-                    ) : (
+                    ) : isVoid ? null : (
                       <Button
                         variant="accent"
                         size="sm"
@@ -813,7 +886,8 @@ function PatientBillingViewContent() {
             </Card>
             </motion.div>
           );
-        })}
+        })
+        )}
       </div>
 
       {/* Pay Now Checkout Dialog */}

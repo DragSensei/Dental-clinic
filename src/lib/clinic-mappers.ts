@@ -11,8 +11,15 @@ import type {
   PatientInvoice,
   InvoiceLineItem,
   Appointment,
+  AppointmentStatus,
   Account,
 } from "@/data/mock/catalog";
+
+function toIsoOrUndefined(value?: Date | string | null): string | undefined {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "string" && value.trim()) return value;
+  return undefined;
+}
 
 // ==========================================
 // 1. Service Mappers
@@ -413,6 +420,7 @@ export function toTreatmentPlanDTO(row: {
 export function toCareSummaryDTO(row: {
   id: string;
   patientEmail: string;
+  appointmentId?: string | null;
   visitDate: string;
   doctorId: string;
   serviceId: string;
@@ -430,6 +438,7 @@ export function toCareSummaryDTO(row: {
   return {
     id: row.id,
     patientEmail: row.patientEmail,
+    appointmentId: row.appointmentId ?? undefined,
     visitDate: row.visitDate,
     doctorId: row.doctorId,
     serviceId: row.serviceId,
@@ -455,6 +464,7 @@ export function toCareSummaryDTO(row: {
 export function toInvoiceDTO(row: {
   id: string;
   patientEmail: string;
+  appointmentId?: string | null;
   issuedDate: string;
   doctorId: string;
   totalFeeEgp: number;
@@ -465,8 +475,10 @@ export function toInvoiceDTO(row: {
   paymentMethod?: string | null;
   receiptNumber?: string | null;
   paidAt?: Date | string | null;
+  voidedAt?: Date | string | null;
   items?: Array<{
     id: string;
+    treatmentPhaseId?: string | null;
     procedure: string;
     tooth?: string | null;
     feeEgp: number;
@@ -475,24 +487,22 @@ export function toInvoiceDTO(row: {
   return {
     id: row.id,
     patientEmail: row.patientEmail,
+    appointmentId: row.appointmentId ?? undefined,
     issuedDate: row.issuedDate,
     doctorId: row.doctorId,
     totalFeeEgp: row.totalFeeEgp,
     paidAmountEgp: row.paidAmountEgp,
     balanceEgp: row.balanceEgp,
-    status: row.status as "balance_due" | "paid",
+    status: row.status as PatientInvoice["status"],
     nextInstallmentDate: row.nextInstallmentDate ?? undefined,
     paymentMethod: (row.paymentMethod as PatientInvoice["paymentMethod"]) ?? undefined,
     receiptNumber: row.receiptNumber ?? undefined,
-    paidAt:
-      row.paidAt instanceof Date
-        ? row.paidAt.toISOString()
-        : typeof row.paidAt === "string"
-        ? row.paidAt
-        : undefined,
+    paidAt: toIsoOrUndefined(row.paidAt),
+    voidedAt: toIsoOrUndefined(row.voidedAt),
     items: (row.items ?? []).map(
       (it): InvoiceLineItem => ({
         id: it.id,
+        treatmentPhaseId: it.treatmentPhaseId ?? undefined,
         procedure: it.procedure,
         tooth: it.tooth ?? undefined,
         feeEgp: it.feeEgp,
@@ -517,6 +527,9 @@ export function toAppointmentDTO(row: {
   status: string;
   note?: string | null;
   attendanceConfirmed?: boolean | null;
+  checkedInAt?: Date | string | null;
+  startedAt?: Date | string | null;
+  completedAt?: Date | string | null;
   calendarSynced?: boolean | null;
   googleEventId?: string | null;
   reasonCategory?: string | null;
@@ -530,9 +543,12 @@ export function toAppointmentDTO(row: {
     patientName: row.patientName,
     email: row.email,
     phone: row.phone,
-    status: row.status as "confirmed" | "cancelled",
+    status: row.status as AppointmentStatus,
     note: row.note ?? undefined,
     attendanceConfirmed: row.attendanceConfirmed ?? false,
+    checkedInAt: toIsoOrUndefined(row.checkedInAt),
+    startedAt: toIsoOrUndefined(row.startedAt),
+    completedAt: toIsoOrUndefined(row.completedAt),
     calendarSynced: row.calendarSynced ?? false,
     googleEventId: row.googleEventId ?? undefined,
     reasonCategory: (row.reasonCategory as Appointment["reasonCategory"]) ?? undefined,

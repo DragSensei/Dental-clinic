@@ -1,0 +1,54 @@
+import { NextRequest, NextResponse } from "next/server";
+import { requireRole } from "@/lib/authz";
+import { bookAppointment, getReceptionistAppointments } from "@/lib/clinic-db";
+import { toAppointmentDTO } from "@/lib/clinic-mappers";
+import {
+  deskBookAppointmentSchema,
+  getAppointmentsQuerySchema,
+} from "@/lib/clinic-schemas";
+import { toErrorResponse } from "@/lib/http";
+
+export async function GET(request: NextRequest) {
+  try {
+    await requireRole(request, ["receptionist", "admin"]);
+
+    const searchParams =
+      request.nextUrl?.searchParams ?? new URL(request.url).searchParams;
+    const query = getAppointmentsQuerySchema.parse({
+      doctorId: searchParams.get("doctorId") || undefined,
+      date: searchParams.get("date") || undefined,
+      from: searchParams.get("from") || undefined,
+      to: searchParams.get("to") || undefined,
+      status: searchParams.get("status") || undefined,
+    });
+
+    const data = await getReceptionistAppointments({
+      doctorId: query.doctorId,
+      date: query.date,
+      fromDate: query.from,
+      toDate: query.to,
+      status: query.status,
+    });
+
+    return NextResponse.json({
+      appointments: data.appointments.map(toAppointmentDTO),
+      alertsByEmail: data.alertsByEmail,
+    });
+  } catch (err) {
+    return toErrorResponse(err);
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    await requireRole(request, ["receptionist", "admin"]);
+    const body = await request.json();
+    const parsed = deskBookAppointmentSchema.parse(body);
+
+    const appointment = await bookAppointment(parsed);
+
+    return NextResponse.json({ appointment: toAppointmentDTO(appointment) }, { status: 201 });
+  } catch (err) {
+    return toErrorResponse(err);
+  }
+}

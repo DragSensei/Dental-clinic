@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { MotionConfig, motion } from "motion/react";
 import {
@@ -22,11 +22,14 @@ import {
   Ban,
 } from "lucide-react";
 import { useSession } from "@/data/use-session";
+import { hydratePatientData } from "@/data/clinic-repository";
 import { useClinic } from "@/data/use-clinic";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import type { Appointment } from "@/data/mock/catalog";
+import { AlertErrorWithEverything } from "@/components/shared/alert-error";
+import { PatientGoogleCalendarBanner } from "./patient-google-banner";
 
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -88,11 +91,20 @@ export function PatientOverview() {
   const { locale, formatDate, formatTime, t } = useI18n();
 
   const [syncingCalendar, setSyncingCalendar] = useState(false);
+  const [calendarError, setCalendarError] = useState("");
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [cancelPolicyBlocked, setCancelPolicyBlocked] = useState(false);
   const [remainingHoursNotice, setRemainingHoursNotice] = useState(0);
 
   const email = signedInEmail || "mariam.a@example.com";
+  const normalizedEmail = email.trim().toLowerCase();
+
+  useEffect(() => {
+    if (!signedInEmail) return;
+    void hydratePatientData(signedInEmail);
+  }, [signedInEmail]);
+
+  const isHydrating = Boolean(signedInEmail) && !clinic.hydratedPatientEmails[normalizedEmail];
   const dateOpts: Intl.DateTimeFormatOptions = { weekday: "short", month: "short", day: "numeric", year: "numeric" };
   const shortDateOpts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
 
@@ -114,7 +126,7 @@ export function PatientOverview() {
   const intakeForm = clinic.getPatientIntakeForm(email);
 
   // Treatment Plan
-  const treatmentPlan = clinic.getPatientTreatmentPlan(email);
+  const treatmentPlan = clinic.findPatientTreatmentPlan(email);
 
   // Care Summaries
   const visitSummaries = clinic.getPatientVisitSummaries(email);
@@ -142,26 +154,42 @@ export function PatientOverview() {
 
   const handleSyncGoogleCalendar = async () => {
     if (!nextAppointment) return;
+    setCalendarError("");
     setSyncingCalendar(true);
     try {
       const res = await fetch("/api/google/calendar", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          appointmentId: nextAppointment.id,
           title: `Dental Care - ${serviceTitle}`,
           description: `Appointment with ${doctorName} at BlueHaven Dental.`,
           date: nextAppointment.date,
           time: nextAppointment.time,
           durationMinutes: service?.durationMinutes ?? 45,
+          doctorName: doctor?.name,
         }),
       });
-      const data = await res.json();
-      await clinic.markAppointmentCalendarSynced(nextAppointment.id, data.eventId);
-      if (data.templateUrl) {
+      const data = (await res.json().catch(() => ({}))) as {
+        synced?: boolean;
+        eventId?: string | null;
+        templateUrl?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || "google_sync_failed");
+      }
+      if (data.synced) {
+        await clinic.markAppointmentCalendarSynced(
+          nextAppointment.id,
+          data.eventId ?? undefined
+        );
+      } else if (data.templateUrl) {
         window.open(data.templateUrl, "_blank", "noopener,noreferrer");
       }
-    } catch (err) {
-      console.error("Calendar sync error:", err);
+    } catch {
+      setCalendarError(t.patient.overview.googleSyncError);
     } finally {
       setSyncingCalendar(false);
     }
@@ -188,11 +216,15 @@ export function PatientOverview() {
   };
 
   // Treatment Plan Progress
-  const approvedPhasesCount = treatmentPlan.phases.filter((p) => p.scheduledAppointmentId).length;
+  const approvedPhasesCount = treatmentPlan
+    ? treatmentPlan.phases.filter((p) => p.scheduledAppointmentId).length
+    : 0;
   const planProgressPercent =
-    treatmentPlan.status === "approved"
-      ? Math.max(35, Math.round((approvedPhasesCount / treatmentPlan.phases.length) * 100))
-      : 15;
+    treatmentPlan && treatmentPlan.phases.length > 0
+      ? treatmentPlan.status === "approved"
+        ? Math.max(35, Math.round((approvedPhasesCount / treatmentPlan.phases.length) * 100))
+        : 15
+      : 0;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -206,7 +238,7 @@ export function PatientOverview() {
         >
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-foreground">
-              {interpolate(t.patient.nav.welcome, { name: name || "Mariam Ahmed" })}
+              {interpolate(t.patient.nav.welcome, { name: name || t.patient.nav.defaultUserName })}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {t.patient.nav.subtitle}
@@ -225,6 +257,16 @@ export function PatientOverview() {
             </Link>
           </div>
         </motion.div>
+
+        <PatientGoogleCalendarBanner callbackURL="/patient/overview" />
+
+        {calendarError && (
+          <AlertErrorWithEverything
+            description={calendarError}
+            onDismiss={() => setCalendarError("")}
+            dismissLabel={t.patient.booking.dismiss}
+          />
+        )}
 
         {/* 1. MAIN CARD: NEXT VISIT (ATTENDANCE CONFIRMATION + RESCHEDULE/CANCEL) */}
         <motion.div
@@ -494,64 +536,96 @@ export function PatientOverview() {
           className="h-full"
         >
         <Card className="flex h-full flex-col justify-between rounded-3xl border border-border shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-primary/40 hover:shadow-md">
-          <div>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <span className="eyebrow">{t.patient.overview.treatmentEyebrow}</span>
-                <Badge
-                  variant={treatmentPlan.status === "approved" ? "success" : "secondary"}
-                  className="text-xs capitalize"
-                >
-                  {treatmentPlan.status === "approved"
-                    ? t.patient.overview.treatmentStatusApproved
-                    : t.patient.overview.treatmentStatusProposed}
-                </Badge>
-              </div>
-              <CardTitle className="mt-1 text-lg font-bold">
-                {t.patient.overview.treatmentTitle}
-              </CardTitle>
-              <CardDescription className="text-xs">
-                {interpolate(t.patient.overview.treatmentSummary, { count: treatmentPlan.phases.length })}
-              </CardDescription>
-            </CardHeader>
-
-            <CardContent className="space-y-4 pt-1">
-              {/* Progress bar */}
-              <div>
-                <div className="flex justify-between text-xs text-muted-foreground mb-1.5 font-medium">
-                  <span>{t.patient.overview.treatmentProgress}</span>
-                  <span>{planProgressPercent}%</span>
-                </div>
-                <Progress value={planProgressPercent} className="h-2 rounded-full" />
-              </div>
-
-              {/* Phased summary */}
-              <div className="space-y-1 rounded-2xl bg-muted/40 p-3.5 text-xs">
-                {treatmentPlan.phases.map((phase) => (
-                  <div key={phase.id} className="flex items-center justify-between py-1">
-                    <div className="flex items-center gap-2">
-                      <span className={`size-2 rounded-full ${
-                        phase.priority === "urgent" ? "bg-destructive" : phase.priority === "restorative" ? "bg-primary" : "bg-chart-3"
-                      }`} />
-                      <span className="font-semibold text-foreground">
-                        {interpolate(t.patient.overview.phaseLabel, { order: phase.order, title: phase.title })}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
+          {isHydrating && !treatmentPlan ? (
+            <CardContent className="p-6">
+              <div className="h-44 animate-pulse rounded-2xl bg-muted/40" />
             </CardContent>
-          </div>
+          ) : !treatmentPlan ? (
+            <>
+              <CardHeader className="pb-3">
+                <span className="eyebrow">{t.patient.overview.treatmentEyebrow}</span>
+                <CardTitle className="mt-1 text-lg font-bold">
+                  {t.patient.treatment.emptyTitle}
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  {t.patient.treatment.emptyDesc}
+                </CardDescription>
+              </CardHeader>
+              <CardFooter className="pt-2 pb-5 px-6">
+                <Link
+                  href="/patient/appointments?book=1"
+                  className={buttonVariants({
+                    variant: "outline",
+                    className: "min-h-11 w-full justify-center rounded-xl text-xs font-semibold",
+                  })}
+                >
+                  <Stethoscope className="size-4 me-2" />
+                  {t.patient.treatment.bookConsultationCta}
+                </Link>
+              </CardFooter>
+            </>
+          ) : (
+            <>
+              <div>
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between">
+                    <span className="eyebrow">{t.patient.overview.treatmentEyebrow}</span>
+                    <Badge
+                      variant={treatmentPlan.status === "approved" ? "success" : "secondary"}
+                      className="text-xs capitalize"
+                    >
+                      {treatmentPlan.status === "approved"
+                        ? t.patient.overview.treatmentStatusApproved
+                        : t.patient.overview.treatmentStatusProposed}
+                    </Badge>
+                  </div>
+                  <CardTitle className="mt-1 text-lg font-bold">
+                    {t.patient.overview.treatmentTitle}
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    {interpolate(t.patient.overview.treatmentSummary, { count: treatmentPlan.phases.length })}
+                  </CardDescription>
+                </CardHeader>
 
-          <CardFooter className="pt-2 pb-5 px-6">
-            <Link
-              href="/patient/treatment-plan"
-              className={buttonVariants({ variant: "accent", className: "min-h-11 w-full rounded-xl text-xs font-semibold justify-center transition-transform active:scale-[0.98]" })}
-            >
-              <Stethoscope className="size-4 me-2" />
-              {t.patient.overview.reviewApprovePlanCta}
-            </Link>
-          </CardFooter>
+                <CardContent className="space-y-4 pt-1">
+                  {/* Progress bar */}
+                  <div>
+                    <div className="flex justify-between text-xs text-muted-foreground mb-1.5 font-medium">
+                      <span>{t.patient.overview.treatmentProgress}</span>
+                      <span>{planProgressPercent}%</span>
+                    </div>
+                    <Progress value={planProgressPercent} className="h-2 rounded-full" />
+                  </div>
+
+                  {/* Phased summary */}
+                  <div className="space-y-1 rounded-2xl bg-muted/40 p-3.5 text-xs">
+                    {treatmentPlan.phases.map((phase) => (
+                      <div key={phase.id} className="flex items-center justify-between py-1">
+                        <div className="flex items-center gap-2">
+                          <span className={`size-2 rounded-full ${
+                            phase.priority === "urgent" ? "bg-destructive" : phase.priority === "restorative" ? "bg-primary" : "bg-chart-3"
+                          }`} />
+                          <span className="font-semibold text-foreground">
+                            {interpolate(t.patient.overview.phaseLabel, { order: phase.order, title: phase.title })}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </div>
+
+              <CardFooter className="pt-2 pb-5 px-6">
+                <Link
+                  href="/patient/treatment-plan"
+                  className={buttonVariants({ variant: "accent", className: "min-h-11 w-full rounded-xl text-xs font-semibold justify-center transition-transform active:scale-[0.98]" })}
+                >
+                  <Stethoscope className="size-4 me-2" />
+                  {t.patient.overview.reviewApprovePlanCta}
+                </Link>
+              </CardFooter>
+            </>
+          )}
         </Card>
         </motion.div>
 
@@ -564,55 +638,88 @@ export function PatientOverview() {
           className="h-full"
         >
         <Card className="flex h-full flex-col justify-between rounded-3xl border border-border shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-primary/40 hover:shadow-md">
-          <div>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <span className="eyebrow">{t.patient.overview.careEyebrow}</span>
-                <Badge variant="outline" className="text-xs">
-                  {latestVisit ? formatDate(latestVisit.visitDate, shortDateOpts) : t.patient.overview.careRecentBadge}
-                </Badge>
-              </div>
-              <CardTitle className="mt-1 text-lg font-bold">
-                {t.patient.overview.careTitle}
-              </CardTitle>
-              <CardDescription className="text-xs">
-                {latestVisit ? latestVisit.whatWasDone : t.patient.overview.careDefaultDone}
-              </CardDescription>
-            </CardHeader>
-
-            <CardContent className="space-y-4 pt-1">
-              {/* Post-Op Instructions preview */}
-              <div className="rounded-2xl bg-muted/40 p-3.5 space-y-2 text-xs">
-                <p className="font-semibold text-foreground">
-                  {t.patient.overview.recoveryPreviewLabel}
-                </p>
-                <ul className="list-disc ps-4 space-y-1 text-muted-foreground">
-                  {(latestVisit?.postOpInstructions ?? t.patient.overview.defaultRecoveryRules).slice(0, 2).map((rule, idx) => (
-                    <li key={idx}>{rule}</li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* Active e-Prescriptions badge count */}
-              <div className="flex items-center justify-between rounded-xl bg-brand-primary/10 px-3.5 py-2.5 text-xs text-brand-primary">
-                <span className="font-medium">
-                  {interpolate(t.patient.overview.activeRxCount, { count: latestVisit?.prescriptions?.length ?? 1 })}
-                </span>
-                <span className="font-semibold">
-                  {latestVisit?.prescriptions?.map((p) => p.medication).slice(0, 2).join(" & ") || "Amoxicillin & Ibuprofen"}
-                </span>
-              </div>
+          {isHydrating && !latestVisit ? (
+            <CardContent className="p-6">
+              <div className="h-44 animate-pulse rounded-2xl bg-muted/40" />
             </CardContent>
-          </div>
+          ) : !latestVisit ? (
+            <>
+              <CardHeader className="pb-3">
+                <span className="eyebrow">{t.patient.overview.careEyebrow}</span>
+                <CardTitle className="mt-1 text-lg font-bold">
+                  {t.patient.overview.noCareSummariesTitle}
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  {t.patient.overview.noCareSummariesDesc}
+                </CardDescription>
+              </CardHeader>
+              <CardFooter className="pt-2 pb-5 px-6">
+                <Link
+                  href="/patient/care"
+                  className={buttonVariants({
+                    variant: "outline",
+                    className: "min-h-11 w-full justify-center rounded-xl text-xs font-semibold",
+                  })}
+                >
+                  {t.patient.overview.viewCarePrintRxCta}
+                </Link>
+              </CardFooter>
+            </>
+          ) : (
+            <>
+              <div>
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between">
+                    <span className="eyebrow">{t.patient.overview.careEyebrow}</span>
+                    <Badge variant="outline" className="text-xs">
+                      {formatDate(latestVisit.visitDate, shortDateOpts)}
+                    </Badge>
+                  </div>
+                  <CardTitle className="mt-1 text-lg font-bold">
+                    {t.patient.overview.careTitle}
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    {latestVisit.whatWasDone}
+                  </CardDescription>
+                </CardHeader>
 
-          <CardFooter className="pt-2 pb-5 px-6">
-            <Link
-              href="/patient/care"
-              className={buttonVariants({ variant: "accent", className: "min-h-11 w-full rounded-xl text-xs font-semibold justify-center transition-transform active:scale-[0.98]" })}
-            >
-              {t.patient.overview.viewCarePrintRxCta}
-            </Link>
-          </CardFooter>
+                <CardContent className="space-y-4 pt-1">
+                  {/* Post-Op Instructions preview */}
+                  <div className="rounded-2xl bg-muted/40 p-3.5 space-y-2 text-xs">
+                    <p className="font-semibold text-foreground">
+                      {t.patient.overview.recoveryPreviewLabel}
+                    </p>
+                    <ul className="list-disc ps-4 space-y-1 text-muted-foreground">
+                      {latestVisit.postOpInstructions.slice(0, 2).map((rule, idx) => (
+                        <li key={idx}>{rule}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  {/* Active e-Prescriptions badge count */}
+                  <div className="flex items-center justify-between rounded-xl bg-brand-primary/10 px-3.5 py-2.5 text-xs text-brand-primary">
+                    <span className="font-medium">
+                      {interpolate(t.patient.overview.activeRxCount, { count: latestVisit.prescriptions.length })}
+                    </span>
+                    {latestVisit.prescriptions.length > 0 && (
+                      <span className="font-semibold">
+                        {latestVisit.prescriptions.map((p) => p.medication).slice(0, 2).join(" & ")}
+                      </span>
+                    )}
+                  </div>
+                </CardContent>
+              </div>
+
+              <CardFooter className="pt-2 pb-5 px-6">
+                <Link
+                  href="/patient/care"
+                  className={buttonVariants({ variant: "accent", className: "min-h-11 w-full rounded-xl text-xs font-semibold justify-center transition-transform active:scale-[0.98]" })}
+                >
+                  {t.patient.overview.viewCarePrintRxCta}
+                </Link>
+              </CardFooter>
+            </>
+          )}
         </Card>
         </motion.div>
       </div>
@@ -652,38 +759,55 @@ export function PatientOverview() {
         </CardHeader>
 
         <CardContent className="px-6 pb-6 pt-0">
-          <div className="divide-y divide-border/60">
-            {invoices.slice(0, 2).map((inv) => (
-              <div key={inv.id} className="-mx-2 flex flex-col sm:flex-row sm:items-center justify-between rounded-xl px-2 py-3 gap-2 transition-colors hover:bg-muted/35">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-sm text-foreground">
-                      {interpolate(t.patient.billing.invoiceNumber, { id: inv.id })}
-                    </span>
-                    <Badge variant={inv.status === "paid" ? "success" : "secondary"} className="text-[10px]">
-                      {inv.status === "paid" ? t.patient.billing.statusPaid : t.patient.billing.statusBalanceDue}
-                    </Badge>
+          {isHydrating && invoices.length === 0 ? (
+            <div className="h-24 animate-pulse rounded-2xl bg-muted/40" />
+          ) : invoices.length === 0 ? (
+            <div className="rounded-2xl bg-muted/30 p-5 text-center">
+              <p className="text-sm font-semibold text-foreground">
+                {t.patient.overview.noInvoicesTitle}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {t.patient.overview.noInvoicesDesc}
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-border/60">
+              {invoices.slice(0, 2).map((inv) => (
+                <div key={inv.id} className="-mx-2 flex flex-col sm:flex-row sm:items-center justify-between rounded-xl px-2 py-3 gap-2 transition-colors hover:bg-muted/35">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-sm text-foreground">
+                        {interpolate(t.patient.billing.invoiceNumber, { id: inv.id })}
+                      </span>
+                      <Badge variant={inv.status === "paid" ? "success" : "secondary"} className="text-[10px]">
+                        {inv.status === "paid"
+                          ? t.patient.billing.statusPaid
+                          : inv.status === "void"
+                          ? t.status.void
+                          : t.patient.billing.statusBalanceDue}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {interpolate(t.patient.overview.invoiceIssued, { date: formatDate(inv.issuedDate, shortDateOpts) })} · {inv.items.map((it) => it.procedure).join(", ")}
+                    </p>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {interpolate(t.patient.overview.invoiceIssued, { date: formatDate(inv.issuedDate, shortDateOpts) })} · {inv.items.map((it) => it.procedure).join(", ")}
-                  </p>
-                </div>
 
-                <div className="flex items-center gap-4">
-                  <div className="text-sm font-semibold tabular-nums text-foreground">
-                    {inv.totalFeeEgp.toLocaleString()} {t.patient.overview.currencyEgp}
+                  <div className="flex items-center gap-4">
+                    <div className="text-sm font-semibold tabular-nums text-foreground">
+                      {inv.totalFeeEgp.toLocaleString()} {t.patient.overview.currencyEgp}
+                    </div>
+                    <Link
+                      href={`/patient/billing`}
+                      className={buttonVariants({ variant: "ghost", size: "sm", className: "min-h-11 text-xs" })}
+                    >
+                      {t.patient.overview.detailsCta}
+                      <ChevronRight className="size-3.5 ms-1 rtl:rotate-180" />
+                    </Link>
                   </div>
-                  <Link
-                    href={`/patient/billing`}
-                    className={buttonVariants({ variant: "ghost", size: "sm", className: "min-h-11 text-xs" })}
-                  >
-                    {t.patient.overview.detailsCta}
-                    <ChevronRight className="size-3.5 ms-1 rtl:rotate-180" />
-                  </Link>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
       </motion.div>

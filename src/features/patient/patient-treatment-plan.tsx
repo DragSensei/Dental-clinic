@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   AlertCircle,
@@ -11,8 +12,10 @@ import {
   FileCheck2,
   PenTool,
   ShieldCheck,
+  Stethoscope,
 } from "lucide-react";
 import { useSession } from "@/data/use-session";
+import { hydratePatientData } from "@/data/clinic-repository";
 import { useClinic } from "@/data/use-clinic";
 import { useI18n } from "@/i18n/locale-provider";
 import { interpolate } from "@/i18n/format";
@@ -29,7 +32,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -42,23 +45,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { SignaturePad } from "@/components/shared/signature-pad";
-
-// Styling classes mapped outside className attributes to adhere cleanly to lint standards
-const toothStatusStyles: Record<ToothStatus, string> = {
-  urgent: "bg-destructive/15 text-destructive hover:bg-destructive/25",
-  restorative: "bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25",
-  elective: "bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25",
-  treated: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25",
-  healthy: "bg-muted text-muted-foreground hover:bg-muted/70",
-};
-
-const legendDotStyles: Record<ToothStatus, string> = {
-  urgent: "bg-destructive",
-  restorative: "bg-amber-500",
-  elective: "bg-sky-500",
-  treated: "bg-emerald-500",
-  healthy: "bg-muted-foreground/30",
-};
+import { FdiDentalChart } from "@/components/shared/fdi-dental-chart";
 
 const toothStatusBadgeVariants: Record<ToothStatus, "destructive" | "secondary" | "outline" | "success" | "default"> = {
   urgent: "destructive",
@@ -68,18 +55,19 @@ const toothStatusBadgeVariants: Record<ToothStatus, "destructive" | "secondary" 
   healthy: "outline",
 };
 
-const UPPER_RIGHT_QUAD = [18, 17, 16, 15, 14, 13, 12, 11] as const;
-const UPPER_LEFT_QUAD = [21, 22, 23, 24, 25, 26, 27, 28] as const;
-const LOWER_RIGHT_QUAD = [48, 47, 46, 45, 44, 43, 42, 41] as const;
-const LOWER_LEFT_QUAD = [31, 32, 33, 34, 35, 36, 37, 38] as const;
-
 export function PatientTreatmentPlan() {
   const { signedInEmail, name } = useSession();
   const clinic = useClinic();
   const { locale, formatDate, formatTime, t } = useI18n();
 
   const patientEmail = signedInEmail || "mariam.a@example.com";
+  const normalizedEmail = patientEmail.trim().toLowerCase();
   const patientDisplayName = name || t.patient.nav.defaultUserName;
+
+  useEffect(() => {
+    if (!signedInEmail) return;
+    void hydratePatientData(signedInEmail);
+  }, [signedInEmail]);
 
   const toothStatusLabels: Record<ToothStatus, string> = {
     healthy: t.patient.treatment.statusHealthy,
@@ -95,14 +83,16 @@ export function PatientTreatmentPlan() {
     elective: t.patient.treatment.statusElective,
   };
 
-  const plan = clinic.getPatientTreatmentPlan(patientEmail);
+  const plan = clinic.findPatientTreatmentPlan(patientEmail);
+  const isHydrating = Boolean(signedInEmail) && !clinic.hydratedPatientEmails[normalizedEmail] && !plan;
+
   const teethMap = useMemo(() => {
     const map = new Map<number, ToothRecord>();
-    plan.teeth.forEach((tooth) => {
+    (plan?.teeth ?? []).forEach((tooth) => {
       map.set(tooth.toothNumber, tooth);
     });
     return map;
-  }, [plan.teeth]);
+  }, [plan]);
 
   const getToothRecord = (num: number): ToothRecord =>
     teethMap.get(num) ?? {
@@ -134,18 +124,19 @@ export function PatientTreatmentPlan() {
 
   // Calculate pricing totals
   const pricingTotals = useMemo(() => {
-    const totalFee = plan.phases.reduce((sum, phase) => sum + phase.totalFeeEgp, 0);
-    const totalOutOfPocket = plan.phases.reduce((sum, phase) => sum + phase.outOfPocketEgp, 0);
-    const scheduledPhasesCount = plan.phases.filter((p) => Boolean(p.scheduledAppointmentId)).length;
+    const phases = plan?.phases ?? [];
+    const totalFee = phases.reduce((sum, phase) => sum + phase.totalFeeEgp, 0);
+    const totalOutOfPocket = phases.reduce((sum, phase) => sum + phase.outOfPocketEgp, 0);
+    const scheduledPhasesCount = phases.filter((p) => Boolean(p.scheduledAppointmentId)).length;
     return {
       totalFee,
       totalOutOfPocket,
       insuranceCoverage: 0,
-      totalPhases: plan.phases.length,
+      totalPhases: phases.length,
       scheduledPhasesCount,
-      progressPercent: plan.phases.length > 0 ? Math.round((scheduledPhasesCount / plan.phases.length) * 100) : 0,
+      progressPercent: phases.length > 0 ? Math.round((scheduledPhasesCount / phases.length) * 100) : 0,
     };
-  }, [plan.phases]);
+  }, [plan]);
 
   // Available dates & slots for selected phase
   const availablePhaseDates = useMemo(() => {
@@ -157,6 +148,59 @@ export function PatientTreatmentPlan() {
     if (!schedulePhase || !selectedDate) return [];
     return clinic.getAvailableSlotsForAnyDoctor(schedulePhase.serviceId, selectedDate);
   }, [clinic, schedulePhase, selectedDate]);
+
+  if (isHydrating) {
+    return (
+      <div className="max-w-7xl space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            {t.patient.treatment.title}
+          </h1>
+          <p className="text-sm text-muted-foreground sm:text-base">
+            {t.patient.treatment.subtitle}
+          </p>
+        </div>
+        <Card className="border-border bg-card p-8 text-center text-sm text-muted-foreground animate-pulse">
+          {t.system.loading}...
+        </Card>
+      </div>
+    );
+  }
+
+  if (!plan) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <div className="max-w-7xl space-y-6">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              {t.patient.treatment.title}
+            </h1>
+            <p className="text-sm text-muted-foreground sm:text-base">
+              {t.patient.treatment.subtitle}
+            </p>
+          </div>
+          <Card className="rounded-3xl border border-dashed border-border p-10 text-center">
+            <Stethoscope aria-hidden="true" className="mx-auto mb-3 size-12 text-brand-primary opacity-60" />
+            <h2 className="text-base font-semibold text-foreground">
+              {t.patient.treatment.emptyTitle}
+            </h2>
+            <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground sm:text-sm">
+              {t.patient.treatment.emptyDesc}
+            </p>
+            <Link
+              href="/patient/appointments?book=1"
+              className={buttonVariants({
+                variant: "accent",
+                className: "mt-5 min-h-11 rounded-xl px-5 text-xs font-semibold",
+              })}
+            >
+              {t.patient.treatment.bookConsultationCta}
+            </Link>
+          </Card>
+        </div>
+      </MotionConfig>
+    );
+  }
 
   // Handle Plan Approval
   const handleApprovePlan = async () => {
@@ -233,38 +277,6 @@ export function PatientTreatmentPlan() {
       ? localizedService(schedulePhaseService, locale).title
       : schedulePhase.title
     : "";
-
-  const renderToothQuadrant = (nums: readonly number[]) => (
-    <div className="flex gap-1 sm:gap-1.5">
-      {nums.map((num) => {
-        const tooth = getToothRecord(num);
-        const isSelected = selectedToothNumber === num;
-        const toothTitle = tooth.label
-          ? `${interpolate(t.patient.treatment.toothNumberTitle, { number: num })} — ${tooth.label}`
-          : interpolate(t.patient.treatment.toothNumberTitle, { number: num });
-        return (
-          <motion.button
-            key={num}
-            type="button"
-            whileHover={{ scale: 1.06 }}
-            whileTap={{ scale: 0.96 }}
-            onClick={() => setSelectedToothNumber(num)}
-            className={cn(
-              "min-h-11 min-w-11 relative flex flex-col items-center justify-center rounded-lg text-xs font-semibold transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              toothStatusStyles[tooth.status],
-              isSelected && "ring-2 ring-primary ring-offset-2 scale-105 z-10 shadow-md font-bold"
-            )}
-            title={`${toothTitle} - ${tooth.condition}`}
-          >
-            <span className="text-[11px] leading-tight">{num}</span>
-            {tooth.status !== "healthy" && (
-              <span className="size-1.5 rounded-full bg-current mt-0.5" />
-            )}
-          </motion.button>
-        );
-      })}
-    </div>
-  );
 
   return (
     <MotionConfig reducedMotion="user">
@@ -406,61 +418,25 @@ export function PatientTreatmentPlan() {
           </div>
         </CardHeader>
         <CardContent className="space-y-6">
-          {/* Status Color Legend */}
-          <div className="flex flex-wrap items-center justify-center gap-3 rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground">
-            <span className="font-semibold text-foreground">{t.patient.treatment.legendLabel}</span>
-            <div className="flex items-center gap-1.5">
-              <span className={cn("size-3 rounded-full", legendDotStyles.urgent)} />
-              <span>{t.patient.treatment.statusUrgent}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className={cn("size-3 rounded-full", legendDotStyles.restorative)} />
-              <span>{t.patient.treatment.statusRestorative}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className={cn("size-3 rounded-full", legendDotStyles.elective)} />
-              <span>{t.patient.treatment.statusElective}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className={cn("size-3 rounded-full", legendDotStyles.treated)} />
-              <span>{t.patient.treatment.statusTreated}</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className={cn("size-3 rounded-full", legendDotStyles.healthy)} />
-              <span>{t.patient.treatment.statusHealthy}</span>
-            </div>
-          </div>
-
-          {/* Dental Arches Grid (FDI anatomy stays left-to-right regardless of document dir) */}
-          <div dir="ltr" className="space-y-6 overflow-x-auto pb-2">
-            {/* Maxilla (Upper Jaw) */}
-            <div className="space-y-2 min-w-[580px]">
-              <div className="flex items-center justify-between px-1 text-xs font-semibold text-muted-foreground">
-                <span>{t.patient.treatment.upperRightQ1}</span>
-                <span className="text-foreground uppercase tracking-wider">{t.patient.treatment.upperJaw}</span>
-                <span>{t.patient.treatment.upperLeftQ2}</span>
-              </div>
-              <div className="flex items-center justify-center gap-1.5 sm:gap-2">
-                {renderToothQuadrant(UPPER_RIGHT_QUAD)}
-                <div className="h-10 w-px bg-border/80 mx-1 shrink-0" />
-                {renderToothQuadrant(UPPER_LEFT_QUAD)}
-              </div>
-            </div>
-
-            {/* Mandible (Lower Jaw) */}
-            <div className="space-y-2 min-w-[580px]">
-              <div className="flex items-center justify-between px-1 text-xs font-semibold text-muted-foreground">
-                <span>{t.patient.treatment.lowerRightQ4}</span>
-                <span className="text-foreground uppercase tracking-wider">{t.patient.treatment.lowerJaw}</span>
-                <span>{t.patient.treatment.lowerLeftQ3}</span>
-              </div>
-              <div className="flex items-center justify-center gap-1.5 sm:gap-2">
-                {renderToothQuadrant(LOWER_RIGHT_QUAD)}
-                <div className="h-10 w-px bg-border/80 mx-1 shrink-0" />
-                {renderToothQuadrant(LOWER_LEFT_QUAD)}
-              </div>
-            </div>
-          </div>
+          <FdiDentalChart
+            teeth={plan.teeth}
+            selectedToothNumber={selectedToothNumber}
+            onSelectTooth={setSelectedToothNumber}
+            statusLabels={toothStatusLabels}
+            upperArchLabel={t.patient.treatment.upperJaw}
+            lowerArchLabel={t.patient.treatment.lowerJaw}
+            upperRightLabel={t.patient.treatment.upperRightQ1}
+            upperLeftLabel={t.patient.treatment.upperLeftQ2}
+            lowerRightLabel={t.patient.treatment.lowerRightQ4}
+            lowerLeftLabel={t.patient.treatment.lowerLeftQ3}
+            legendTitle={t.patient.treatment.legendLabel}
+            defaultCondition={t.patient.treatment.healthyConditionDefault}
+            formatToothTitle={(num, label) =>
+              label
+                ? `${interpolate(t.patient.treatment.toothNumberTitle, { number: num })} — ${label}`
+                : interpolate(t.patient.treatment.toothNumberTitle, { number: num })
+            }
+          />
 
           {/* Interactive Tooth Inspector Card */}
           <div className="rounded-xl bg-brand-subtle/40 p-4 sm:p-5">
@@ -558,11 +534,16 @@ export function PatientTreatmentPlan() {
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Accordion Phased Breakdown */}
-          <Accordion defaultValue={["phase-1"]} className="w-full">
+          <Accordion
+            key={`${plan.id}:${plan.phases[0]?.id ?? "none"}`}
+            defaultValue={plan.phases[0] ? [plan.phases[0].id] : []}
+            className="w-full"
+          >
             {plan.phases.map((phase) => {
               const isScheduled = Boolean(phase.scheduledAppointmentId);
               const service = clinic.services.find((s) => s.id === phase.serviceId);
               const serviceTitle = service ? localizedService(service, locale).title : phase.title;
+              const phaseHeading = phase.title?.trim() || serviceTitle;
               const phasePriorityLabel = priorityLabels[phase.priority.toLowerCase()] ?? phase.priority;
 
               return (
@@ -575,9 +556,10 @@ export function PatientTreatmentPlan() {
                         </div>
                         <div>
                           <span className="font-semibold text-foreground text-sm sm:text-base">
-                            {serviceTitle}
+                            {phaseHeading}
                           </span>
                           <span className="text-xs text-muted-foreground block">
+                            {service && phaseHeading !== serviceTitle ? `${serviceTitle} · ` : ""}
                             {interpolate(t.patient.treatment.phasePriorityDuration, {
                               priority: phasePriorityLabel,
                               minutes: phase.durationMinutes,
@@ -644,6 +626,7 @@ export function PatientTreatmentPlan() {
 
                       {!isScheduled && (
                         <Button
+                          type="button"
                           variant="accent"
                           size="sm"
                           onClick={() => handleOpenScheduleModal(phase)}

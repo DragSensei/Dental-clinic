@@ -17,7 +17,7 @@ model User {
   email         String    @unique
   emailVerified Boolean   @default(false)
   image         String?
-  role          String    @default("patient") // "admin" | "doctor" | "patient"
+  role          String    @default("patient") // "admin" | "doctor" | "receptionist" | "patient"
   phone         String?
   status        String    @default("active")  // "active" | "inactive"
   banned        Boolean   @default(false)
@@ -217,10 +217,13 @@ model Appointment {
   patientName         String
   email               String
   phone               String
-  status              String    @default("confirmed") // "confirmed" | "cancelled"
+  status              String    @default("confirmed") // "confirmed" | "checked_in" | "in_progress" | "completed" | "no_show" | "cancelled"
   note                String?   @db.Text
   attendanceConfirmed Boolean   @default(false)
   confirmedAt         DateTime?
+  checkedInAt         DateTime?
+  startedAt           DateTime?
+  completedAt         DateTime?
   calendarSynced      Boolean   @default(false)
   googleEventId       String?
   reasonCategory      String?   // "new-exam" | "emergency" | "cleaning" | "follow-up"
@@ -228,6 +231,8 @@ model Appointment {
   updatedAt           DateTime  @updatedAt
 
   scheduledPhases     TreatmentPhase[]
+  careSummaries       VisitCareSummary[]
+  invoices            PatientInvoice[]
 
   @@index([doctorId, date, status])
   @@index([email])
@@ -318,6 +323,8 @@ model TreatmentPhase {
   scheduledAppointmentId String?
   scheduledAppointment   Appointment?  @relation(fields: [scheduledAppointmentId], references: [id], onDelete: SetNull)
 
+  invoiceLineItems       InvoiceLineItem[]
+
   @@map("treatment_phase")
 }
 
@@ -329,6 +336,8 @@ model VisitCareSummary {
   id                 String             @id @default(uuid())
   patientEmail       String
   user               User               @relation(fields: [patientEmail], references: [email], onDelete: Restrict)
+  appointmentId      String?
+  appointment        Appointment?       @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
   visitDate          String             // "YYYY-MM-DD"
   doctorId           String
   doctor             Doctor             @relation(fields: [doctorId], references: [id], onDelete: Restrict)
@@ -341,6 +350,7 @@ model VisitCareSummary {
   prescriptions      PrescriptionItem[]
 
   @@index([patientEmail])
+  @@index([appointmentId])
   @@map("visit_care_summary")
 }
 
@@ -365,33 +375,40 @@ model PatientInvoice {
   id                  String            @id @default(uuid())
   patientEmail        String
   user                User              @relation(fields: [patientEmail], references: [email], onDelete: Restrict)
+  appointmentId       String?
+  appointment         Appointment?      @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
   issuedDate          String            // "YYYY-MM-DD"
   doctorId            String
   doctor              Doctor            @relation(fields: [doctorId], references: [id], onDelete: Restrict)
   totalFeeEgp         Int
   paidAmountEgp       Int               @default(0)
   balanceEgp          Int
-  status              String            @default("balance_due") // "balance_due" | "paid"
+  status              String            @default("balance_due") // "balance_due" | "paid" | "void"
   nextInstallmentDate String?
-  paymentMethod       String?           // "card" | "apple_pay" | "google_pay" | "mobile_wallet"
+  paymentMethod       String?           // "card" | "cash" | "other" | "apple_pay" | "google_pay" | "mobile_wallet"
   receiptNumber       String?
   paidAt              DateTime?
+  voidedAt            DateTime?
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
 
   items               InvoiceLineItem[]
 
   @@index([patientEmail])
+  @@index([appointmentId])
   @@map("patient_invoice")
 }
 
 model InvoiceLineItem {
-  id        String         @id @default(uuid())
-  invoiceId String
-  invoice   PatientInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  procedure String
-  tooth     String?
-  feeEgp    Int
+  id               String          @id @default(uuid())
+  invoiceId        String
+  invoice          PatientInvoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  treatmentPhaseId String?
+  treatmentPhase   TreatmentPhase? @relation(fields: [treatmentPhaseId], references: [id], onDelete: Restrict)
+  procedure        String
+  tooth            String?
+  feeEgp           Int
 
+  @@index([treatmentPhaseId])
   @@map("invoice_line_item")
 }

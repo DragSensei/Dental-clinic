@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAppointments, bookAppointment } from "@/lib/clinic-db";
-import { requireSession, isActiveSessionUser, HttpError } from "@/lib/authz";
+import { requireSession, requireDoctorRecord, isActiveSessionUser, HttpError } from "@/lib/authz";
 import { toErrorResponse } from "@/lib/http";
 import { auth } from "@/lib/auth";
 import { checkRateLimitDb, getClientIp } from "@/lib/rate-limit";
@@ -28,12 +28,16 @@ export async function GET(request: NextRequest) {
     const date = query.date;
     let fromDate = query.from;
     let toDate = query.to;
-    const doctorId = query.doctorId;
+    let doctorId = query.doctorId;
     const status = query.status;
 
     if (user.role === "patient") {
       email = user.email;
     } else {
+      if (user.role === "doctor") {
+        const doctor = await requireDoctorRecord(user);
+        doctorId = doctor.id;
+      }
       email = query.email;
       if (!date && !fromDate && !toDate) {
         const now = new Date();

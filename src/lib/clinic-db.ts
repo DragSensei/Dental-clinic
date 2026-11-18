@@ -1,44 +1,19 @@
 import prisma from "@/lib/prisma";
 import { clinicInstant, hoursUntil, CANCEL_WINDOW_HOURS } from "@/lib/clinic-time";
+import { assertDoctorPatientRelation, type Role } from "@/lib/authz";
+import {
+  ACTIVE_APPOINTMENT_STATUSES,
+  resolveAppointmentTransition,
+  type AppointmentStatus,
+} from "@/lib/appointment-transitions";
+import {
+  ClinicError,
+  ClinicForbiddenError,
+  type ClinicErrorCode,
+} from "@/lib/clinic-errors";
+import { fdiToothLabels } from "@/data/mock/catalog";
 
-export type ClinicErrorCode =
-  | "service_clinician_mismatch"
-  | "invalid_contact"
-  | "slot_unavailable"
-  | "appointment_not_found"
-  | "confirmed_not_found"
-  | "time_unavailable"
-  | "invalid_service"
-  | "service_not_found"
-  | "duration_overlap"
-  | "invalid_doctor"
-  | "doctor_not_found"
-  | "doctor_service_blocked"
-  | "cancellation_policy_locked"
-  | "cancellation_window"
-  | "invalid_transition"
-  | "already_paid"
-  | "invoice_not_found"
-  | "plan_not_found"
-  | "already_approved"
-  | "invalid_reference";
-
-export class ClinicError extends Error {
-  readonly code: ClinicErrorCode;
-
-  constructor(code: ClinicErrorCode) {
-    super(code);
-    this.name = "ClinicError";
-    this.code = code;
-  }
-}
-
-export class ClinicForbiddenError extends Error {
-  constructor(message = "forbidden") {
-    super(message);
-    this.name = "ClinicForbiddenError";
-  }
-}
+export { ClinicError, ClinicForbiddenError, type ClinicErrorCode };
 
 const slotStarts = ["09:00", "09:45", "10:30", "11:15", "13:00", "13:45", "14:30", "15:15", "16:00"];
 
@@ -223,7 +198,7 @@ export async function updateService(
   // Duration overlap check with existing active appointments
   if (existing.durationMinutes !== nextDuration) {
     const affected = await prisma.appointment.findMany({
-      where: { serviceId: id, status: "confirmed" },
+      where: { serviceId: id, status: { in: [...ACTIVE_APPOINTMENT_STATUSES] } },
       include: { service: true },
       take: 100,
     });
@@ -234,7 +209,7 @@ export async function updateService(
         where: {
           doctorId: { in: doctorIds },
           date: { in: dates },
-          status: "confirmed",
+          status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
         },
         include: { service: true },
         take: 500,
@@ -375,11 +350,11 @@ export async function updateDoctor(
     }
   }
 
-  // Active appointment guard: doctor cannot remove a service for which they have confirmed future appointments
+  // Active appointment guard: doctor cannot remove a service for which they have active appointments
   const activeBlocked = await prisma.appointment.findFirst({
     where: {
       doctorId: id,
-      status: "confirmed",
+      status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
       serviceId: { notIn: nextServiceIds },
     },
   });
@@ -486,7 +461,7 @@ export async function getAvailableSlots(serviceId: string, doctorId: string, dat
       where: {
         doctorId,
         date,
-        status: "confirmed",
+        status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
         id: excludeId ? { not: excludeId } : undefined,
       },
       take: 100,
@@ -572,7 +547,7 @@ export async function bookAppointment(input: {
       where: {
         doctorId: input.doctorId,
         date: input.date,
-        status: "confirmed",
+        status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
       },
       take: 100,
     });
@@ -619,11 +594,37 @@ export function canCancelAppointment(dateStr: string, timeStr: string): { allowe
   }
 }
 
-export async function cancelAppointment(id: string, isStaff: boolean = false, ownerEmail?: string) {
+export async function cancelAppointment(
+  id: string,
+  actor: boolean | Role = false,
+  ownerEmail?: string
+) {
+  const role: Role = actor === true ? "admin" : actor === false ? "patient" : actor;
+  const staff = role !== "patient";
+
   const appointment = await prisma.appointment.findUnique({ where: { id } });
   if (!appointment) throw new ClinicError("appointment_not_found");
-  if (!isStaff && ownerEmail && appointment.email.toLowerCase() !== ownerEmail.toLowerCase()) {
+  if (!staff && ownerEmail && appointment.email.toLowerCase() !== ownerEmail.toLowerCase()) {
     throw new ClinicError("appointment_not_found");
+  }
+
+  if (staff) {
+    const transition = resolveAppointmentTransition({
+      role,
+      currentStatus: appointment.status,
+      nextStatus: "cancelled",
+    });
+    const updated = await prisma.appointment.updateMany({
+      where: { id, status: appointment.status },
+      data: { status: transition.status },
+    });
+    if (updated.count === 0) {
+      throw new ClinicError("invalid_transition");
+    }
+    return (await prisma.appointment.findUnique({
+      where: { id },
+      include: { service: true, doctor: true },
+    }))!;
   }
 
   if (appointment.status !== "confirmed") {
@@ -635,15 +636,21 @@ export async function cancelAppointment(id: string, isStaff: boolean = false, ow
     throw new ClinicError("invalid_transition");
   }
 
-  if (!isStaff && remaining < CANCEL_WINDOW_HOURS) {
+  if (remaining < CANCEL_WINDOW_HOURS) {
     throw new ClinicError("cancellation_window");
   }
 
-  return await prisma.appointment.update({
-    where: { id },
+  const updated = await prisma.appointment.updateMany({
+    where: { id, status: "confirmed" },
     data: { status: "cancelled" },
-    include: { service: true, doctor: true },
   });
+  if (updated.count === 0) {
+    throw new ClinicError("invalid_transition");
+  }
+  return (await prisma.appointment.findUnique({
+    where: { id },
+    include: { service: true, doctor: true },
+  }))!;
 }
 
 export async function rescheduleAppointment(
@@ -665,13 +672,14 @@ export async function rescheduleAppointment(
     throw new ClinicError("invalid_transition");
   }
 
-  const remainingOld = hoursUntil(appointment.date, appointment.time);
-  if (remainingOld <= 0) {
-    throw new ClinicError("invalid_transition");
-  }
-
-  if (!isStaff && remainingOld < CANCEL_WINDOW_HOURS) {
-    throw new ClinicError("cancellation_window");
+  if (!isStaff) {
+    const remainingOld = hoursUntil(appointment.date, appointment.time);
+    if (remainingOld <= 0) {
+      throw new ClinicError("invalid_transition");
+    }
+    if (remainingOld < CANCEL_WINDOW_HOURS) {
+      throw new ClinicError("cancellation_window");
+    }
   }
 
   // Target slot availability check
@@ -690,14 +698,19 @@ export async function rescheduleAppointment(
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
     }
 
-    const service = await tx.service.findUnique({ where: { id: appointment.serviceId } });
-    const duration = appointment.durationMinutes || service?.durationMinutes || 45;
+    const current = await tx.appointment.findUnique({ where: { id } });
+    if (!current || current.status !== "confirmed") {
+      throw new ClinicError("invalid_transition");
+    }
+
+    const service = await tx.service.findUnique({ where: { id: current.serviceId } });
+    const duration = current.durationMinutes || service?.durationMinutes || 45;
 
     const active = await tx.appointment.findMany({
       where: {
-        doctorId: appointment.doctorId,
+        doctorId: current.doctorId,
         date,
-        status: "confirmed",
+        status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
         id: { not: id },
       },
       take: 100,
@@ -978,3 +991,990 @@ export async function getAccounts() {
     createdAt: u.createdAt.toISOString().slice(0, 10),
   }));
 }
+
+// ==========================================
+// 9. Shared Patient Alert Helper & Lifecycle Transitions
+// ==========================================
+
+const BENIGN_ALERT_PATTERN =
+  /^(?:none|none reported|none currently|no known allerg(?:y|ies)|.*:\s*no (?:known )?allerg(?:y|ies)|n\/a)$/i;
+
+function filterAlertItems(items: readonly string[]): string[] {
+  return items
+    .map((item) => item.trim())
+    .filter((item) => Boolean(item) && !BENIGN_ALERT_PATTERN.test(item));
+}
+
+export type PatientAlertSummary = {
+  hasIntake: boolean;
+  consentSigned: boolean;
+  hasMedicalAlert: boolean;
+  conditions: string[];
+  allergies: string[];
+  medications: string;
+};
+
+async function loadPatientAlertsByEmail(
+  rawEmails: readonly string[]
+): Promise<Record<string, PatientAlertSummary>> {
+  const emails = Array.from(
+    new Set(rawEmails.map((e) => e.trim().toLowerCase()).filter(Boolean))
+  ).slice(0, 200);
+
+  if (emails.length === 0) return {};
+
+  const intakes = await prisma.patientIntakeForm.findMany({
+    where: { patientEmail: { in: emails } },
+    select: {
+      patientEmail: true,
+      conditions: true,
+      allergies: true,
+      medications: true,
+      consentSigned: true,
+    },
+    take: 200,
+  });
+
+  const byEmail = new Map(intakes.map((row) => [row.patientEmail.toLowerCase(), row]));
+  const result: Record<string, PatientAlertSummary> = {};
+
+  for (const email of emails) {
+    const row = byEmail.get(email);
+    if (!row) {
+      result[email] = {
+        hasIntake: false,
+        consentSigned: false,
+        hasMedicalAlert: false,
+        conditions: [],
+        allergies: [],
+        medications: "",
+      };
+      continue;
+    }
+    const conditions = filterAlertItems(row.conditions);
+    const allergies = filterAlertItems(row.allergies);
+    const meds = row.medications?.trim() ?? "";
+    const filteredMed = meds && !BENIGN_ALERT_PATTERN.test(meds) ? meds : "";
+    result[email] = {
+      hasIntake: true,
+      consentSigned: Boolean(row.consentSigned),
+      hasMedicalAlert: conditions.length > 0 || allergies.length > 0,
+      conditions,
+      allergies,
+      medications: filteredMed,
+    };
+  }
+
+  return result;
+}
+
+export async function transitionAppointmentStatus({
+  appointmentId,
+  role,
+  doctorId,
+  nextStatus,
+  now = new Date(),
+}: {
+  appointmentId: string;
+  role: "admin" | "doctor" | "receptionist";
+  doctorId?: string;
+  nextStatus: AppointmentStatus;
+  now?: Date;
+}) {
+  return await prisma.$transaction(async (tx) => {
+    const existing = await tx.appointment.findUnique({
+      where: { id: appointmentId },
+    });
+    if (!existing) {
+      throw new ClinicError("appointment_not_found");
+    }
+    if (role === "doctor" && (!doctorId || existing.doctorId !== doctorId)) {
+      throw new ClinicForbiddenError();
+    }
+
+    const transition = resolveAppointmentTransition({
+      role,
+      currentStatus: existing.status,
+      nextStatus,
+      now,
+    });
+
+    const data: {
+      status: string;
+      checkedInAt?: Date | null;
+      startedAt?: Date | null;
+      completedAt?: Date | null;
+    } = {
+      status: transition.status,
+    };
+    if ("checkedInAt" in transition) data.checkedInAt = transition.checkedInAt;
+    if ("startedAt" in transition) data.startedAt = transition.startedAt;
+    if ("completedAt" in transition) data.completedAt = transition.completedAt;
+
+    const updated = await tx.appointment.updateMany({
+      where: {
+        id: appointmentId,
+        status: existing.status,
+      },
+      data,
+    });
+    if (updated.count === 0) {
+      throw new ClinicError("invalid_transition");
+    }
+
+    const fresh = await tx.appointment.findUnique({
+      where: { id: appointmentId },
+      include: { service: true, doctor: true },
+    });
+    if (!fresh) {
+      throw new ClinicError("appointment_not_found");
+    }
+    return fresh;
+  });
+}
+
+// ==========================================
+// 10. Doctor Clinical & Schedule Workflows
+// ==========================================
+
+export async function getDoctorOverviewData(
+  doctorId: string,
+  filter?: { fromDate?: string; toDate?: string }
+) {
+  const doctor = await prisma.doctor.findUnique({
+    where: { id: doctorId },
+    include: {
+      services: { select: { serviceId: true } },
+      workingHours: { orderBy: { dayOfWeek: "asc" } },
+    },
+  });
+  if (!doctor || doctor.status === "inactive") {
+    throw new ClinicError("doctor_not_found");
+  }
+
+  const dateFilter =
+    filter?.fromDate || filter?.toDate
+      ? {
+          ...(filter.fromDate ? { gte: filter.fromDate } : {}),
+          ...(filter.toDate ? { lte: filter.toDate } : {}),
+        }
+      : undefined;
+
+  const appointments = await prisma.appointment.findMany({
+    where: {
+      doctorId,
+      ...(dateFilter ? { date: dateFilter } : {}),
+    },
+    include: { service: true, doctor: true },
+    take: 200,
+    orderBy: [{ date: "asc" }, { time: "asc" }],
+  });
+
+  const alertsByEmail = await loadPatientAlertsByEmail(appointments.map((a) => a.email));
+
+  return {
+    doctor,
+    workingHours: doctor.workingHours.map((wh) => ({
+      dayOfWeek: wh.dayOfWeek,
+      isOff: Boolean(wh.isOff),
+      ...(wh.startTime ? { startTime: wh.startTime } : {}),
+      ...(wh.endTime ? { endTime: wh.endTime } : {}),
+    })),
+    appointments,
+    alertsByEmail,
+  };
+}
+
+export async function getDoctorPatientChart(doctorId: string, patientEmail: string) {
+  const normalizedEmail = patientEmail.trim().toLowerCase();
+  await assertDoctorPatientRelation(doctorId, normalizedEmail);
+
+  const [patientUser, intakeForm, treatmentPlan, appointments, careSummaries] = await Promise.all([
+    prisma.user.findUnique({
+      where: { email: normalizedEmail },
+      select: { id: true, name: true, email: true, phone: true, status: true },
+    }),
+    prisma.patientIntakeForm.findUnique({
+      where: { patientEmail: normalizedEmail },
+    }),
+    getTreatmentPlan(normalizedEmail),
+    prisma.appointment.findMany({
+      where: { doctorId, email: normalizedEmail },
+      include: { service: true, doctor: true },
+      take: 100,
+      orderBy: [{ date: "desc" }, { time: "desc" }],
+    }),
+    prisma.visitCareSummary.findMany({
+      where: { patientEmail: normalizedEmail },
+      include: { doctor: true, service: true, prescriptions: true },
+      take: 100,
+      orderBy: { visitDate: "desc" },
+    }),
+  ]);
+
+  const latestAppointment = appointments[0];
+  const patient = {
+    id: patientUser?.id,
+    email: normalizedEmail,
+    name: patientUser?.name ?? latestAppointment?.patientName ?? normalizedEmail,
+    phone: patientUser?.phone ?? intakeForm?.phone ?? latestAppointment?.phone ?? "",
+    hasAccount: Boolean(patientUser),
+  };
+
+  return {
+    patient,
+    intakeForm,
+    treatmentPlan,
+    appointments,
+    careSummaries,
+  };
+}
+
+export async function upsertDoctorToothRecords(
+  doctorId: string,
+  patientEmail: string,
+  teeth: Array<{
+    toothNumber: number;
+    status: string;
+    label?: string;
+    condition: string;
+    proposedTreatment: string;
+    phaseOrder?: number | null;
+    xrayNote?: string | null;
+  }>
+) {
+  const normalizedEmail = patientEmail.trim().toLowerCase();
+  await assertDoctorPatientRelation(doctorId, normalizedEmail);
+
+  const patientUser = await prisma.user.findUnique({
+    where: { email: normalizedEmail },
+    select: { email: true },
+  });
+  if (!patientUser) {
+    throw new ClinicError("invalid_reference");
+  }
+
+  return await prisma.$transaction(async (tx) => {
+    let plan = await tx.treatmentPlan.findUnique({
+      where: { patientEmail: normalizedEmail },
+      select: { id: true },
+    });
+
+    if (!plan) {
+      plan = await tx.treatmentPlan.create({
+        data: {
+          patientEmail: normalizedEmail,
+          doctorId,
+          status: "proposed",
+        },
+        select: { id: true },
+      });
+    }
+
+    await Promise.all(
+      teeth.map((t) => {
+        const resolvedLabel =
+          t.label?.trim() || fdiToothLabels[t.toothNumber] || `Tooth #${t.toothNumber}`;
+        const xrayNote = t.xrayNote?.trim() || null;
+        return tx.toothRecord.upsert({
+          where: {
+            treatmentPlanId_toothNumber: {
+              treatmentPlanId: plan.id,
+              toothNumber: t.toothNumber,
+            },
+          },
+          update: {
+            label: resolvedLabel,
+            status: t.status,
+            condition: t.condition.trim(),
+            proposedTreatment: t.proposedTreatment.trim(),
+            phaseOrder: t.phaseOrder ?? null,
+            xrayNote,
+          },
+          create: {
+            treatmentPlanId: plan.id,
+            toothNumber: t.toothNumber,
+            label: resolvedLabel,
+            status: t.status,
+            condition: t.condition.trim(),
+            proposedTreatment: t.proposedTreatment.trim(),
+            phaseOrder: t.phaseOrder ?? null,
+            xrayNote,
+          },
+        });
+      })
+    );
+
+    return (await tx.treatmentPlan.findUnique({
+      where: { id: plan.id },
+      include: {
+        doctor: true,
+        teeth: { orderBy: { toothNumber: "asc" } },
+        phases: {
+          include: { service: true, scheduledAppointment: true },
+          orderBy: { order: "asc" },
+        },
+      },
+    }))!;
+  });
+}
+
+export async function upsertDoctorTreatmentPlan(
+  doctorId: string,
+  patientEmail: string,
+  phases: Array<{
+    id?: string;
+    order: number;
+    priority: string;
+    title: string;
+    description: string;
+    toothNumber?: number | null;
+    serviceId: string;
+    durationMinutes: number;
+    totalFeeEgp: number;
+    outOfPocketEgp: number;
+    insuranceScaffoldNote?: string | null;
+  }>
+) {
+  const normalizedEmail = patientEmail.trim().toLowerCase();
+  await assertDoctorPatientRelation(doctorId, normalizedEmail);
+
+  const patientUser = await prisma.user.findUnique({
+    where: { email: normalizedEmail },
+    select: { email: true },
+  });
+  if (!patientUser) {
+    throw new ClinicError("invalid_reference");
+  }
+
+  const uniqueServiceIds = Array.from(new Set(phases.map((p) => p.serviceId)));
+  if (uniqueServiceIds.length > 0) {
+    const services = await prisma.service.findMany({
+      where: { id: { in: uniqueServiceIds } },
+      select: { id: true },
+      take: 100,
+    });
+    if (services.length !== uniqueServiceIds.length) {
+      throw new ClinicError("invalid_reference");
+    }
+  }
+
+  return await prisma.$transaction(async (tx) => {
+    const existing = await tx.treatmentPlan.findUnique({
+      where: { patientEmail: normalizedEmail },
+      include: {
+        phases: {
+          include: {
+            _count: { select: { invoiceLineItems: true } },
+          },
+        },
+      },
+    });
+
+    let planId: string;
+    let approvalReset = false;
+
+    if (!existing) {
+      const created = await tx.treatmentPlan.create({
+        data: {
+          patientEmail: normalizedEmail,
+          doctorId,
+          status: "proposed",
+        },
+        select: { id: true },
+      });
+      planId = created.id;
+
+      if (phases.length > 0) {
+        await tx.treatmentPhase.createMany({
+          data: phases.map((ph) => ({
+            treatmentPlanId: planId,
+            order: ph.order,
+            priority: ph.priority,
+            title: ph.title.trim(),
+            description: ph.description.trim(),
+            toothNumber: ph.toothNumber ?? null,
+            serviceId: ph.serviceId,
+            durationMinutes: ph.durationMinutes,
+            totalFeeEgp: ph.totalFeeEgp,
+            outOfPocketEgp: ph.outOfPocketEgp,
+            insuranceScaffoldNote: ph.insuranceScaffoldNote?.trim() || null,
+          })),
+        });
+      }
+    } else {
+      planId = existing.id;
+      const existingMap = new Map(existing.phases.map((ph) => [ph.id, ph]));
+
+      for (const ph of phases) {
+        if (ph.id && !existingMap.has(ph.id)) {
+          throw new ClinicError("invalid_reference");
+        }
+      }
+
+      const keptIds = new Set(phases.map((ph) => ph.id).filter((id): id is string => Boolean(id)));
+      const removedPhases = existing.phases.filter((ph) => !keptIds.has(ph.id));
+
+      if (removedPhases.some((ph) => ph._count.invoiceLineItems > 0)) {
+        throw new ClinicError("phase_invoiced");
+      }
+
+      if (removedPhases.length > 0) {
+        await tx.treatmentPhase.deleteMany({
+          where: { id: { in: removedPhases.map((ph) => ph.id) } },
+        });
+      }
+
+      const phasesToUpdate = phases.filter((ph): ph is typeof ph & { id: string } => Boolean(ph.id));
+      const phasesToCreate = phases.filter((ph) => !ph.id);
+
+      await Promise.all(
+        phasesToUpdate.map((ph) =>
+          tx.treatmentPhase.update({
+            where: { id: ph.id },
+            data: {
+              order: ph.order,
+              priority: ph.priority,
+              title: ph.title.trim(),
+              description: ph.description.trim(),
+              toothNumber: ph.toothNumber ?? null,
+              serviceId: ph.serviceId,
+              durationMinutes: ph.durationMinutes,
+              totalFeeEgp: ph.totalFeeEgp,
+              outOfPocketEgp: ph.outOfPocketEgp,
+              insuranceScaffoldNote: ph.insuranceScaffoldNote?.trim() || null,
+            },
+          })
+        )
+      );
+
+      if (phasesToCreate.length > 0) {
+        await tx.treatmentPhase.createMany({
+          data: phasesToCreate.map((ph) => ({
+            treatmentPlanId: planId,
+            order: ph.order,
+            priority: ph.priority,
+            title: ph.title.trim(),
+            description: ph.description.trim(),
+            toothNumber: ph.toothNumber ?? null,
+            serviceId: ph.serviceId,
+            durationMinutes: ph.durationMinutes,
+            totalFeeEgp: ph.totalFeeEgp,
+            outOfPocketEgp: ph.outOfPocketEgp,
+            insuranceScaffoldNote: ph.insuranceScaffoldNote?.trim() || null,
+          })),
+        });
+      }
+
+      approvalReset = existing.status === "approved";
+      if (approvalReset) {
+        await tx.treatmentPlan.update({
+          where: { id: planId },
+          data: {
+            status: "proposed",
+            signatureDataUrl: null,
+            signedByName: null,
+            approvedAt: null,
+          },
+        });
+      }
+    }
+
+    const plan = (await tx.treatmentPlan.findUnique({
+      where: { id: planId },
+      include: {
+        doctor: true,
+        teeth: { orderBy: { toothNumber: "asc" } },
+        phases: {
+          include: { service: true, scheduledAppointment: true },
+          orderBy: { order: "asc" },
+        },
+      },
+    }))!;
+
+    return { plan, approvalReset };
+  });
+}
+
+export async function createDoctorVisitCare(
+  doctorId: string,
+  patientEmail: string,
+  input: {
+    appointmentId: string;
+    whatWasDone: string;
+    postOpInstructions: string[];
+    prescriptions: Array<{
+      medication: string;
+      dosage: string;
+      frequency: string;
+      durationDays: number;
+      instructions: string;
+    }>;
+  }
+) {
+  const normalizedEmail = patientEmail.trim().toLowerCase();
+  await assertDoctorPatientRelation(doctorId, normalizedEmail);
+
+  return await prisma.$transaction(async (tx) => {
+    const appointment = await tx.appointment.findUnique({
+      where: { id: input.appointmentId },
+    });
+    if (!appointment) {
+      throw new ClinicError("appointment_not_found");
+    }
+    if (appointment.doctorId !== doctorId) {
+      throw new ClinicForbiddenError();
+    }
+    if (appointment.email.toLowerCase() !== normalizedEmail) {
+      throw new ClinicError("appointment_not_found");
+    }
+    if (appointment.status !== "in_progress" && appointment.status !== "completed") {
+      throw new ClinicError("invalid_transition");
+    }
+
+    const patientUser = await tx.user.findUnique({
+      where: { email: normalizedEmail },
+      select: { email: true },
+    });
+    if (!patientUser) {
+      throw new ClinicError("invalid_reference");
+    }
+
+    return await tx.visitCareSummary.create({
+      data: {
+        patientEmail: normalizedEmail,
+        appointmentId: appointment.id,
+        visitDate: appointment.date,
+        doctorId,
+        serviceId: appointment.serviceId,
+        whatWasDone: input.whatWasDone.trim(),
+        postOpInstructions: input.postOpInstructions.map((line) => line.trim()).filter(Boolean),
+        prescriptions: {
+          create: input.prescriptions.map((rx) => ({
+            medication: rx.medication.trim(),
+            dosage: rx.dosage.trim(),
+            frequency: rx.frequency.trim(),
+            durationDays: rx.durationDays,
+            instructions: rx.instructions.trim(),
+          })),
+        },
+      },
+      include: { doctor: true, service: true, prescriptions: true },
+    });
+  });
+}
+
+// ==========================================
+// 11. Receptionist Front-Desk & Billing Workflows
+// ==========================================
+
+export async function getReceptionistAppointments(filter?: {
+  doctorId?: string;
+  date?: string;
+  fromDate?: string;
+  toDate?: string;
+  status?: string;
+}) {
+  const dateFilter = filter?.date
+    ? filter.date
+    : filter?.fromDate || filter?.toDate
+    ? {
+        ...(filter?.fromDate ? { gte: filter.fromDate } : {}),
+        ...(filter?.toDate ? { lte: filter.toDate } : {}),
+      }
+    : undefined;
+
+  const appointments = await prisma.appointment.findMany({
+    where: {
+      ...(filter?.doctorId ? { doctorId: filter.doctorId } : {}),
+      ...(dateFilter ? { date: dateFilter } : {}),
+      ...(filter?.status ? { status: filter.status } : {}),
+    },
+    include: { service: true, doctor: true },
+    take: 200,
+    orderBy: [{ date: "asc" }, { time: "asc" }],
+  });
+
+  const alertsByEmail = await loadPatientAlertsByEmail(appointments.map((a) => a.email));
+
+  return { appointments, alertsByEmail };
+}
+
+export async function getReceptionistPatients(query?: string) {
+  const q = query?.trim() ?? "";
+
+  const [users, apptsForDirectory] = await Promise.all([
+    prisma.user.findMany({
+      where: {
+        role: "patient",
+        ...(q
+          ? {
+              OR: [
+                { name: { contains: q, mode: "insensitive" } },
+                { email: { contains: q, mode: "insensitive" } },
+                { phone: { contains: q, mode: "insensitive" } },
+              ],
+            }
+          : {}),
+      },
+      select: { id: true, name: true, email: true, phone: true, status: true, createdAt: true },
+      take: 200,
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.appointment.findMany({
+      where: q
+        ? {
+            OR: [
+              { patientName: { contains: q, mode: "insensitive" } },
+              { email: { contains: q, mode: "insensitive" } },
+              { phone: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : undefined,
+      select: { email: true, patientName: true, phone: true },
+      take: 200,
+      orderBy: [{ date: "desc" }, { time: "desc" }],
+    }),
+  ]);
+
+  const directoryMap = new Map<
+    string,
+    { id?: string; email: string; name: string; phone: string; hasAccount: boolean }
+  >();
+
+  for (const user of users) {
+    const email = user.email.trim().toLowerCase();
+    directoryMap.set(email, {
+      id: user.id,
+      email,
+      name: user.name,
+      phone: user.phone ?? "",
+      hasAccount: true,
+    });
+  }
+
+  for (const appt of apptsForDirectory) {
+    const email = appt.email.trim().toLowerCase();
+    if (!directoryMap.has(email)) {
+      directoryMap.set(email, {
+        email,
+        name: appt.patientName,
+        phone: appt.phone,
+        hasAccount: false,
+      });
+    }
+  }
+
+  const emails = Array.from(directoryMap.keys()).slice(0, 200);
+  if (emails.length === 0) {
+    return { patients: [] };
+  }
+
+  const [alertsByEmail, patientAppointments, patientInvoices] = await Promise.all([
+    loadPatientAlertsByEmail(emails),
+    prisma.appointment.findMany({
+      where: { email: { in: emails } },
+      select: {
+        id: true,
+        email: true,
+        date: true,
+        time: true,
+        status: true,
+        doctorId: true,
+        serviceId: true,
+      },
+      take: 500,
+      orderBy: [{ date: "asc" }, { time: "asc" }],
+    }),
+    prisma.patientInvoice.findMany({
+      where: { patientEmail: { in: emails } },
+      select: { id: true, patientEmail: true, status: true, balanceEgp: true },
+      take: 500,
+    }),
+  ]);
+
+  const apptsByEmail = new Map<string, typeof patientAppointments>();
+  for (const appt of patientAppointments) {
+    const key = appt.email.toLowerCase();
+    const list = apptsByEmail.get(key) ?? [];
+    list.push(appt);
+    apptsByEmail.set(key, list);
+  }
+
+  const invoicesByEmail = new Map<string, typeof patientInvoices>();
+  for (const inv of patientInvoices) {
+    const key = inv.patientEmail.toLowerCase();
+    const list = invoicesByEmail.get(key) ?? [];
+    list.push(inv);
+    invoicesByEmail.set(key, list);
+  }
+
+  const nowMs = Date.now();
+  const patients = emails.map((email) => {
+    const base = directoryMap.get(email)!;
+    const appts = apptsByEmail.get(email) ?? [];
+    const invoices = invoicesByEmail.get(email) ?? [];
+
+    const nextVisit =
+      appts.find(
+        (a) =>
+          (ACTIVE_APPOINTMENT_STATUSES as readonly string[]).includes(a.status) &&
+          clinicInstant(a.date, a.time) >= nowMs
+      ) ?? null;
+
+    const pastCandidates = appts.filter(
+      (a) =>
+        a.status === "completed" ||
+        (a.status !== "cancelled" && clinicInstant(a.date, a.time) < nowMs)
+    );
+    const latestVisit = pastCandidates.length > 0 ? pastCandidates[pastCandidates.length - 1] : null;
+
+    const unpaidInvoices = invoices.filter((inv) => inv.status === "balance_due");
+    const unpaidBalanceEgp = unpaidInvoices.reduce((sum, inv) => sum + inv.balanceEgp, 0);
+
+    return {
+      ...base,
+      intakeStatus: alertsByEmail[email] ?? {
+        hasIntake: false,
+        consentSigned: false,
+        hasMedicalAlert: false,
+        conditions: [],
+        allergies: [],
+        medications: "",
+      },
+      latestVisit: latestVisit
+        ? {
+            id: latestVisit.id,
+            date: latestVisit.date,
+            time: latestVisit.time,
+            status: latestVisit.status,
+            doctorId: latestVisit.doctorId,
+            serviceId: latestVisit.serviceId,
+          }
+        : null,
+      nextVisit: nextVisit
+        ? {
+            id: nextVisit.id,
+            date: nextVisit.date,
+            time: nextVisit.time,
+            status: nextVisit.status,
+            doctorId: nextVisit.doctorId,
+            serviceId: nextVisit.serviceId,
+          }
+        : null,
+      unpaidBalanceEgp,
+      unpaidInvoiceCount: unpaidInvoices.length,
+    };
+  });
+
+  return { patients };
+}
+
+export async function getReceptionistBillingData(filter?: {
+  patientEmail?: string;
+  status?: string;
+}) {
+  const invoices = await prisma.patientInvoice.findMany({
+    where: {
+      ...(filter?.patientEmail ? { patientEmail: filter.patientEmail.trim().toLowerCase() } : {}),
+      ...(filter?.status ? { status: filter.status } : {}),
+    },
+    include: {
+      doctor: true,
+      items: true,
+      user: { select: { name: true, email: true } },
+    },
+    take: 200,
+    orderBy: [{ issuedDate: "desc" }, { createdAt: "desc" }],
+  });
+
+  const patientNamesByEmail: Record<string, string> = {};
+  for (const inv of invoices) {
+    if (inv.user?.name) {
+      patientNamesByEmail[inv.patientEmail.toLowerCase()] = inv.user.name;
+    }
+  }
+
+  return { invoices, patientNamesByEmail };
+}
+
+export async function createReceptionistInvoice(input: {
+  patientEmail: string;
+  doctorId?: string;
+  appointmentId?: string;
+  issuedDate?: string;
+  nextInstallmentDate?: string;
+  items: Array<{
+    treatmentPhaseId?: string;
+    procedure: string;
+    tooth?: string | null;
+    feeEgp: number;
+  }>;
+}) {
+  const normalizedEmail = input.patientEmail.trim().toLowerCase();
+
+  return await prisma.$transaction(async (tx) => {
+    const patientUser = await tx.user.findUnique({
+      where: { email: normalizedEmail },
+      select: { email: true },
+    });
+    if (!patientUser) {
+      throw new ClinicError("invalid_reference");
+    }
+
+    let apptDoctorId: string | undefined;
+    if (input.appointmentId) {
+      const appt = await tx.appointment.findUnique({
+        where: { id: input.appointmentId },
+        select: { id: true, email: true, doctorId: true },
+      });
+      if (!appt || appt.email.toLowerCase() !== normalizedEmail) {
+        throw new ClinicError("invalid_reference");
+      }
+      apptDoctorId = appt.doctorId;
+    }
+
+    let resolvedDoctorId = input.doctorId;
+    if (resolvedDoctorId) {
+      const doc = await tx.doctor.findUnique({
+        where: { id: resolvedDoctorId },
+        select: { id: true },
+      });
+      if (!doc) {
+        throw new ClinicError("invalid_reference");
+      }
+    } else if (apptDoctorId) {
+      resolvedDoctorId = apptDoctorId;
+    } else {
+      const [plan, latestAppt, fallbackDoc] = await Promise.all([
+        tx.treatmentPlan.findUnique({
+          where: { patientEmail: normalizedEmail },
+          select: { doctorId: true },
+        }),
+        tx.appointment.findFirst({
+          where: { email: normalizedEmail },
+          orderBy: [{ date: "desc" }, { time: "desc" }],
+          select: { doctorId: true },
+        }),
+        tx.doctor.findFirst({
+          where: { status: "active" },
+          select: { id: true },
+        }),
+      ]);
+      resolvedDoctorId = plan?.doctorId ?? latestAppt?.doctorId ?? fallbackDoc?.id;
+      if (!resolvedDoctorId) {
+        throw new ClinicError("invalid_reference");
+      }
+    }
+
+    const phaseIds = Array.from(
+      new Set(
+        input.items
+          .map((item) => item.treatmentPhaseId)
+          .filter((id): id is string => Boolean(id))
+      )
+    );
+    if (phaseIds.length > 0) {
+      const validPhases = await tx.treatmentPhase.findMany({
+        where: {
+          id: { in: phaseIds },
+          treatmentPlan: { patientEmail: normalizedEmail },
+        },
+        select: { id: true },
+        take: 50,
+      });
+      if (validPhases.length !== phaseIds.length) {
+        throw new ClinicError("invalid_reference");
+      }
+    }
+
+    const totalFeeEgp = input.items.reduce((sum, item) => sum + item.feeEgp, 0);
+    const issuedDate = input.issuedDate || new Date().toISOString().slice(0, 10);
+
+    return await tx.patientInvoice.create({
+      data: {
+        patientEmail: normalizedEmail,
+        appointmentId: input.appointmentId ?? null,
+        issuedDate,
+        doctorId: resolvedDoctorId,
+        totalFeeEgp,
+        paidAmountEgp: 0,
+        balanceEgp: totalFeeEgp,
+        status: "balance_due",
+        nextInstallmentDate: input.nextInstallmentDate ?? null,
+        items: {
+          create: input.items.map((item) => ({
+            treatmentPhaseId: item.treatmentPhaseId ?? null,
+            procedure: item.procedure.trim(),
+            tooth: item.tooth?.trim() || null,
+            feeEgp: item.feeEgp,
+          })),
+        },
+      },
+      include: { doctor: true, items: true },
+    });
+  });
+}
+
+export async function updateReceptionistInvoice(
+  invoiceId: string,
+  action:
+    | { action: "record_payment"; paymentMethod: "cash" | "card" | "other" }
+    | { action: "void" }
+) {
+  return await prisma.$transaction(async (tx) => {
+    const existing = await tx.patientInvoice.findUnique({ where: { id: invoiceId } });
+    if (!existing) {
+      throw new ClinicError("invoice_not_found");
+    }
+
+    if (existing.status === "paid") {
+      throw new ClinicError(
+        action.action === "record_payment" ? "already_paid" : "invalid_transition"
+      );
+    }
+
+    if (existing.status !== "balance_due") {
+      throw new ClinicError("invalid_transition");
+    }
+
+    if (action.action === "void") {
+      const r = await tx.patientInvoice.updateMany({
+        where: { id: invoiceId, status: "balance_due" },
+        data: {
+          status: "void",
+          voidedAt: new Date(),
+        },
+      });
+      if (r.count === 0) {
+        throw new ClinicError("invalid_transition");
+      }
+    } else {
+      const receiptNumber = `REC-${Date.now().toString().slice(-6)}`;
+      const r = await tx.patientInvoice.updateMany({
+        where: { id: invoiceId, status: "balance_due" },
+        data: {
+          paidAmountEgp: existing.totalFeeEgp,
+          balanceEgp: 0,
+          status: "paid",
+          paymentMethod: action.paymentMethod,
+          receiptNumber,
+          paidAt: new Date(),
+        },
+      });
+      if (r.count === 0) {
+        const latest = await tx.patientInvoice.findUnique({ where: { id: invoiceId } });
+        if (latest?.status === "paid") {
+          throw new ClinicError("already_paid");
+        }
+        throw new ClinicError("invalid_transition");
+      }
+    }
+
+    return (await tx.patientInvoice.findUnique({
+      where: { id: invoiceId },
+      include: { doctor: true, items: true },
+    }))!;
+  });
+}
+

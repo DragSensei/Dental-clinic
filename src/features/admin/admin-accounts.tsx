@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { ArrowRight, Plus, Search, ShieldCheck, Stethoscope, User, X } from "lucide-react";
+import { ArrowRight, Plus, Search, ShieldCheck, Stethoscope, User, UserCheck, X } from "lucide-react";
 import type { Account, AccountRole, AccountStatus } from "@/data/mock/catalog";
 import { useClinic } from "@/data/use-clinic";
 import { useI18n } from "@/i18n/locale-provider";
@@ -26,6 +26,10 @@ function RoleBadge({ role }: { role: AccountRole }) {
     admin: {
       label: t.admin.accounts.roleAdmin,
       Icon: ShieldCheck,
+    },
+    receptionist: {
+      label: t.admin.accounts.roleReceptionist,
+      Icon: UserCheck,
     },
   };
   const config = configs[role] ?? configs.patient;
@@ -103,6 +107,7 @@ export function Accounts({ initialRole = "all" }: { initialRole?: "all" | Accoun
   const rolePills = useMemo(() => [
     { id: "all", label: t.admin.accounts.roleAll, count: allAccounts.length },
     { id: "doctor", label: t.admin.accounts.roleDoctor, count: allAccounts.filter((a) => a.role === "doctor").length },
+    { id: "receptionist", label: t.admin.accounts.roleReceptionist, count: allAccounts.filter((a) => a.role === "receptionist").length },
     { id: "patient", label: t.admin.accounts.rolePatient, count: allAccounts.filter((a) => a.role === "patient").length },
     { id: "admin", label: t.admin.accounts.roleAdmin, count: allAccounts.filter((a) => a.role === "admin").length },
   ], [allAccounts, t]);
@@ -163,6 +168,7 @@ export function Accounts({ initialRole = "all" }: { initialRole?: "all" | Accoun
             options={[
               { value: "all", label: t.admin.accounts.roleAll },
               { value: "doctor", label: t.admin.accounts.roleDoctor },
+              { value: "receptionist", label: t.admin.accounts.roleReceptionist },
               { value: "patient", label: t.admin.accounts.rolePatient },
               { value: "admin", label: t.admin.accounts.roleAdmin },
             ]}

@@ -236,6 +236,7 @@ export type PrescriptionItem = {
 export type VisitCareSummary = {
   id: string;
   patientEmail: string;
+  appointmentId?: string;
   visitDate: string;
   doctorId: string;
   serviceId: string;
@@ -246,6 +247,7 @@ export type VisitCareSummary = {
 
 export type InvoiceLineItem = {
   id: string;
+  treatmentPhaseId?: string;
   procedure: string;
   tooth?: string;
   feeEgp: number;
@@ -254,18 +256,28 @@ export type InvoiceLineItem = {
 export type PatientInvoice = {
   id: string;
   patientEmail: string;
+  appointmentId?: string;
   issuedDate: string;
   doctorId: string;
   items: readonly InvoiceLineItem[];
   totalFeeEgp: number;
   paidAmountEgp: number;
   balanceEgp: number;
-  status: "balance_due" | "paid";
+  status: "balance_due" | "paid" | "void";
   nextInstallmentDate?: string;
-  paymentMethod?: "card" | "apple_pay" | "google_pay" | "mobile_wallet";
+  paymentMethod?: "card" | "cash" | "other" | "apple_pay" | "google_pay" | "mobile_wallet";
   receiptNumber?: string;
   paidAt?: string;
+  voidedAt?: string;
 };
+
+export type AppointmentStatus =
+  | "confirmed"
+  | "checked_in"
+  | "in_progress"
+  | "completed"
+  | "no_show"
+  | "cancelled";
 
 export type Appointment = {
   id: string;
@@ -276,9 +288,12 @@ export type Appointment = {
   patientName: string;
   email: string;
   phone: string;
-  status: "confirmed" | "cancelled";
+  status: AppointmentStatus;
   note?: string;
   attendanceConfirmed?: boolean;
+  checkedInAt?: string;
+  startedAt?: string;
+  completedAt?: string;
   calendarSynced?: boolean;
   googleEventId?: string;
   reasonCategory?: VisitReasonCategory;
@@ -286,7 +301,7 @@ export type Appointment = {
 
 export type BookingDetails = Omit<Appointment, "id" | "status">;
 
-export type AccountRole = "doctor" | "patient" | "admin";
+export type AccountRole = "doctor" | "patient" | "admin" | "receptionist";
 export type AccountStatus = "active" | "inactive";
 
 export type Account = {
@@ -669,6 +684,16 @@ export const doctors: readonly Doctor[] = Object.freeze(demoClinic.team.map((nam
   });
 }));
 
+export const demoReceptionistAccount: Account = Object.freeze({
+  id: "account-rec-1",
+  name: "Nadia Mansour",
+  email: "receptionist@bluehaven.example",
+  phone: "+20 00 0000 0010",
+  role: "receptionist",
+  status: "active",
+  createdAt: "2026-02-01",
+});
+
 export const demoAccounts: readonly Account[] = Object.freeze([
   {
     id: "account-admin-1",
@@ -679,6 +704,7 @@ export const demoAccounts: readonly Account[] = Object.freeze([
     status: "active",
     createdAt: "2026-01-10",
   },
+  demoReceptionistAccount,
   ...doctors.map((doc, idx) => ({
     id: `account-doc-${doc.id}`,
     name: doc.name,
@@ -721,7 +747,7 @@ export const demoAccounts: readonly Account[] = Object.freeze([
 ]);
 
 // FDI 32-teeth catalog generator
-const fdiToothLabels: Record<number, string> = {
+export const fdiToothLabels: Record<number, string> = {
   18: "Upper Right 3rd Molar (Wisdom)",
   17: "Upper Right 2nd Molar",
   16: "Upper Right 1st Molar",

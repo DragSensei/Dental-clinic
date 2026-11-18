@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowRight, ShieldCheck, Sparkles } from "lucide-react";
 import type { ErrorKey } from "@/i18n/dictionaries";
 import { useI18n } from "@/i18n/locale-provider";
@@ -29,6 +28,51 @@ export type DemoAccount = {
   role?: AccountRole;
 };
 
+type DemoRole = "admin" | "doctor" | "receptionist" | "patient";
+
+const DEMO_ROLES: readonly {
+  role: DemoRole;
+  labelKey: "demoRoleAdmin" | "demoRoleDoctor" | "demoRoleReceptionist" | "demoRolePatient";
+}[] = [
+  { role: "admin", labelKey: "demoRoleAdmin" },
+  { role: "doctor", labelKey: "demoRoleDoctor" },
+  { role: "receptionist", labelKey: "demoRoleReceptionist" },
+  { role: "patient", labelKey: "demoRolePatient" },
+];
+
+function DemoQuickAccessPanel({
+  onSelectRole,
+}: {
+  onSelectRole: (role: DemoRole) => void;
+}) {
+  const { t } = useI18n();
+  const copy = t.admin.gate;
+  if (process.env.NEXT_PUBLIC_DEMO_MODE !== "true") {
+    return null;
+  }
+  return (
+    <div className="mt-4 border-t border-border pt-3">
+      <p className="mb-2 text-center text-xs font-medium text-muted-foreground">
+        {copy.demoAccessTitle}
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        {DEMO_ROLES.map((item) => (
+          <Button
+            key={item.role}
+            type="button"
+            variant="outline"
+            size="default"
+            onClick={() => onSelectRole(item.role)}
+            className="min-h-11 rounded-xl border-primary/40 text-sm font-semibold text-foreground shadow-xs hover:bg-secondary"
+          >
+            {copy[item.labelKey]}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function AdminDemoGate({
   onSignUp,
   onSignIn,
@@ -37,8 +81,7 @@ export function AdminDemoGate({
   onSignUp?: (account: DemoAccount) => void;
   onSignIn?: (email: string, role?: AccountRole) => void;
 } = {}) {
-  const router = useRouter();
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const copy = t.admin.gate;
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [error, setError] = useState<ErrorKey | "">("");
@@ -57,11 +100,10 @@ export function AdminDemoGate({
         setError(status && status >= 500 ? "submit_failed" : "login_invalid");
         return;
       }
-      router.refresh();
       const sessionRes = await authClient.getSession();
       const role = (sessionRes?.data?.user as { role?: AccountRole } | undefined)?.role || "patient";
       onSignIn?.(email, role);
-      router.replace(getDashboardRoute(role));
+      window.location.assign(getDashboardRoute(role));
     } catch {
       setError("submit_failed");
     }
@@ -92,15 +134,14 @@ export function AdminDemoGate({
         setError(status && status >= 500 ? "submit_failed" : "signup_duplicate");
         return;
       }
-      router.refresh();
       onSignUp?.({ email, role: "patient", ...(name ? { name } : {}) });
-      router.replace(getDashboardRoute("patient"));
+      window.location.assign(getDashboardRoute("patient"));
     } catch {
       setError("submit_failed");
     }
   }
 
-  async function handleDemoLogin(role: "admin" | "doctor" | "patient") {
+  async function handleDemoLogin(role: DemoRole) {
     setError("");
     try {
       const res = await fetch("/api/dev/demo-login", {
@@ -217,10 +258,10 @@ export function AdminDemoGate({
 
                       {error && (
                         <AlertErrorWithEverything
-                          title={locale === "ar" ? "خطأ في تسجيل الدخول" : "Authentication Error"}
+                          title={copy.loginErrorTitle}
                           description={t.errors[error]}
                           onDismiss={() => setError("")}
-                          dismissLabel={locale === "ar" ? "إغلاق" : "Dismiss"}
+                          dismissLabel={copy.dismiss}
                           className="p-3 text-xs"
                         />
                       )}
@@ -236,7 +277,7 @@ export function AdminDemoGate({
                       <div className="relative my-2 flex items-center justify-center">
                         <div className="w-full border-t border-border" />
                         <span className="absolute bg-card px-2 text-[11px] uppercase tracking-wider text-muted-foreground">
-                          {locale === "ar" ? "أو" : "Or"}
+                          {copy.orDivider}
                         </span>
                       </div>
 
@@ -269,36 +310,10 @@ export function AdminDemoGate({
                             d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.36 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
                           />
                         </svg>
-                        <span>{locale === "ar" ? "المتابعة باستخدام Google" : "Continue with Google"}</span>
+                        <span>{copy.googleSignIn}</span>
                       </Button>
 
-                      {process.env.NEXT_PUBLIC_DEMO_MODE !== "false" && (
-                        <div className="mt-4 pt-3 border-t border-border">
-                          <p className="text-xs text-center font-medium text-muted-foreground mb-2">
-                            {locale === "ar" ? "تسجيل دخول تجريبي فوري بنقرة واحدة:" : "Quick Demo Access (Choose Role):"}
-                          </p>
-                          <div className="grid grid-cols-2 gap-2">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="default"
-                              onClick={() => handleDemoLogin("admin")}
-                              className="min-h-11 rounded-xl text-sm font-semibold text-foreground hover:bg-secondary border-primary/40 shadow-xs"
-                            >
-                              Admin
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="default"
-                              onClick={() => handleDemoLogin("patient")}
-                              className="min-h-11 rounded-xl text-sm font-semibold text-foreground hover:bg-secondary border-primary/40 shadow-xs"
-                            >
-                              Patient
-                            </Button>
-                          </div>
-                        </div>
-                      )}
+                      <DemoQuickAccessPanel onSelectRole={handleDemoLogin} />
                     </form>
                   </CardContent>
                 </div>
@@ -407,10 +422,10 @@ export function AdminDemoGate({
 
                       {error && (
                         <AlertErrorWithEverything
-                          title={locale === "ar" ? "خطأ في إنشاء الحساب" : "Registration Error"}
+                          title={copy.signupErrorTitle}
                           description={t.errors[error]}
                           onDismiss={() => setError("")}
-                          dismissLabel={locale === "ar" ? "إغلاق" : "Dismiss"}
+                          dismissLabel={copy.dismiss}
                           className="p-3 text-xs"
                         />
                       )}
@@ -422,33 +437,7 @@ export function AdminDemoGate({
                       >
                         {copy.createButton}
                       </Button>
-                      {process.env.NEXT_PUBLIC_DEMO_MODE !== "false" && (
-                        <div className="mt-4 pt-3 border-t border-border">
-                          <p className="text-xs text-center font-medium text-muted-foreground mb-2">
-                            {locale === "ar" ? "تسجيل دخول تجريبي فوري بنقرة واحدة:" : "Quick Demo Access (Choose Role):"}
-                          </p>
-                          <div className="grid grid-cols-2 gap-2">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="default"
-                              onClick={() => handleDemoLogin("admin")}
-                              className="min-h-11 rounded-xl text-sm font-semibold text-foreground hover:bg-secondary border-primary/40 shadow-xs"
-                            >
-                              Admin
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="default"
-                              onClick={() => handleDemoLogin("patient")}
-                              className="min-h-11 rounded-xl text-sm font-semibold text-foreground hover:bg-secondary border-primary/40 shadow-xs"
-                            >
-                              Patient
-                            </Button>
-                          </div>
-                        </div>
-                      )}
+                      <DemoQuickAccessPanel onSelectRole={handleDemoLogin} />
                     </form>
                   </CardContent>
                 </div>

@@ -10,20 +10,23 @@ export type SessionState = {
   isPending?: boolean;
 };
 
+const VALID_ROLES: readonly AccountRole[] = ["admin", "doctor", "receptionist", "patient"];
+
 /**
  * Resolves the appropriate dashboard route depending on the user's role.
- * Routes patient to /patient/overview.
  */
 export function getDashboardRoute(role?: AccountRole | string | null): string {
   switch (role) {
     case "admin":
       return "/admin/overview";
     case "doctor":
-      return "/admin/overview";
+      return "/doctor/overview";
+    case "receptionist":
+      return "/receptionist/overview";
     case "patient":
       return "/patient/overview";
     default:
-      return "/admin/overview";
+      return "/login";
   }
 }
 
@@ -48,7 +51,14 @@ export function useSession() {
   const isActive = Boolean(user && user.banned !== true && user.status !== "inactive");
 
   const email = isActive ? (user?.email as string) || null : null;
-  const role = isActive ? (user?.role as AccountRole) || (email ? "patient" : null) : null;
+  const rawRole = typeof user?.role === "string" ? user.role : null;
+  const role: AccountRole | null = isActive
+    ? VALID_ROLES.includes(rawRole as AccountRole)
+      ? (rawRole as AccountRole)
+      : email
+        ? "patient"
+        : null
+    : null;
   const name = isActive ? (user?.name as string) || null : null;
   const dashboardRoute = getDashboardRoute(role);
 

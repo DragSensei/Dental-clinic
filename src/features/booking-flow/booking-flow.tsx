@@ -3,8 +3,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock3, Sparkles, Stethoscope, UserCheck } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ArrowLeft, ArrowRight, CalendarCheck2, CalendarDays, CalendarPlus, Check, Clock3, ExternalLink, Sparkles, Stethoscope, UserCheck } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  fetchGoogleCalendarStatus,
+  type CalendarGoogleStatus,
+} from "@/components/shared/clinic-big-calendar";
 import { useClinic } from "@/data/use-clinic";
 import { useSession } from "@/data/use-session";
 import {
@@ -18,6 +23,8 @@ import { errorKeyFrom } from "@/i18n/errors";
 import { interpolate } from "@/i18n/format";
 import type { ErrorKey } from "@/i18n/dictionaries";
 import { useI18n } from "@/i18n/locale-provider";
+import { authClient } from "@/lib/auth-client";
+import { clinicInstant } from "@/lib/clinic-time";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 
 function focusBelowStickyHeader(element: HTMLElement | null) {
@@ -323,6 +330,7 @@ export function BookingFlow() {
         appointment={appointment}
         service={localizedService(service, locale).title}
         doctor={localizedDoctor(doctor, locale).name}
+        durationMinutes={service.durationMinutes}
         onRestart={() => {
           setAppointment(null);
           setServiceId(services[0]?.id ?? "");
@@ -358,8 +366,8 @@ export function BookingFlow() {
           <p className="mt-3 max-w-2xl leading-7 text-muted-foreground">{t.booking.lead}</p>
         </header>
 
-        {/* Subtle Shortcut Banner when Logged In */}
-        {isLoggedIn && (
+        {/* Subtle Shortcut Banner when Logged In, or Non-Blocking Google Reminder Prompt for Guests */}
+        {isLoggedIn ? (
           <aside
             aria-label="Signed-in Patient Shortcut"
             className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3.5 text-sm"
@@ -385,6 +393,40 @@ export function BookingFlow() {
             >
               {locale === "ar" ? "الانتقال لمواعيدي ←" : "Go to Patient Appointments →"}
             </Link>
+          </aside>
+        ) : (
+          <aside
+            aria-label={t.booking.guestGoogleBanner.title}
+            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 text-sm shadow-xs"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-subtle text-brand-primary">
+                <CalendarCheck2 aria-hidden="true" className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground">
+                  {t.booking.guestGoogleBanner.title}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t.booking.guestGoogleBanner.description}
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void authClient.signIn.social({
+                  provider: "google",
+                  callbackURL: "/patient/overview",
+                });
+              }}
+              className="min-h-11 shrink-0 rounded-xl px-3.5 text-xs font-semibold"
+            >
+              <CalendarPlus aria-hidden="true" className="me-1.5 size-4 text-primary" />
+              {t.booking.guestGoogleBanner.signInCta}
+            </Button>
           </aside>
         )}
 
@@ -865,22 +907,92 @@ function Review({
   );
 }
 
+function buildGoogleCalendarTemplateUrl(
+  appointment: Appointment,
+  service: string,
+  doctor: string,
+  durationMinutes: number
+): string {
+  const toGCal = (ms: number) =>
+    new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const startMs = clinicInstant(appointment.date, appointment.time);
+  const endMs = startMs + Math.max(15, durationMinutes) * 60_000;
+  const dates = `${toGCal(startMs)}/${toGCal(endMs)}`;
+  const details = `Appointment with ${doctor} at BlueHaven Dental Clinic (Ref #${appointment.id}).`;
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(
+    `Dental Appointment - ${service}`
+  )}&dates=${dates}&details=${encodeURIComponent(details)}&location=${encodeURIComponent(
+    "BlueHaven Dental Clinic, Makram Ebeid, Nasr City, Cairo"
+  )}`;
+}
+
 function Confirmation({
   appointment,
   service,
   doctor,
+  durationMinutes,
   onRestart,
 }: {
   appointment: Appointment;
   service: string;
   doctor: string;
+  durationMinutes: number;
   onRestart: () => void;
 }) {
   const { formatDate, formatTime, t } = useI18n();
+  const { isLoggedIn } = useSession();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const [googleStatus, setGoogleStatus] = useState<CalendarGoogleStatus>("disconnected");
+  const [connectingGoogle, setConnectingGoogle] = useState(false);
+  const [googleError, setGoogleError] = useState("");
+
   useEffect(() => {
     focusBelowStickyHeader(headingRef.current);
   }, []);
+
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    let active = true;
+    fetchGoogleCalendarStatus()
+      .then((connected) => {
+        if (active) setGoogleStatus(connected ? "connected" : "disconnected");
+      })
+      .catch(() => {
+        if (active) setGoogleStatus("error");
+      });
+    return () => {
+      active = false;
+    };
+  }, [isLoggedIn]);
+
+  const googleCalendarUrl = useMemo(
+    () => buildGoogleCalendarTemplateUrl(appointment, service, doctor, durationMinutes),
+    [appointment, service, doctor, durationMinutes]
+  );
+
+  const handleGoogleReminderAuth = async () => {
+    setGoogleError("");
+    setConnectingGoogle(true);
+    try {
+      const res = isLoggedIn
+        ? await authClient.linkSocial({
+            provider: "google",
+            callbackURL: "/patient/overview",
+          })
+        : await authClient.signIn.social({
+            provider: "google",
+            callbackURL: "/patient/overview",
+          });
+      if (res?.error) {
+        setGoogleError(t.booking.confirmation.googleConnectError);
+      }
+    } catch {
+      setGoogleError(t.booking.confirmation.googleConnectError);
+    } finally {
+      setConnectingGoogle(false);
+    }
+  };
+
   return (
     <main className="min-h-screen bg-background px-4 py-10 sm:px-8 sm:py-16">
       <section
@@ -915,6 +1027,69 @@ function Confirmation({
           <Info label={t.labels.email} value={appointment.email} />
           <Info label={t.labels.phone} value={appointment.phone} />
         </dl>
+
+        {/* Non-blocking Google Calendar Reminder Prompt + Direct Add */}
+        <div className="mt-6 space-y-3 rounded-2xl border border-primary/25 bg-brand-subtle/40 p-4 sm:p-5">
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-subtle text-brand-primary">
+              <CalendarCheck2 aria-hidden="true" className="size-5" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <h2 className="text-sm font-semibold text-foreground sm:text-base">
+                {t.booking.confirmation.googleReminderTitle}
+              </h2>
+              <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                {t.booking.confirmation.googleReminderDesc}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <a
+              href={googleCalendarUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants({
+                variant: "accent",
+                size: "sm",
+                className: "min-h-11 rounded-xl px-4 text-xs font-semibold",
+              })}
+            >
+              <ExternalLink aria-hidden="true" className="me-1.5 size-4" />
+              {t.booking.confirmation.addToGoogleCalendar}
+            </a>
+
+            {isLoggedIn && googleStatus === "connected" ? (
+              <Badge variant="success" className="min-h-9 px-3 text-xs">
+                <Check aria-hidden="true" className="size-3.5" />
+                {t.booking.confirmation.googleConnectedBadge}
+              </Badge>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={connectingGoogle}
+                onClick={handleGoogleReminderAuth}
+                className="min-h-11 rounded-xl px-4 text-xs font-semibold"
+              >
+                <CalendarPlus aria-hidden="true" className="me-1.5 size-4 text-primary" />
+                {isLoggedIn
+                  ? t.booking.confirmation.connectGoogleReminderCta
+                  : t.booking.confirmation.signInGoogleReminderCta}
+              </Button>
+            )}
+          </div>
+
+          {googleError && (
+            <AlertErrorWithEverything
+              description={googleError}
+              onDismiss={() => setGoogleError("")}
+              dismissLabel={t.patient.booking.dismiss}
+            />
+          )}
+        </div>
+
         <div className="mt-8 flex flex-wrap gap-3">
           <Button type="button" variant="outline" className="min-h-11" onClick={onRestart}>
             {t.booking.confirmation.startAnother}
