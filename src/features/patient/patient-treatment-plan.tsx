@@ -6,6 +6,7 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   AlertCircle,
   Calendar,
+  CalendarCheck2,
   Check,
   CheckCircle2,
   Clock,
@@ -19,7 +20,8 @@ import { hydratePatientData } from "@/data/clinic-repository";
 import { useClinic } from "@/data/use-clinic";
 import { useI18n } from "@/i18n/locale-provider";
 import { interpolate } from "@/i18n/format";
-import { localizedService } from "@/data/mock/localized-copy";
+import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
+import { findNextActivePatientAppointment } from "@/lib/clinic-view-filters";
 import type { ToothRecord, ToothStatus, TreatmentPhase } from "@/data/mock/catalog";
 import { cn } from "@/lib/utils";
 
@@ -85,6 +87,16 @@ export function PatientTreatmentPlan() {
   };
 
   const plan = clinic.findPatientTreatmentPlan(patientEmail);
+  const nextAppointment = useMemo(
+    () => findNextActivePatientAppointment(clinic.appointments, patientEmail),
+    [clinic.appointments, patientEmail]
+  );
+  const nextDoctor = nextAppointment
+    ? clinic.doctors.find((d) => d.id === nextAppointment.doctorId)
+    : undefined;
+  const nextDoctorName = nextDoctor
+    ? localizedDoctor(nextDoctor, locale).name
+    : "Dr. Clinician";
   const isHydrating = Boolean(signedInEmail) && !clinic.hydratedPatientEmails[normalizedEmail] && !plan;
 
   const teethMap = useMemo(() => {
@@ -179,21 +191,35 @@ export function PatientTreatmentPlan() {
             </p>
           </div>
           <Card className="rounded-3xl border border-dashed border-border p-10 text-center">
-            <Stethoscope aria-hidden="true" className="mx-auto mb-3 size-12 text-brand-primary opacity-60" />
+            {nextAppointment ? (
+              <CalendarCheck2 aria-hidden="true" className="mx-auto mb-3 size-12 text-brand-primary opacity-75" />
+            ) : (
+              <Stethoscope aria-hidden="true" className="mx-auto mb-3 size-12 text-brand-primary opacity-60" />
+            )}
             <h2 className="text-base font-semibold text-foreground">
-              {t.patient.treatment.emptyTitle}
+              {nextAppointment
+                ? t.patient.treatment.consultationBookedTitle
+                : t.patient.treatment.emptyTitle}
             </h2>
             <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground sm:text-sm">
-              {t.patient.treatment.emptyDesc}
+              {nextAppointment
+                ? interpolate(t.patient.treatment.consultationBookedDesc, {
+                    doctor: nextDoctorName,
+                    date: formatDate(nextAppointment.date, { month: "short", day: "numeric", year: "numeric" }),
+                    time: formatTime(nextAppointment.time),
+                  })
+                : t.patient.treatment.emptyDesc}
             </p>
             <Link
-              href="/patient/appointments?book=1"
+              href={nextAppointment ? "/patient/appointments" : "/patient/appointments?book=1"}
               className={buttonVariants({
-                variant: "accent",
-                className: "mt-5 min-h-11 rounded-xl px-5 text-xs font-semibold",
+                variant: nextAppointment ? "outline" : "accent",
+                className: "mx-auto mt-5 min-h-11 w-fit self-center rounded-xl px-5 text-xs font-semibold",
               })}
             >
-              {t.patient.treatment.bookConsultationCta}
+              {nextAppointment
+                ? t.patient.treatment.viewAppointmentCta
+                : t.patient.treatment.bookConsultationCta}
             </Link>
           </Card>
         </div>

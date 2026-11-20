@@ -174,9 +174,12 @@ export function DashboardSidebar({
                     onClick={onSignOut}
                     title={signOutLabel}
                     aria-label={signOutLabel}
-                    className="size-10 min-h-11 min-w-11 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+                    className="group/logout size-10 min-h-11 min-w-11 shrink-0 rounded-full border border-transparent text-muted-foreground transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-destructive/30 hover:bg-destructive/15 hover:text-destructive hover:shadow-xs active:translate-y-0 active:scale-95 dark:hover:border-destructive/40 dark:hover:bg-destructive/25 dark:hover:text-destructive"
                   >
-                    <LogOut aria-hidden="true" className="size-4 rtl:-scale-x-100" />
+                    <LogOut
+                      aria-hidden="true"
+                      className="size-4 transition-transform duration-200 ease-out group-hover/logout:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover/logout:-translate-x-0.5"
+                    />
                     <span className="sr-only">{signOutLabel}</span>
                   </Button>
                 )}
@@ -212,9 +215,12 @@ export function DashboardSidebar({
                     onClick={onSignOut}
                     title={signOutLabel}
                     aria-label={signOutLabel}
-                    className="shrink-0 rounded-lg text-muted-foreground hover:bg-background hover:text-foreground"
+                    className="group/logout shrink-0 rounded-xl border border-transparent text-muted-foreground transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-destructive/30 hover:bg-destructive/15 hover:text-destructive hover:shadow-xs active:translate-y-0 active:scale-95 dark:hover:border-destructive/40 dark:hover:bg-destructive/25 dark:hover:text-destructive"
                   >
-                    <LogOut aria-hidden="true" className="size-4 rtl:-scale-x-100" />
+                    <LogOut
+                      aria-hidden="true"
+                      className="size-4 transition-transform duration-200 ease-out group-hover/logout:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover/logout:-translate-x-0.5"
+                    />
                     <span className="sr-only">{signOutLabel}</span>
                   </Button>
                 )}

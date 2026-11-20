@@ -1,10 +1,12 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { MotionConfig, motion } from "motion/react";
 import {
   Calendar,
+  CalendarCheck2,
   Clock,
   CreditCard,
   FileText,
@@ -22,6 +24,7 @@ import { useClinic } from "@/data/use-clinic";
 import { useI18n } from "@/i18n/locale-provider";
 import { interpolate } from "@/i18n/format";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
+import { findNextActivePatientAppointment } from "@/lib/clinic-view-filters";
 import type { PatientInvoice, VisitCareSummary } from "@/data/mock/catalog";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +40,7 @@ import {
 } from "@/components/ui/table";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -68,6 +71,59 @@ const shortDateOpts: Intl.DateTimeFormatOptions = {
 // ============================================================================
 // Workflow #5: Part A — PatientCareView
 // ============================================================================
+
+function useNextConsultationDetails(patientEmail: string) {
+  const clinic = useClinic();
+  const { locale } = useI18n();
+  const nextAppointment = useMemo(
+    () => findNextActivePatientAppointment(clinic.appointments, patientEmail),
+    [clinic.appointments, patientEmail]
+  );
+  const nextDoctor = nextAppointment
+    ? clinic.doctors.find((d) => d.id === nextAppointment.doctorId)
+    : undefined;
+  const nextDoctorName = nextDoctor
+    ? localizedDoctor(nextDoctor, locale).name
+    : "Dr. Clinician";
+  return { nextAppointment, nextDoctorName };
+}
+
+function ConsultationAwareEmptyCard({
+  hasConsultation,
+  emptyIcon,
+  title,
+  description,
+  viewAppointmentLabel,
+}: {
+  hasConsultation: boolean;
+  emptyIcon: ReactNode;
+  title: string;
+  description: string;
+  viewAppointmentLabel: string;
+}) {
+  return (
+    <Card className="border-border bg-card p-8 text-center text-muted-foreground">
+      {hasConsultation ? (
+        <CalendarCheck2 aria-hidden="true" className="mx-auto mb-3 size-10 text-brand-primary opacity-75" />
+      ) : (
+        emptyIcon
+      )}
+      <p className="text-base font-semibold text-foreground">{title}</p>
+      <p className="mx-auto mt-1 max-w-md text-xs sm:text-sm">{description}</p>
+      {hasConsultation && (
+        <Link
+          href="/patient/appointments"
+          className={buttonVariants({
+            variant: "outline",
+            className: "mx-auto mt-4 min-h-11 w-fit self-center rounded-xl px-4 text-xs font-semibold",
+          })}
+        >
+          {viewAppointmentLabel}
+        </Link>
+      )}
+    </Card>
+  );
+}
 
 export function PatientCareView() {
   const session = useSession();
@@ -103,6 +159,7 @@ export function PatientCareView() {
     Boolean(signedInEmail) &&
     careLoadedForEmail !== normalizedPatientEmail &&
     visitSummaries.length === 0;
+  const { nextAppointment, nextDoctorName } = useNextConsultationDetails(patientEmail);
 
   const safeVisitDateLabel = (visitDate: string, opts: Intl.DateTimeFormatOptions) => {
     return /^\d{4}-\d{2}-\d{2}$/.test(visitDate) ? formatDate(visitDate, opts) : visitDate;
@@ -148,13 +205,21 @@ export function PatientCareView() {
         {isHydratingCare ? (
           <Skeleton label={t.system.loading} className="h-24 w-full rounded-2xl border border-border" />
         ) : visitSummaries.length === 0 ? (
-          <Card className="border-border bg-card p-8 text-center text-muted-foreground">
-            <Stethoscope className="mx-auto size-10 text-brand-primary opacity-60 mb-3" />
-            <p className="text-base font-semibold text-foreground">{t.patient.care.emptyTitle}</p>
-            <p className="text-xs sm:text-sm mt-1">
-              {t.patient.care.emptyDesc}
-            </p>
-          </Card>
+          <ConsultationAwareEmptyCard
+            hasConsultation={Boolean(nextAppointment)}
+            emptyIcon={<Stethoscope aria-hidden="true" className="mx-auto mb-3 size-10 text-brand-primary opacity-60" />}
+            title={nextAppointment ? t.patient.care.consultationBookedTitle : t.patient.care.emptyTitle}
+            description={
+              nextAppointment
+                ? interpolate(t.patient.care.consultationBookedDesc, {
+                    doctor: nextDoctorName,
+                    date: formatDate(nextAppointment.date, shortDateOpts),
+                    time: formatTime(nextAppointment.time),
+                  })
+                : t.patient.care.emptyDesc
+            }
+            viewAppointmentLabel={t.patient.treatment.viewAppointmentCta}
+          />
         ) : (
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             {visitSummaries.map((visit, index) => {
@@ -521,7 +586,7 @@ function PatientBillingViewContent() {
   const session = useSession();
   const { signedInEmail, name } = session;
   const clinic = useClinic();
-  const { locale, formatDate, t } = useI18n();
+  const { locale, formatDate, formatTime, t } = useI18n();
   const searchParams = useSearchParams();
 
   const patientEmail = signedInEmail || "mariam.a@example.com";
@@ -534,6 +599,7 @@ function PatientBillingViewContent() {
   }, [signedInEmail]);
 
   const invoices = clinic.getPatientInvoices(patientEmail);
+  const { nextAppointment, nextDoctorName } = useNextConsultationDetails(patientEmail);
   const isHydratingBilling =
     Boolean(signedInEmail) &&
     !clinic.hydratedPatientEmails[normalizedPatientEmail] &&
@@ -723,11 +789,21 @@ function PatientBillingViewContent() {
         </h2>
 
         {invoices.length === 0 ? (
-          <Card className="border-border bg-card p-8 text-center text-muted-foreground">
-            <Receipt className="mx-auto mb-3 size-10 text-brand-primary opacity-60" />
-            <p className="text-base font-semibold text-foreground">{t.patient.billing.emptyTitle}</p>
-            <p className="mt-1 text-xs sm:text-sm">{t.patient.billing.emptyDesc}</p>
-          </Card>
+          <ConsultationAwareEmptyCard
+            hasConsultation={Boolean(nextAppointment)}
+            emptyIcon={<Receipt aria-hidden="true" className="mx-auto mb-3 size-10 text-brand-primary opacity-60" />}
+            title={nextAppointment ? t.patient.billing.consultationBookedTitle : t.patient.billing.emptyTitle}
+            description={
+              nextAppointment
+                ? interpolate(t.patient.billing.consultationBookedDesc, {
+                    doctor: nextDoctorName,
+                    date: formatDate(nextAppointment.date, shortDateOpts),
+                    time: formatTime(nextAppointment.time),
+                  })
+                : t.patient.billing.emptyDesc
+            }
+            viewAppointmentLabel={t.patient.treatment.viewAppointmentCta}
+          />
         ) : (
         invoices.map((inv, index) => {
           const isPaid = inv.status === "paid";

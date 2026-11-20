@@ -51,6 +51,33 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    files: [
+      "src/features/admin/**/*.tsx",
+      "src/features/doctor/**/*.tsx",
+      "src/features/receptionist/**/*.tsx",
+      "src/features/patient/**/*.tsx",
+      "src/components/shared/appointment-history-view.tsx",
+    ],
+    ignores: ["src/features/admin/admin-demo-gate.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "JSXAttribute[name.name='className'] Literal[value=/\\bmax-w-(?:4xl|5xl|6xl|7xl|screen-xl|screen-2xl)\\b/]",
+          message:
+            "Dashboard views must use full width (`w-full`) inside `<main>` instead of container `max-w-{4xl..7xl}` caps that leave right-side whitespace.",
+        },
+        {
+          selector:
+            "JSXAttribute[name.name='className'] TemplateElement[value.raw=/\\bmax-w-(?:4xl|5xl|6xl|7xl|screen-xl|screen-2xl)\\b/]",
+          message:
+            "Dashboard views must use full width (`w-full`) inside `<main>` instead of container `max-w-{4xl..7xl}` caps that leave right-side whitespace.",
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     ".audit/**",

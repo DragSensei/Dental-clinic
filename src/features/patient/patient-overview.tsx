@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { MotionConfig, motion } from "motion/react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   CalendarCheck2,
   CalendarPlus,
@@ -21,11 +22,12 @@ import {
   Ban,
 } from "lucide-react";
 import { useSession } from "@/data/use-session";
-import { hydratePatientData } from "@/data/clinic-repository";
+import { hydrateAppointments, hydratePatientData } from "@/data/clinic-repository";
 import { useClinic } from "@/data/use-clinic";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
+import { findNextActivePatientAppointment } from "@/lib/clinic-view-filters";
 import { ClinicError } from "@/data/clinic-repository";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { HistoryLink } from "@/components/shared/history-link";
@@ -49,11 +51,29 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-export function PatientOverview() {
+const BOOKING_TOAST_DURATION_MS = 6000;
+
+type BookingSuccessToast = {
+  id: string;
+  date: string;
+  time: string;
+};
+
+function getDoctorInitials(name: string): string {
+  const cleaned = name.replace(/^(?:Dr\.?|د\.?)\s+/i, "").trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return cleaned.slice(0, 2).toUpperCase() || "DR";
+}
+
+function PatientOverviewContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { signedInEmail, name } = useSession();
   const clinic = useClinic();
   const { locale, formatDate, formatTime, t } = useI18n();
 
+  const [bookingSuccess, setBookingSuccess] = useState<BookingSuccessToast | null>(null);
   const [syncingCalendar, setSyncingCalendar] = useState(false);
   const [calendarError, setCalendarError] = useState("");
   const [confirmingAttendance, setConfirmingAttendance] = useState(false);
@@ -70,24 +90,42 @@ export function PatientOverview() {
     void hydratePatientData(signedInEmail);
   }, [signedInEmail]);
 
+  useEffect(() => {
+    const booked = searchParams.get("booked");
+    const bookedId = searchParams.get("bookedId");
+    const bookedDate = searchParams.get("bookedDate");
+    const bookedTime = searchParams.get("bookedTime");
+    if (booked !== "1" || !bookedId || !bookedDate || !bookedTime) return;
+    const frame = requestAnimationFrame(() => {
+      setBookingSuccess({ id: bookedId, date: bookedDate, time: bookedTime });
+    });
+    void hydrateAppointments();
+    router.replace("/patient/overview", { scroll: false });
+    return () => cancelAnimationFrame(frame);
+  }, [searchParams, router]);
+
+  useEffect(() => {
+    if (!bookingSuccess) return;
+    const timer = window.setTimeout(() => {
+      setBookingSuccess(null);
+    }, BOOKING_TOAST_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [bookingSuccess]);
+
   const isHydrating = Boolean(signedInEmail) && !clinic.hydratedPatientEmails[normalizedEmail];
   const dateOpts: Intl.DateTimeFormatOptions = { weekday: "short", month: "short", day: "numeric", year: "numeric" };
   const shortDateOpts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
 
   // Patient appointments
-  const patientAppointments = useMemo(() => {
-    return clinic.appointments
-      .filter((a) => a.email.toLowerCase() === email.toLowerCase())
-      .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
-  }, [clinic.appointments, email]);
-
-  const nextAppointment = useMemo(() => {
-    return patientAppointments.find((a) => a.status === "confirmed");
-  }, [patientAppointments]);
+  const nextAppointment = useMemo(
+    () => findNextActivePatientAppointment(clinic.appointments, email),
+    [clinic.appointments, email]
+  );
 
   // Only one solid (accent) button on the page: when attendance is pending, Confirm takes that role.
-  const needsConfirmation = !!nextAppointment && !nextAppointment.attendanceConfirmed;
-  const confirmPolicy = nextAppointment ? clinic.canConfirmAttendance(nextAppointment) : null;
+  const isNextConfirmedStatus = nextAppointment?.status === "confirmed";
+  const needsConfirmation = isNextConfirmedStatus && !nextAppointment.attendanceConfirmed;
+  const confirmPolicy = isNextConfirmedStatus ? clinic.canConfirmAttendance(nextAppointment) : null;
 
   // Intake Form
   const intakeForm = clinic.getPatientIntakeForm(email);
@@ -109,10 +147,12 @@ export function PatientOverview() {
 
   const service = nextAppointment ? clinic.services.find((s) => s.id === nextAppointment.serviceId) : null;
   const doctor = nextAppointment ? clinic.doctors.find((d) => d.id === nextAppointment.doctorId) : null;
+  const localizedDoc = doctor ? localizedDoctor(doctor, locale) : null;
 
   const serviceTitle = service ? localizedService(service, locale).title : "General Consultation";
-  const doctorName = doctor ? localizedDoctor(doctor, locale).name : "Dr. Clinician";
-  const doctorSpecialty = doctor ? localizedDoctor(doctor, locale).specialty : "General Dentistry";
+  const doctorName = localizedDoc?.name ?? "Dr. Clinician";
+  const doctorSpecialty = localizedDoc?.specialty ?? "General Dentistry";
+  const doctorImage = localizedDoc?.image;
 
   const handleConfirmAttendance = async () => {
     if (!nextAppointment) return;
@@ -232,7 +272,7 @@ export function PatientOverview() {
             <Link
               href="/patient/appointments?book=1"
               className={buttonVariants({
-                variant: "accent",
+                variant: nextAppointment ? "outline" : "accent",
                 className: "min-h-11 shadow-sm rounded-xl px-4 font-semibold transition-transform active:scale-[0.98]",
               })}
             >
@@ -241,6 +281,58 @@ export function PatientOverview() {
             </Link>
           </div>
         </motion.div>
+
+        <AnimatePresence initial={false}>
+          {bookingSuccess && (
+            <motion.div
+              key={`booking-success-${bookingSuccess.id}`}
+              initial={{ opacity: 0, height: 0, y: -6 }}
+              animate={{ opacity: 1, height: "auto", y: 0 }}
+              exit={{ opacity: 0, height: 0, y: -6 }}
+              transition={{ duration: 0.28, ease: "easeOut" }}
+              className="overflow-hidden"
+            >
+              <aside
+                role="status"
+                aria-live="polite"
+                aria-label={t.patient.booking.confirmedSuccess}
+                className="relative overflow-hidden flex items-center justify-between gap-3 rounded-3xl border border-primary/40 bg-brand-subtle p-5 text-foreground"
+              >
+                <div className="flex items-center gap-3">
+                  <CheckCircle2 aria-hidden="true" className="size-6 shrink-0 text-primary" />
+                  <div>
+                    <p className="font-bold text-sm">
+                      {t.patient.booking.bookedToastTitle}
+                    </p>
+                    <p className="text-xs text-foreground/85">
+                      {interpolate(t.patient.booking.bookedToastMeta, {
+                        date: formatDate(bookingSuccess.date, { weekday: "short", month: "short", day: "numeric" }),
+                        time: formatTime(bookingSuccess.time),
+                        id: bookingSuccess.id,
+                      })}
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setBookingSuccess(null)}
+                  className="min-h-11 text-xs"
+                >
+                  {t.patient.booking.dismiss}
+                </Button>
+                <motion.div
+                  aria-hidden="true"
+                  initial={{ scaleX: 1 }}
+                  animate={{ scaleX: 0 }}
+                  transition={{ duration: BOOKING_TOAST_DURATION_MS / 1000, ease: "linear" }}
+                  className="absolute inset-x-0 bottom-0 h-1 origin-left rtl:origin-right bg-primary motion-reduce:hidden"
+                />
+              </aside>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <PatientGoogleCalendarBanner callbackURL="/patient/overview" />
 
@@ -292,7 +384,9 @@ export function PatientOverview() {
               <p className="truncate text-sm font-bold text-foreground tabular-nums">
                 {treatmentPlan
                   ? `${treatmentPlan.status === "approved" ? t.patient.overview.treatmentStatusApproved : t.patient.overview.treatmentStatusProposed} (${planProgressPercent}%)`
-                  : t.patient.treatment.emptyTitle}
+                  : nextAppointment
+                    ? t.patient.treatment.consultationBookedKpi
+                    : t.patient.treatment.emptyTitle}
               </p>
             </div>
           </div>
@@ -352,9 +446,16 @@ export function PatientOverview() {
               {/* Left Column: Clinician, Time & Attendance */}
               <div className="space-y-4">
                 <div className="flex items-center gap-3">
-                  <Avatar className="size-12">
-                    <AvatarImage src="/images/demo/doctor.jpg" />
-                    <AvatarFallback>{doctorName.slice(3, 5).toUpperCase()}</AvatarFallback>
+                  <Avatar className="size-12 border border-border">
+                    {doctorImage && (
+                      <AvatarImage
+                        key={doctorImage}
+                        src={doctorImage}
+                        alt={doctorName}
+                        className="object-cover object-top"
+                      />
+                    )}
+                    <AvatarFallback>{getDoctorInitials(doctorName)}</AvatarFallback>
                   </Avatar>
                   <div>
                     <p className="font-semibold text-foreground">{doctorName}</p>
@@ -451,22 +552,30 @@ export function PatientOverview() {
 
                 <Separator />
 
-                <div className="flex items-center gap-2">
-                  <Link
-                    href={`/patient/appointments?reschedule=${nextAppointment.id}`}
-                    className={buttonVariants({ variant: "accent", size: "sm", className: "min-h-11 flex-1 rounded-xl text-xs font-semibold justify-center" })}
-                  >
-                    {t.patient.booking.reschedule}
-                  </Link>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={handleCancelClick}
-                    className="min-h-11 flex-1 rounded-xl text-xs font-semibold bg-destructive text-white hover:bg-destructive/90 shadow-xs"
-                  >
-                    {t.patient.booking.cancelBtn}
-                  </Button>
-                </div>
+                {isNextConfirmedStatus ? (
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/patient/appointments?reschedule=${nextAppointment.id}`}
+                      className={buttonVariants({ variant: "accent", size: "sm", className: "min-h-11 flex-1 rounded-xl text-xs font-semibold justify-center" })}
+                    >
+                      {t.patient.booking.reschedule}
+                    </Link>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={handleCancelClick}
+                      className="min-h-11 flex-1 rounded-xl text-xs font-semibold bg-destructive text-white hover:bg-destructive/90 shadow-xs"
+                    >
+                      {t.patient.booking.cancelBtn}
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="rounded-xl border border-border bg-background/70 p-3 text-xs text-muted-foreground">
+                    {interpolate(t.patient.booking.visitLockedInClinic, {
+                      status: t.status[nextAppointment.status] ?? nextAppointment.status,
+                    })}
+                  </p>
+                )}
               </div>
             </div>
           ) : (
@@ -506,30 +615,39 @@ export function PatientOverview() {
 
         <CardContent className="px-6 pb-4 pt-0">
           <ul className="divide-y divide-border">
-            {/* Hygiene recall */}
+            {/* Prepare for upcoming visit or hygiene recall */}
             <motion.li
               whileHover={{ y: -1 }}
               transition={{ duration: 0.16, ease: "easeOut" }}
               className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-muted/35"
             >
               <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-                <Sparkles className="size-4" />
+                {nextAppointment ? <CalendarCheck2 className="size-4" /> : <Sparkles className="size-4" />}
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-foreground">
-                  {t.patient.overview.hygieneDueTitle}
+                  {nextAppointment ? t.patient.overview.prepareVisitTitle : t.patient.overview.hygieneDueTitle}
                 </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {interpolate(t.patient.overview.hygieneDueDesc, {
-                    date: formatDate(lastCleaningDate, shortDateOpts),
-                  })}
+                <p className="line-clamp-2 text-xs text-muted-foreground">
+                  {nextAppointment
+                    ? interpolate(t.patient.overview.prepareVisitDesc, {
+                        doctor: doctorName,
+                        date: formatDate(nextAppointment.date, shortDateOpts),
+                      })
+                    : interpolate(t.patient.overview.hygieneDueDesc, {
+                        date: formatDate(lastCleaningDate, shortDateOpts),
+                      })}
                 </p>
               </div>
               <Link
-                href="/patient/appointments?reason=cleaning&book=1"
-                className={buttonVariants({ variant: "accent", size: "sm", className: "min-h-11 shrink-0 rounded-xl px-3 text-xs font-semibold transition-transform active:scale-[0.98]" })}
+                href={nextAppointment ? "/patient/appointments" : "/patient/appointments?reason=cleaning&book=1"}
+                className={buttonVariants({
+                  variant: nextAppointment ? "outline" : "accent",
+                  size: "sm",
+                  className: "min-h-11 shrink-0 rounded-xl px-3 text-xs font-semibold transition-transform active:scale-[0.98]",
+                })}
               >
-                {t.patient.overview.bookCleaningCta}
+                {nextAppointment ? t.patient.overview.viewAppointmentCta : t.patient.overview.bookCleaningCta}
                 <ArrowRight className="size-3.5 ms-1.5 rtl:rotate-180" />
               </Link>
             </motion.li>
@@ -608,22 +726,39 @@ export function PatientOverview() {
               <CardHeader className="pb-3">
                 <span className="eyebrow">{t.patient.overview.treatmentEyebrow}</span>
                 <CardTitle className="mt-1 text-lg font-bold">
-                  {t.patient.treatment.emptyTitle}
+                  {nextAppointment
+                    ? t.patient.treatment.consultationBookedTitle
+                    : t.patient.treatment.emptyTitle}
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  {t.patient.treatment.emptyDesc}
+                  {nextAppointment
+                    ? interpolate(t.patient.treatment.consultationBookedDesc, {
+                        doctor: doctorName,
+                        date: formatDate(nextAppointment.date, shortDateOpts),
+                        time: formatTime(nextAppointment.time),
+                      })
+                    : t.patient.treatment.emptyDesc}
                 </CardDescription>
               </CardHeader>
               <CardFooter className="pt-2 pb-5 px-6">
                 <Link
-                  href="/patient/appointments?book=1"
+                  href={nextAppointment ? "/patient/appointments" : "/patient/appointments?book=1"}
                   className={buttonVariants({
                     variant: "outline",
                     className: "min-h-11 w-full justify-center rounded-xl text-xs font-semibold",
                   })}
                 >
-                  <Stethoscope className="size-4 me-2" />
-                  {t.patient.treatment.bookConsultationCta}
+                  {nextAppointment ? (
+                    <>
+                      <CalendarCheck2 className="size-4 me-2" />
+                      {t.patient.treatment.viewAppointmentCta}
+                    </>
+                  ) : (
+                    <>
+                      <Stethoscope className="size-4 me-2" />
+                      {t.patient.treatment.bookConsultationCta}
+                    </>
+                  )}
                 </Link>
               </CardFooter>
             </>
@@ -714,21 +849,30 @@ export function PatientOverview() {
               <CardHeader className="pb-3">
                 <span className="eyebrow">{t.patient.overview.careEyebrow}</span>
                 <CardTitle className="mt-1 text-lg font-bold">
-                  {t.patient.overview.noCareSummariesTitle}
+                  {nextAppointment
+                    ? t.patient.overview.careAwaitingVisitTitle
+                    : t.patient.overview.noCareSummariesTitle}
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  {t.patient.overview.noCareSummariesDesc}
+                  {nextAppointment
+                    ? interpolate(t.patient.overview.careAwaitingVisitDesc, {
+                        doctor: doctorName,
+                        date: formatDate(nextAppointment.date, shortDateOpts),
+                      })
+                    : t.patient.overview.noCareSummariesDesc}
                 </CardDescription>
               </CardHeader>
               <CardFooter className="pt-2 pb-5 px-6">
                 <Link
-                  href="/patient/care"
+                  href={nextAppointment ? "/patient/appointments" : "/patient/care"}
                   className={buttonVariants({
                     variant: "outline",
                     className: "min-h-11 w-full justify-center rounded-xl text-xs font-semibold",
                   })}
                 >
-                  {t.patient.overview.viewCarePrintRxCta}
+                  {nextAppointment
+                    ? t.patient.overview.viewAppointmentCta
+                    : t.patient.overview.viewCarePrintRxCta}
                 </Link>
               </CardFooter>
             </>
@@ -833,10 +977,17 @@ export function PatientOverview() {
           ) : invoices.length === 0 ? (
             <div className="rounded-2xl bg-muted/30 p-5 text-center">
               <p className="text-sm font-semibold text-foreground">
-                {t.patient.overview.noInvoicesTitle}
+                {nextAppointment
+                  ? t.patient.overview.billingAwaitingVisitTitle
+                  : t.patient.overview.noInvoicesTitle}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {t.patient.overview.noInvoicesDesc}
+                {nextAppointment
+                  ? interpolate(t.patient.overview.billingAwaitingVisitDesc, {
+                      doctor: doctorName,
+                      date: formatDate(nextAppointment.date, shortDateOpts),
+                    })
+                  : t.patient.overview.noInvoicesDesc}
               </p>
             </div>
           ) : (
@@ -959,6 +1110,14 @@ export function PatientOverview() {
       </Dialog>
     </div>
     </MotionConfig>
+  );
+}
+
+export function PatientOverview() {
+  return (
+    <Suspense fallback={<div role="status" className="p-8 text-sm text-muted-foreground">Loading...</div>}>
+      <PatientOverviewContent />
+    </Suspense>
   );
 }
 

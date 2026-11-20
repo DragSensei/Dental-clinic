@@ -16,9 +16,10 @@ export function ReceptionistLayoutShell({
   const router = useRouter();
   const { signedInEmail, name, role, isPending, signOut } = useSession();
   const [collapsed, setCollapsed] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
   const { t } = useI18n();
 
-  if (isPending) {
+  if (isPending || isSigningOut) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center">
         <p
@@ -36,13 +37,13 @@ export function ReceptionistLayoutShell({
   }
 
   const handleSignOut = async () => {
+    setIsSigningOut(true);
     try {
       await signOut();
     } catch (e) {
       console.warn("SignOut API failed, redirecting:", e);
     }
     router.replace("/");
-    router.refresh();
   };
 
   return (

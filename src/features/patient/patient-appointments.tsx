@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   CalendarCheck2,
@@ -45,14 +45,21 @@ import { Label } from "@/components/ui/label";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
-import { ClinicBigCalendar, getAppointmentStatusBadgeClass } from "@/components/shared/clinic-big-calendar";
+import { getAppointmentStatusBadgeClass } from "@/components/shared/clinic-big-calendar";
+import { DashboardCalendarSection } from "@/components/shared/dashboard-calendar-section";
 import { HistoryLink } from "@/components/shared/history-link";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
-import { PatientGoogleCalendarBanner } from "./patient-google-banner";
+import { findNextActivePatientAppointment } from "@/lib/clinic-view-filters";
 
-const BOOKING_TOAST_DURATION_MS = 6000;
+function getDoctorInitials(name: string): string {
+  const cleaned = name.replace(/^(?:Dr\.?|د\.?)\s+/i, "").trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return cleaned.slice(0, 2).toUpperCase() || "DR";
+}
 
 function PatientAppointmentsContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { signedInEmail, name } = useSession();
   const clinic = useClinic();
@@ -80,7 +87,6 @@ function PatientAppointmentsContent() {
   const [selectedTime, setSelectedTime] = useState<string>("");
   const [symptomNote, setSymptomNote] = useState<string>("");
   const [bookingPending, setBookingPending] = useState(false);
-  const [bookingSuccess, setBookingSuccess] = useState<Appointment | null>(null);
 
   // Reschedule Dialog State
   const [rescheduleTarget, setRescheduleTarget] = useState<Appointment | null>(null);
@@ -98,14 +104,6 @@ function PatientAppointmentsContent() {
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [calendarSyncError, setCalendarSyncError] = useState("");
-
-  useEffect(() => {
-    if (!bookingSuccess) return;
-    const timer = window.setTimeout(() => {
-      setBookingSuccess(null);
-    }, BOOKING_TOAST_DURATION_MS);
-    return () => window.clearTimeout(timer);
-  }, [bookingSuccess]);
 
   const handleConfirmAttendance = async (appointmentId: string) => {
     setCalendarSyncError("");
@@ -136,6 +134,8 @@ function PatientAppointmentsContent() {
 
       if (book === "1") {
         setActiveTab("book");
+      } else {
+        setActiveTab("manage");
       }
       if (reason && visitReasonCategories.some((c) => c.id === reason)) {
         setSelectedReasonCategory(reason);
@@ -210,6 +210,22 @@ function PatientAppointmentsContent() {
   const upcomingAppointments = userAppointments.filter((a) =>
     (ACTIVE_APPOINTMENT_STATUSES as readonly string[]).includes(a.status)
   );
+  const nextBookedApt = useMemo(
+    () => findNextActivePatientAppointment(clinic.appointments, email),
+    [clinic.appointments, email]
+  );
+  const nextBookedDoctor = nextBookedApt
+    ? clinic.doctors.find((d) => d.id === nextBookedApt.doctorId)
+    : undefined;
+  const nextBookedDoctorName = nextBookedDoctor
+    ? localizedDoctor(nextBookedDoctor, locale).name
+    : "Dr. Clinician";
+  const nextBookedService = nextBookedApt
+    ? clinic.services.find((s) => s.id === nextBookedApt.serviceId)
+    : undefined;
+  const nextBookedServiceTitle = nextBookedService
+    ? localizedService(nextBookedService, locale).title
+    : t.patient.overview.careDefaultDone;
   const selectedCalendarApt = useMemo(
     () => (selectedCalendarId ? userAppointments.find((a) => a.id === selectedCalendarId) ?? null : null),
     [selectedCalendarId, userAppointments]
@@ -231,8 +247,13 @@ function PatientAppointmentsContent() {
         note: symptomNote.trim() || undefined,
         reasonCategory: selectedReasonCategory,
       });
-      setBookingSuccess(booked);
-      setActiveTab("manage");
+      const params = new URLSearchParams({
+        booked: "1",
+        bookedId: booked.id,
+        bookedDate: booked.date,
+        bookedTime: booked.time,
+      });
+      router.push(`/patient/overview?${params.toString()}`);
     } catch (err) {
       console.error("Booking error:", err);
     } finally {
@@ -349,7 +370,13 @@ function PatientAppointmentsContent() {
             <HistoryLink href="/patient/history" label={t.history.linkLabel} />
             <TabsList className="rounded-2xl p-1 bg-muted flex-wrap h-auto shrink-0">
               <TabsTrigger value="manage" className="rounded-xl text-xs font-semibold px-3 sm:px-4 min-h-11">
+                <CalendarCheck2 className="size-3.5 me-1.5" />
                 {t.patient.booking.tabManage}
+                {upcomingAppointments.length > 0 && (
+                  <span className="ms-1.5 inline-flex size-5 items-center justify-center rounded-full bg-primary/15 text-[11px] font-bold text-brand-link tabular-nums">
+                    {upcomingAppointments.length}
+                  </span>
+                )}
               </TabsTrigger>
               <TabsTrigger value="book" className="rounded-xl text-xs font-semibold px-3 sm:px-4 min-h-11">
                 <CalendarPlus className="size-3.5 me-1.5" />
@@ -359,8 +386,6 @@ function PatientAppointmentsContent() {
           </div>
         </motion.div>
 
-        <PatientGoogleCalendarBanner callbackURL="/patient/appointments" />
-
         {calendarSyncError && (
           <AlertErrorWithEverything
             description={calendarSyncError}
@@ -368,56 +393,6 @@ function PatientAppointmentsContent() {
             dismissLabel={t.patient.booking.dismiss}
           />
         )}
-
-        <AnimatePresence initial={false}>
-          {bookingSuccess && (
-            <motion.div
-              key="booking-success"
-              initial={{ opacity: 0, height: 0, y: -6 }}
-              animate={{ opacity: 1, height: "auto", y: 0 }}
-              exit={{ opacity: 0, height: 0, y: -6 }}
-              transition={{ duration: 0.28, ease: "easeOut" }}
-              className="overflow-hidden"
-            >
-              <aside
-                aria-label={t.patient.booking.confirmedSuccess}
-                className="relative overflow-hidden flex items-center justify-between rounded-3xl border border-primary/40 bg-brand-subtle p-5 text-foreground"
-              >
-                <div className="flex items-center gap-3">
-                  <CheckCircle2 className="size-6 shrink-0 text-primary" />
-                  <div>
-                    <p className="font-bold text-sm">
-                      {t.patient.booking.bookedToastTitle}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {interpolate(t.patient.booking.bookedToastMeta, {
-                        date: formatDate(bookingSuccess.date, { weekday: "short", month: "short", day: "numeric" }),
-                        time: formatTime(bookingSuccess.time),
-                        id: bookingSuccess.id,
-                      })}
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setBookingSuccess(null)}
-                  className="min-h-11 text-xs"
-                >
-                  {t.patient.booking.dismiss}
-                </Button>
-                <motion.div
-                  aria-hidden="true"
-                  initial={{ scaleX: 1 }}
-                  animate={{ scaleX: 0 }}
-                  transition={{ duration: BOOKING_TOAST_DURATION_MS / 1000, ease: "linear" }}
-                  className="absolute inset-x-0 bottom-0 h-1 origin-left bg-primary motion-reduce:hidden"
-                />
-              </aside>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {/* TAB 1: MANAGE APPOINTMENTS */}
         <TabsContent value="manage" className="mt-0">
@@ -430,158 +405,159 @@ function PatientAppointmentsContent() {
             className="space-y-6"
           >
               {/* Patient Big Calendar */}
-              <div className="space-y-4">
-                <ClinicBigCalendar
-                  appointments={userAppointments}
-                  services={clinic.services}
-                  doctors={clinic.doctors}
-                  primaryLabel="service"
-                  showDoctor
-                  showGoogleSyncBar={false}
-                  initialDate={upcomingAppointments[0]?.date ?? userAppointments[0]?.date}
-                  selectedAppointmentId={selectedCalendarApt?.id ?? null}
-                  onSelectAppointment={(apt) => setSelectedCalendarId(apt.id)}
-                  title={t.patient.booking.calendarTitle}
-                  subtitle={t.patient.booking.calendarSubtitle}
-                />
-
-                {selectedCalendarApt && (() => {
-                  const selService = clinic.services.find((it) => it.id === selectedCalendarApt.serviceId);
-                  const selDoctor = clinic.doctors.find((it) => it.id === selectedCalendarApt.doctorId);
+              <DashboardCalendarSection
+                calendarProps={{
+                  appointments: userAppointments,
+                  services: clinic.services,
+                  doctors: clinic.doctors,
+                  primaryLabel: "service",
+                  showDoctor: true,
+                  callbackURL: "/patient/appointments",
+                  onAppointmentSynced: (apptId, eventId) => {
+                    void clinic.markAppointmentCalendarSynced(apptId, eventId ?? undefined);
+                  },
+                  initialDate: upcomingAppointments[0]?.date ?? userAppointments[0]?.date,
+                  title: t.patient.booking.calendarTitle,
+                  subtitle: t.patient.booking.calendarSubtitle,
+                }}
+                selectedAppointment={selectedCalendarApt}
+                onSelectAppointment={(apt) => setSelectedCalendarId(apt.id)}
+                onClearSelection={() => setSelectedCalendarId(null)}
+                selectedTitle={t.patient.booking.selectedVisitTitle}
+                selectedPrompt={t.patient.booking.selectVisitPrompt}
+                closeSelectionLabel={t.patient.booking.closeSelection}
+                renderSelectedContent={(apt) => {
+                  const selService = clinic.services.find((it) => it.id === apt.serviceId);
+                  const selDoctor = clinic.doctors.find((it) => it.id === apt.doctorId);
                   const selServiceTitle = selService
                     ? localizedService(selService, locale).title
                     : t.patient.overview.careDefaultDone;
                   const selDoctorName = selDoctor ? localizedDoctor(selDoctor, locale).name : "Dr. Clinician";
-                  const isConfirmedStatus = selectedCalendarApt.status === "confirmed";
+                  const isConfirmedStatus = apt.status === "confirmed";
                   return (
-                    <Card className="rounded-2xl border border-primary/35 bg-card shadow-xs">
-                      <CardContent className="flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
-                        <div className="min-w-0 space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                              {t.patient.booking.selectedVisitTitle}
-                            </span>
-                            {selectedCalendarApt.reasonCategory === "checkup" && (
-                              <Badge
-                                variant="outline"
-                                className="border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-[11px]"
-                              >
-                                <CalendarCheck2 className="size-3" />
-                                {t.checkups.badge}
-                              </Badge>
-                            )}
+                    <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {apt.reasonCategory === "checkup" && (
                             <Badge
                               variant="outline"
-                              className={getAppointmentStatusBadgeClass(selectedCalendarApt.status)}
+                              className="border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-[11px]"
                             >
-                              {t.status[selectedCalendarApt.status] ?? selectedCalendarApt.status}
+                              <CalendarCheck2 className="size-3" />
+                              {t.checkups.badge}
                             </Badge>
-                            {selectedCalendarApt.attendanceConfirmed && (
-                              <Badge variant="success" className="gap-1 text-[11px]">
-                                <Check className="size-3" />
-                                {t.patient.booking.confirmedByPatient}
-                              </Badge>
-                            )}
-                          </div>
-                          <h3 className="text-base font-bold text-foreground">{selServiceTitle}</h3>
-                          <p className="text-xs text-muted-foreground">
-                            {selDoctorName} ·{" "}
-                            <span className="tabular-nums font-medium text-foreground">
-                              {formatDate(selectedCalendarApt.date, {
-                                weekday: "short",
-                                month: "short",
-                                day: "numeric",
-                              })}{" "}
-                              · {formatTime(selectedCalendarApt.time)}
-                            </span>
-                          </p>
-                          {!isConfirmedStatus &&
-                            (ACTIVE_APPOINTMENT_STATUSES as readonly string[]).includes(
-                              selectedCalendarApt.status
-                            ) && (
-                              <p className="text-xs text-muted-foreground">
-                                {interpolate(t.patient.booking.visitLockedInClinic, {
-                                  status: t.status[selectedCalendarApt.status] ?? selectedCalendarApt.status,
-                                })}
-                              </p>
-                            )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          {isConfirmedStatus && !selectedCalendarApt.attendanceConfirmed && (
-                            clinic.canConfirmAttendance(selectedCalendarApt).allowed ? (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="accent"
-                                disabled={confirmingId === selectedCalendarApt.id}
-                                onClick={() => void handleConfirmAttendance(selectedCalendarApt.id)}
-                                className="min-h-11 rounded-xl text-xs font-semibold shadow-xs"
-                              >
-                                <CheckCircle2 className="size-4 me-1.5" />
-                                {t.patient.banners.confirmAttendance}
-                              </Button>
-                            ) : (
-                              <span className="inline-flex min-h-11 items-center rounded-xl border border-border bg-muted/40 px-3 text-xs text-muted-foreground">
-                                {interpolate(t.patient.overview.confirmWindowLocked, {
-                                  hours: clinic.attendanceConfirmWindowHours,
-                                })}
-                              </span>
-                            )
                           )}
-
-                          <Button
-                            type="button"
-                            size="sm"
+                          <Badge
                             variant="outline"
-                            disabled={syncingId === selectedCalendarApt.id}
-                            onClick={() => handleCalendarSync(selectedCalendarApt)}
-                            className="min-h-11 rounded-xl text-xs font-medium"
+                            className={getAppointmentStatusBadgeClass(apt.status)}
                           >
-                            <ExternalLink className="size-3.5 me-1 text-primary" />
-                            {selectedCalendarApt.calendarSynced
-                              ? t.patient.booking.resyncGoogle
-                              : t.patient.booking.syncGoogle}
-                          </Button>
-
-                          {isConfirmedStatus && (
-                            <>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  setRescheduleTarget(selectedCalendarApt);
-                                  setRescheduleDate(selectedCalendarApt.date);
-                                  setRescheduleTime(selectedCalendarApt.time);
-                                }}
-                                className="min-h-11 rounded-xl text-xs font-medium"
-                              >
-                                <RefreshCw className="size-3.5 me-1" />
-                                {t.patient.booking.reschedule}
-                              </Button>
-
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  setCancelTarget(selectedCalendarApt);
-                                  setSimulateUnder24h(false);
-                                }}
-                                className="min-h-11 rounded-xl text-xs font-medium text-destructive hover:bg-destructive/10"
-                              >
-                                <XCircle className="size-3.5 me-1" />
-                                {t.patient.booking.cancelBtn}
-                              </Button>
-                            </>
+                            {t.status[apt.status] ?? apt.status}
+                          </Badge>
+                          {apt.attendanceConfirmed && (
+                            <Badge variant="success" className="gap-1 text-[11px]">
+                              <Check className="size-3" />
+                              {t.patient.booking.confirmedByPatient}
+                            </Badge>
                           )}
                         </div>
-                      </CardContent>
-                    </Card>
+                        <h3 className="text-base font-bold text-foreground">{selServiceTitle}</h3>
+                        <p className="text-xs text-muted-foreground">
+                          {selDoctorName} ·{" "}
+                          <span className="tabular-nums font-medium text-foreground">
+                            {formatDate(apt.date, {
+                              weekday: "short",
+                              month: "short",
+                              day: "numeric",
+                            })}{" "}
+                            · {formatTime(apt.time)}
+                          </span>
+                        </p>
+                        {!isConfirmedStatus &&
+                          (ACTIVE_APPOINTMENT_STATUSES as readonly string[]).includes(
+                            apt.status
+                          ) && (
+                            <p className="text-xs text-muted-foreground">
+                              {interpolate(t.patient.booking.visitLockedInClinic, {
+                                status: t.status[apt.status] ?? apt.status,
+                              })}
+                            </p>
+                          )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isConfirmedStatus && !apt.attendanceConfirmed && (
+                          clinic.canConfirmAttendance(apt).allowed ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="accent"
+                              disabled={confirmingId === apt.id}
+                              onClick={() => void handleConfirmAttendance(apt.id)}
+                              className="min-h-11 rounded-xl text-xs font-semibold shadow-xs"
+                            >
+                              <CheckCircle2 className="size-4 me-1.5" />
+                              {t.patient.banners.confirmAttendance}
+                            </Button>
+                          ) : (
+                            <span className="inline-flex min-h-11 items-center rounded-xl border border-border bg-muted/40 px-3 text-xs text-muted-foreground">
+                              {interpolate(t.patient.overview.confirmWindowLocked, {
+                                hours: clinic.attendanceConfirmWindowHours,
+                              })}
+                            </span>
+                          )
+                        )}
+
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={syncingId === apt.id}
+                          onClick={() => handleCalendarSync(apt)}
+                          className="min-h-11 rounded-xl text-xs font-medium"
+                        >
+                          <ExternalLink className="size-3.5 me-1 text-primary" />
+                          {apt.calendarSynced
+                            ? t.patient.booking.resyncGoogle
+                            : t.patient.booking.syncGoogle}
+                        </Button>
+
+                        {isConfirmedStatus && (
+                          <>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setRescheduleTarget(apt);
+                                setRescheduleDate(apt.date);
+                                setRescheduleTime(apt.time);
+                              }}
+                              className="min-h-11 rounded-xl text-xs font-medium"
+                            >
+                              <RefreshCw className="size-3.5 me-1" />
+                              {t.patient.booking.reschedule}
+                            </Button>
+
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setCancelTarget(apt);
+                                setSimulateUnder24h(false);
+                              }}
+                              className="min-h-11 rounded-xl text-xs font-medium text-destructive hover:bg-destructive/10"
+                            >
+                              <XCircle className="size-3.5 me-1" />
+                              {t.patient.booking.cancelBtn}
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
                   );
-                })()}
-              </div>
+                }}
+              />
 
               {/* Upcoming Visits */}
               <div>
@@ -614,8 +590,10 @@ function PatientAppointmentsContent() {
                       const s = clinic.services.find((it) => it.id === apt.serviceId);
                       const d = clinic.doctors.find((it) => it.id === apt.doctorId);
                       const sTitle = s ? localizedService(s, locale).title : t.patient.overview.careDefaultDone;
-                      const dName = d ? localizedDoctor(d, locale).name : "Dr. Clinician";
-                      const dSpecialty = d ? localizedDoctor(d, locale).specialty : "";
+                      const dLocalized = d ? localizedDoctor(d, locale) : null;
+                      const dName = dLocalized?.name ?? "Dr. Clinician";
+                      const dSpecialty = dLocalized?.specialty ?? "";
+                      const dImage = dLocalized?.image;
 
                       return (
                         <motion.div
@@ -634,8 +612,15 @@ function PatientAppointmentsContent() {
                               {/* Info Column */}
                               <div className="flex items-start gap-4">
                                 <Avatar className="size-12 border border-border">
-                                  <AvatarImage src="/images/demo/doctor.jpg" />
-                                  <AvatarFallback>{dName.slice(3, 5)}</AvatarFallback>
+                                  {dImage && (
+                                    <AvatarImage
+                                      key={dImage}
+                                      src={dImage}
+                                      alt={dName}
+                                      className="object-cover object-top"
+                                    />
+                                  )}
+                                  <AvatarFallback>{getDoctorInitials(dName)}</AvatarFallback>
                                 </Avatar>
                                 <div className="space-y-1">
                                   <div className="flex flex-wrap items-center gap-2">
@@ -776,7 +761,65 @@ function PatientAppointmentsContent() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
+            className="space-y-6"
           >
+              {nextBookedApt && (
+                <Card className="rounded-3xl border border-primary/40 bg-brand-subtle p-5 sm:p-6 shadow-xs">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-3.5">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary/15 text-brand-link">
+                        <CalendarCheck2 aria-hidden="true" className="size-5" />
+                      </span>
+                      <div className="space-y-1">
+                        <p className="text-sm font-bold text-foreground">
+                          {t.patient.booking.alreadyBookedBannerTitle}
+                        </p>
+                        <p className="text-xs leading-relaxed text-foreground/85">
+                          {interpolate(t.patient.booking.alreadyBookedBannerDesc, {
+                            doctor: nextBookedDoctorName,
+                            service: nextBookedServiceTitle,
+                            date: formatDate(nextBookedApt.date, {
+                              weekday: "short",
+                              month: "short",
+                              day: "numeric",
+                            }),
+                            time: formatTime(nextBookedApt.time),
+                          })}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <Button
+                        type="button"
+                        variant="accent"
+                        size="sm"
+                        onClick={() => setActiveTab("manage")}
+                        className="min-h-11 rounded-xl px-4 text-xs font-semibold shadow-xs"
+                      >
+                        <CalendarCheck2 aria-hidden="true" className="size-4 me-1.5" />
+                        {t.patient.booking.viewMyAppointmentBtn}
+                      </Button>
+                      {nextBookedApt.status === "confirmed" && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setRescheduleTarget(nextBookedApt);
+                            setRescheduleDate(nextBookedApt.date);
+                            setRescheduleTime(nextBookedApt.time);
+                          }}
+                          className="min-h-11 rounded-xl px-3.5 text-xs font-semibold bg-background/80"
+                        >
+                          <RefreshCw aria-hidden="true" className="size-3.5 me-1.5" />
+                          {t.patient.booking.reschedule}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </Card>
+              )}
+
               <Card className="rounded-3xl border border-border shadow-md overflow-hidden">
                 <CardHeader className="border-b border-border/70 bg-muted/30 p-6 sm:p-8">
                   <span className="eyebrow">{t.patient.booking.expressEyebrow}</span>
@@ -900,7 +943,15 @@ function PatientAppointmentsContent() {
                                 }`}
                               >
                                 <Avatar className="size-10 border border-border">
-                                  <AvatarFallback>{dLoc.name.slice(3, 5)}</AvatarFallback>
+                                  {dLoc.image && (
+                                    <AvatarImage
+                                      key={dLoc.image}
+                                      src={dLoc.image}
+                                      alt={dLoc.name}
+                                      className="object-cover object-top"
+                                    />
+                                  )}
+                                  <AvatarFallback>{getDoctorInitials(dLoc.name)}</AvatarFallback>
                                 </Avatar>
                                 <div className="min-w-0 flex-1">
                                   <p className="truncate text-xs font-semibold text-foreground">{dLoc.name}</p>

@@ -364,7 +364,7 @@ export function AppointmentHistoryView({
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="max-w-7xl space-y-6">
+      <div className="w-full space-y-6">
         <header className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="eyebrow">{copy.eyebrow}</p>

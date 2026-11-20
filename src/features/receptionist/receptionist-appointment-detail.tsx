@@ -162,7 +162,7 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
 
   if (loading) {
     return (
-      <div role="status" aria-live="polite" aria-busy="true" className="max-w-7xl space-y-6">
+      <div role="status" aria-live="polite" aria-busy="true" className="w-full space-y-6">
         <span className="sr-only">{copy.loading}</span>
         <div aria-hidden="true" className="space-y-3 border-b border-border pb-5">
           <Skeleton className="h-4 w-32" />
@@ -180,7 +180,7 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
 
   if (notFoundError || (!appointment && !errorMsg)) {
     return (
-      <div className="max-w-7xl space-y-6">
+      <div className="w-full space-y-6">
         <Link
           href="/receptionist/history"
           className={buttonVariants({
@@ -202,7 +202,7 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
 
   if (!appointment) {
     return (
-      <div className="max-w-7xl space-y-6">
+      <div className="w-full space-y-6">
         <Link
           href="/receptionist/history"
           className={buttonVariants({
@@ -226,7 +226,7 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
   const canReschedule = appointment.status === "confirmed";
 
   return (
-    <div className="max-w-7xl space-y-6">
+    <div className="w-full space-y-6">
       <div className="flex flex-wrap items-center gap-2">
         <Link
           href="/receptionist/history"

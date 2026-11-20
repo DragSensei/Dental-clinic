@@ -9,19 +9,15 @@ import {
   Clock,
   Mail,
   Phone,
-  X,
 } from "lucide-react";
-import {
-  ClinicBigCalendar,
-  syncAppointmentToGoogle,
-} from "@/components/shared/clinic-big-calendar";
+import { syncAppointmentToGoogle } from "@/components/shared/clinic-big-calendar";
+import { DashboardCalendarSection } from "@/components/shared/dashboard-calendar-section";
 import { HistoryLink } from "@/components/shared/history-link";
 import { ScheduleCheckupDialog } from "@/components/shared/schedule-checkup-dialog";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Appointment } from "@/data/mock/catalog";
 import { useClinic } from "@/data/use-clinic";
@@ -101,7 +97,7 @@ export function DoctorSchedule() {
     : undefined;
 
   return (
-    <div className="max-w-7xl space-y-6">
+    <div className="w-full space-y-6">
       <header className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="eyebrow">{copy.portalTitle}</p>
@@ -166,168 +162,127 @@ export function DoctorSchedule() {
       {loading ? (
         <Skeleton label={copy.loading} className="h-[520px] w-full rounded-2xl border border-border" />
       ) : (
-        <div className="flex flex-col gap-6 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_360px] 2xl:items-start">
-          {/* Selected Appointment Detail Panel */}
-          <div className="order-1 2xl:order-2 2xl:sticky 2xl:top-20">
-            <Card className="rounded-2xl border border-border bg-card shadow-xs">
-              <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border pb-3">
-                <CardTitle className="text-lg font-semibold">{copy.selectedVisitTitle}</CardTitle>
-                {selectedAppt && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={copy.closeSelection}
-                    onClick={() => setSelectedId(null)}
-                    className="min-h-11 min-w-11 rounded-xl"
-                  >
-                    <X aria-hidden="true" className="size-4" />
-                  </Button>
-                )}
-              </CardHeader>
+        <DashboardCalendarSection
+          calendarProps={{
+            appointments: data?.appointments ?? [],
+            services: clinic.services,
+            doctors: data?.doctor ? [data.doctor] : clinic.doctors,
+            alertsByEmail: data?.alertsByEmail,
+            onAppointmentSynced: markCalendarSynced,
+            showPhone: true,
+            showAccountPhoneFilters: true,
+            callbackURL: "/doctor/schedule",
+          }}
+          selectedAppointment={selectedAppt}
+          onSelectAppointment={(appt) => setSelectedId(appt.id)}
+          onClearSelection={() => setSelectedId(null)}
+          selectedTitle={copy.selectedVisitTitle}
+          selectedPrompt={copy.selectVisitPrompt}
+          closeSelectionLabel={copy.closeSelection}
+          renderSelectedContent={(appt) => (
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+              <div className="min-w-0 flex-1 space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-lg font-semibold text-foreground">
+                    {appt.patientName}
+                  </h3>
+                  {appt.reasonCategory === "checkup" && (
+                    <Badge
+                      variant="outline"
+                      className="border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-xs"
+                    >
+                      {t.checkups.badge}
+                    </Badge>
+                  )}
+                  <AppointmentStatusBadge status={appt.status} />
+                  {appt.attendanceConfirmed && (
+                    <Badge variant="success" className="text-xs">
+                      <CheckCircle2 aria-hidden="true" className="size-3" />
+                      {copy.attendanceConfirmed}
+                    </Badge>
+                  )}
+                </div>
 
-              <CardContent className="p-5">
-                {!selectedAppt ? (
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {copy.selectVisitPrompt}
-                  </p>
-                ) : (
-                  <div className="space-y-4">
-                    <div className="space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-lg font-semibold text-foreground">
-                          {selectedAppt.patientName}
-                        </h3>
-                        {selectedAppt.reasonCategory === "checkup" && (
-                          <Badge
-                            variant="outline"
-                            className="border-sky-500/40 bg-sky-500/12 text-sky-900 dark:text-sky-200 text-xs"
-                          >
-                            {t.checkups.badge}
-                          </Badge>
-                        )}
-                        <AppointmentStatusBadge status={selectedAppt.status} />
-                      </div>
-                      <p className="text-sm font-medium text-primary">{selectedServiceTitle}</p>
-                      {selectedAppt.attendanceConfirmed && (
-                        <Badge variant="success" className="text-xs">
-                          <CheckCircle2 aria-hidden="true" className="size-3" />
-                          {copy.attendanceConfirmed}
-                        </Badge>
-                      )}
-                    </div>
+                <p className="text-sm font-medium text-brand-link">{selectedServiceTitle}</p>
 
-                    <dl className="space-y-2 rounded-xl border border-border bg-background/60 p-3 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <dt className="flex items-center gap-1.5 text-muted-foreground">
-                          <Clock aria-hidden="true" className="size-3.5" />
-                          <span>{t.labels.dateTime}</span>
-                        </dt>
-                        <dd className="font-medium text-foreground tabular-nums">
-                          {formatDate(selectedAppt.date, {
-                            weekday: "short",
-                            month: "short",
-                            day: "numeric",
-                          })}{" "}
-                          · {formatTime(selectedAppt.time)}
-                        </dd>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <dt className="flex items-center gap-1.5 text-muted-foreground">
-                          <Mail aria-hidden="true" className="size-3.5" />
-                          <span>{t.labels.email}</span>
-                        </dt>
-                        <dd className="truncate font-medium text-foreground">{selectedAppt.email}</dd>
-                      </div>
-                      {selectedAppt.phone && (
-                        <div className="flex items-center justify-between gap-2">
-                          <dt className="flex items-center gap-1.5 text-muted-foreground">
-                            <Phone aria-hidden="true" className="size-3.5" />
-                            <span>{t.labels.phone}</span>
-                          </dt>
-                          <dd className="font-medium text-foreground tabular-nums">
-                            {selectedAppt.phone}
-                          </dd>
-                        </div>
-                      )}
-                    </dl>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-1 tabular-nums">
+                    <Clock aria-hidden="true" className="size-3.5" />
+                    {formatDate(appt.date, {
+                      weekday: "short",
+                      month: "short",
+                      day: "numeric",
+                    })}{" "}
+                    · {formatTime(appt.time)}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Mail aria-hidden="true" className="size-3.5" />
+                    {appt.email}
+                  </span>
+                  {appt.phone && (
+                    <span className="inline-flex items-center gap-1 tabular-nums">
+                      <Phone aria-hidden="true" className="size-3.5" />
+                      {appt.phone}
+                    </span>
+                  )}
+                  <span className="text-[11px]">
+                    {copy.clinicTimeNote} ·{" "}
+                    {interpolate(copy.durationMins, {
+                      count: selectedService?.durationMinutes ?? 45,
+                    })}
+                  </span>
+                </div>
 
-                    {selectedAppt.note && (
-                      <div className="rounded-xl border border-border/70 bg-muted/30 p-3 text-xs text-muted-foreground">
-                        <p className="font-semibold text-foreground">{copy.patientNoteLabel}</p>
-                        <p className="mt-1 leading-relaxed">{selectedAppt.note}</p>
-                      </div>
-                    )}
-
-                    <DoctorMedicalAlertPanel alert={selectedAlert} />
-
-                    <div className="space-y-2.5 border-t border-border pt-3">
-                      <DoctorStatusActions
-                        appointment={selectedAppt}
-                        updating={updatingId === selectedAppt.id}
-                        onTransition={(nextStatus) =>
-                          transitionAppointment(selectedAppt.id, nextStatus)
-                        }
-                      />
-
-                      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={syncingId === selectedAppt.id}
-                          onClick={handleSyncSelected}
-                          className="min-h-11 rounded-xl px-3.5 text-xs font-semibold"
-                        >
-                          <CalendarPlus aria-hidden="true" className="me-1.5 size-4" />
-                          {syncingId === selectedAppt.id
-                            ? copy.syncingGoogle
-                            : selectedAppt.calendarSynced
-                            ? copy.syncedToGoogle
-                            : copy.syncToGoogle}
-                        </Button>
-
-                        <Link
-                          href={`/doctor/patients/${encodeURIComponent(selectedAppt.email)}`}
-                          className={buttonVariants({
-                            variant: "accent",
-                            size: "sm",
-                            className: "min-h-11 rounded-xl px-3.5 text-xs font-semibold",
-                          })}
-                        >
-                          <span>{copy.openChart}</span>
-                          <ArrowRight aria-hidden="true" className="ms-1.5 size-4 rtl:rotate-180" />
-                        </Link>
-                      </div>
-                    </div>
-
-                    <p className="text-[11px] text-muted-foreground">
-                      {copy.clinicTimeNote} ·{" "}
-                      {interpolate(copy.durationMins, {
-                        count: selectedService?.durationMinutes ?? 45,
-                      })}
-                    </p>
+                {appt.note && (
+                  <div className="rounded-xl border border-border/70 bg-muted/30 p-3 text-xs text-muted-foreground">
+                    <p className="font-semibold text-foreground">{copy.patientNoteLabel}</p>
+                    <p className="mt-1 leading-relaxed">{appt.note}</p>
                   </div>
                 )}
-              </CardContent>
-            </Card>
-          </div>
 
-          {/* Shared Transposed Big Calendar */}
-          <div className="order-2 min-w-0 2xl:order-1">
-            <ClinicBigCalendar
-              appointments={data?.appointments ?? []}
-              services={clinic.services}
-              doctors={data?.doctor ? [data.doctor] : clinic.doctors}
-              alertsByEmail={data?.alertsByEmail}
-              selectedAppointmentId={selectedId}
-              onSelectAppointment={(appt) => setSelectedId(appt.id)}
-              onAppointmentSynced={markCalendarSynced}
-              showAccountPhoneFilters
-              callbackURL="/doctor/schedule"
-            />
-          </div>
-        </div>
+                <DoctorMedicalAlertPanel alert={selectedAlert} />
+              </div>
+
+              <div className="flex shrink-0 flex-col gap-2.5 lg:items-end">
+                <DoctorStatusActions
+                  appointment={appt}
+                  updating={updatingId === appt.id}
+                  onTransition={(nextStatus) => transitionAppointment(appt.id, nextStatus)}
+                />
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={syncingId === appt.id}
+                    onClick={handleSyncSelected}
+                    className="min-h-11 rounded-xl px-3.5 text-xs font-semibold"
+                  >
+                    <CalendarPlus aria-hidden="true" className="me-1.5 size-4" />
+                    {syncingId === appt.id
+                      ? copy.syncingGoogle
+                      : appt.calendarSynced
+                      ? copy.syncedToGoogle
+                      : copy.syncToGoogle}
+                  </Button>
+
+                  <Link
+                    href={`/doctor/patients/${encodeURIComponent(appt.email)}`}
+                    className={buttonVariants({
+                      variant: "accent",
+                      size: "sm",
+                      className: "min-h-11 rounded-xl px-3.5 text-xs font-semibold",
+                    })}
+                  >
+                    <span>{copy.openChart}</span>
+                    <ArrowRight aria-hidden="true" className="ms-1.5 size-4 rtl:rotate-180" />
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
+        />
       )}
 
       {data?.doctor && (

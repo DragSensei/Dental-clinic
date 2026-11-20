@@ -18,6 +18,7 @@ export function AdminLayoutShell({
   const router = useRouter();
   const { signedInEmail, signOut, role, isPending } = useSession();
   const [collapsed, setCollapsed] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
   const { t } = useI18n();
 
   useEffect(() => {
@@ -30,8 +31,8 @@ export function AdminLayoutShell({
     notFound();
   }
 
-  // While checking session, render a neutral loading skeleton instead of notFound()
-  if (isPending) {
+  // While checking session or signing out, render a neutral loading skeleton instead of notFound()
+  if (isPending || isSigningOut) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center">
         <p role="status" className="rounded-xl bg-muted p-4 text-sm text-muted-foreground animate-pulse">
@@ -58,13 +59,13 @@ export function AdminLayoutShell({
   }
 
   const handleSignOut = async () => {
+    setIsSigningOut(true);
     try {
       await signOut();
     } catch (e) {
       console.warn("SignOut API failed, redirecting:", e);
     }
     router.replace("/");
-    router.refresh();
   };
 
   return (

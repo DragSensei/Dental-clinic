@@ -65,7 +65,7 @@ export function BookingFlow() {
   const router = useRouter();
   const query = useSearchParams();
   const { appointments, services, doctors, accounts, bookAppointment } = useClinic();
-  const { signedInEmail, name: sessionName, isLoggedIn } = useSession();
+  const { signedInEmail, name: sessionName, role, isLoggedIn } = useSession();
   const { locale, t } = useI18n();
   const steps = t.booking.steps;
   const requestedService = query.get("serviceId") || query.get("service") || "";
@@ -317,7 +317,18 @@ export function BookingFlow() {
       ...contact,
     };
     try {
-      setAppointment(await bookAppointment(input));
+      const booked = await bookAppointment(input);
+      if (isLoggedIn && role === "patient") {
+        const params = new URLSearchParams({
+          booked: "1",
+          bookedId: booked.id,
+          bookedDate: booked.date,
+          bookedTime: booked.time,
+        });
+        router.push(`/patient/overview?${params.toString()}`);
+        return;
+      }
+      setAppointment(booked);
       setStep(4);
     } catch (cause) {
       setError(errorKeyFrom(cause, "submit_failed"));

@@ -456,7 +456,7 @@ export function DoctorWorkingHoursPageContent() {
   const doctorInfo = data?.doctor ? localizedDoctor(data.doctor, locale) : null;
 
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="w-full space-y-6">
       <header className="flex flex-col gap-2 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="eyebrow">{copy.portalTitle}</p>

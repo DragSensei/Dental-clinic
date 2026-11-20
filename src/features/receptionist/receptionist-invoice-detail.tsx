@@ -134,7 +134,7 @@ export function ReceptionistInvoiceDetail({ id }: { id: string }) {
 
   if (loading) {
     return (
-      <div role="status" aria-live="polite" aria-busy="true" className="max-w-7xl space-y-6">
+      <div role="status" aria-live="polite" aria-busy="true" className="w-full space-y-6">
         <span className="sr-only">{copy.loading}</span>
         <div aria-hidden="true" className="space-y-3 border-b border-border pb-5">
           <Skeleton className="h-4 w-32" />
@@ -152,7 +152,7 @@ export function ReceptionistInvoiceDetail({ id }: { id: string }) {
 
   if (notFoundError || (!invoice && !errorMsg)) {
     return (
-      <div className="max-w-7xl space-y-6">
+      <div className="w-full space-y-6">
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/receptionist/history#invoice-history"
@@ -176,7 +176,7 @@ export function ReceptionistInvoiceDetail({ id }: { id: string }) {
 
   if (errorMsg || !invoice) {
     return (
-      <div className="max-w-7xl space-y-6">
+      <div className="w-full space-y-6">
         <Link
           href="/receptionist/history#invoice-history"
           className={buttonVariants({
@@ -202,7 +202,7 @@ export function ReceptionistInvoiceDetail({ id }: { id: string }) {
   const displayPatient = patientName || invoice.patientEmail;
 
   return (
-    <div className="max-w-7xl space-y-6">
+    <div className="w-full space-y-6">
       <div className="flex flex-wrap items-center gap-2">
         <Link
           href="/receptionist/history#invoice-history"

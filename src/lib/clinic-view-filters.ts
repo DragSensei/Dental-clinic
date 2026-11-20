@@ -1,5 +1,6 @@
 import type { Account, Appointment, PatientInvoice } from "@/data/mock/catalog";
 import type { DataTableSort } from "@/components/shared/data-table";
+import { ACTIVE_APPOINTMENT_STATUSES } from "./appointment-transitions";
 
 export function filterActiveBillingInvoices(
   invoices: readonly PatientInvoice[],
@@ -92,4 +93,22 @@ export function filterAndSortAppointments(
           : `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`);
       return sortDir === "desc" ? -cmp : cmp;
     });
+}
+
+export function findNextActivePatientAppointment(
+  appointments: readonly Appointment[],
+  email: string
+): Appointment | null {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail) return null;
+  const activeStatuses: readonly string[] = ACTIVE_APPOINTMENT_STATUSES;
+  return (
+    appointments
+      .filter(
+        (a) =>
+          a.email.trim().toLowerCase() === normalizedEmail &&
+          activeStatuses.includes(a.status)
+      )
+      .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`))[0] ?? null
+  );
 }

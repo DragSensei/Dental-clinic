@@ -131,7 +131,7 @@ function buildToothDraftMap(
 export function DoctorPatientChartFallback() {
   const { t } = useI18n();
   return (
-    <div aria-busy="true" aria-label={t.doctor.chart.loading} className="max-w-7xl space-y-6">
+    <div aria-busy="true" aria-label={t.doctor.chart.loading} className="w-full space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
         <div className="space-y-2.5">
           <Skeleton className="h-8 w-64" />
@@ -434,7 +434,7 @@ export function DoctorPatientChart({ patientEmail }: { patientEmail: string }) {
         : t.doctor.chart.genericLoadError;
 
     return (
-      <div className="max-w-4xl space-y-6">
+      <div className="w-full space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
             {t.doctor.chart.title}
@@ -473,7 +473,7 @@ export function DoctorPatientChart({ patientEmail }: { patientEmail: string }) {
   const localizeAllergy = (val: string) => allergyLabelsMap[val] ?? val;
 
   return (
-    <div className="max-w-7xl space-y-8">
+    <div className="w-full space-y-8">
       {/* Top Page Title & Back Link */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">

@@ -145,7 +145,7 @@ export function ReceptionistHistory() {
   );
 
   return (
-    <div className="space-y-10">
+    <div className="w-full space-y-10">
       <AppointmentHistoryView
         role="receptionist"
         appointments={appointments}
@@ -161,7 +161,7 @@ export function ReceptionistHistory() {
         compactTable
       />
 
-      <section id="invoice-history" className="max-w-7xl">
+      <section id="invoice-history" className="w-full">
         <Card className="rounded-2xl border border-border bg-card shadow-xs">
           <CardHeader className="flex flex-col gap-2 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
