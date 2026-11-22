@@ -1,0 +1,53 @@
+{
+  "relatedTests": [
+    {
+      "source": "src/i18n/**",
+      "tests": [
+        "src/i18n/i18n.test.mjs"
+      ]
+    },
+    {
+      "source": "src/data/**",
+      "tests": [
+        "src/data/clinic-repository.test.mjs"
+      ]
+    },
+    {
+      "source": "src/proxy.ts",
+      "tests": [
+        "tests/unit/proxy-gate.test.mjs"
+      ]
+    },
+    {
+      "source": "src/lib/authz.ts",
+      "tests": [
+        "tests/unit/proxy-gate.test.mjs"
+      ]
+    },
+    {
+      "source": "src/lib/clinic-schemas.ts",
+      "tests": [
+        "tests/unit/clinic-schemas-mappers.test.mjs"
+      ]
+    },
+    {
+      "source": "src/lib/clinic-mappers.ts",
+      "tests": [
+        "tests/unit/clinic-schemas-mappers.test.mjs"
+      ]
+    },
+    {
+      "source": "src/lib/appointment-transitions.ts",
+      "tests": [
+        "tests/unit/appointment-transitions.test.mjs"
+      ]
+    },
+    {
+      "source": "src/lib/clinic-time.ts",
+      "tests": [
+        "tests/unit/attendance-window.test.mjs",
+        "tests/unit/booking-integrity.test.mjs"
+      ]
+    }
+  ]
+}
