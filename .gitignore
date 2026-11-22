@@ -14,6 +14,7 @@
 /coverage
 /.audit/
 /.verification/
+/.agent-workflows/
 
 # next.js
 /.next/

@@ -1,0 +1,132 @@
+name: Quality & Integration CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  AGENT_WORKFLOWS_REF: 35b8dc73af332d0d47d0eb29dbc2e6f8d0450293
+
+jobs:
+  static:
+    name: Static Quality Gates & Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/dental_static
+    steps:
+      - name: Checkout dental repository
+        uses: actions/checkout@v4
+
+      - name: Checkout agent-workflows (pinned)
+        uses: actions/checkout@v4
+        with:
+          repository: synapsys-tech/agent-workflows
+          ref: ${{ env.AGENT_WORKFLOWS_REF }}
+          path: .agent-workflows
+          token: ${{ secrets.AGENT_WORKFLOWS_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            .agent-workflows/package-lock.json
+
+      - name: Install dental dependencies
+        run: npm ci
+
+      - name: Install agent-workflows dependencies
+        working-directory: .agent-workflows
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+
+      - name: ESLint
+        run: npx eslint .
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Verify-gate full AST scan (baseline-and-ratchet)
+        run: node .agent-workflows/_shared-skills/scripts/verify-gate.mjs --project . --full
+
+      - name: UI architecture lint
+        run: node .agent-workflows/_shared-skills/scripts/lint-ui-architecture.mjs --target .
+
+      - name: Production dependency audit (advisory)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+  integration:
+    name: Integration Tests (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dental_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d dental_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/dental_test
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/dental_test
+      BETTER_AUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_BASE_URL: http://localhost:3000
+      EMAIL_SENDER_NAME: BlueHaven Dental CI
+      EMAIL_SENDER_ADDRESS: ci@example.invalid
+      GOOGLE_REDIRECT_URI: http://localhost:3000/api/google/callback
+      DEMO_MODE: "false"
+      NEXT_PUBLIC_DEMO_MODE: "false"
+      SEED_DEMO_PASSWORD: CiSeedPassword2026!
+    steps:
+      - name: Checkout dental repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Generate BETTER_AUTH_SECRET
+        run: echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+
+      - name: Seed test database
+        run: npx prisma db seed
+
+      - name: Run integration tests
+        run: npm run test:integration
