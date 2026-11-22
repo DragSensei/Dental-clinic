@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 env:
-  AGENT_WORKFLOWS_REF: 35b8dc73af332d0d47d0eb29dbc2e6f8d0450293
+  AGENT_WORKFLOWS_REF: f3a4444c6c12eee72f8e92d52edf66c6aab00fd6
 
 jobs:
   static:
