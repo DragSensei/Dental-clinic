@@ -2046,13 +2046,6 @@
       "symbol": "ReceptionistSchedule",
       "token": "text-[11px]",
       "count": 1
-    },
-    {
-      "ruleId": "06-no-secret-literal-fallback",
-      "file": "src/app/api/admin/accounts/route.ts",
-      "symbol": "POST",
-      "token": "process.env.SEED_DEMO_PASSWORD || \"ClinicDemo2026!\"",
-      "count": 1
     }
   ]
 }

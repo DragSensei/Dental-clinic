@@ -6,7 +6,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { DataTable } from "../../src/components/shared/data-table.tsx";
-import { Button, buttonVariants } from "../../src/components/ui/button.tsx";
+import { buttonVariants } from "../../src/components/ui/button.tsx";
 import { Checkbox } from "../../src/components/ui/checkbox.tsx";
 import { Label } from "../../src/components/ui/label.tsx";
 import { Skeleton } from "../../src/components/ui/skeleton.tsx";

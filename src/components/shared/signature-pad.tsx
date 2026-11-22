@@ -141,7 +141,9 @@ export function SignaturePad({
     if (!canvas) return;
     try {
       canvas.releasePointerCapture(e.pointerId);
-    } catch {}
+    } catch {
+      // Intentional: pointer capture may already be released or lost before pointerup.
+    }
 
     const dataUrl = canvas.toDataURL("image/png");
     setHasDrawn(true);

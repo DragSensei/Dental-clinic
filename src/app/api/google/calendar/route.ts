@@ -105,7 +105,9 @@ export async function POST(request: NextRequest) {
           headers: request.headers,
         });
         token = tokenRes?.accessToken;
-      } catch {}
+      } catch {
+        // Intentional: no connected Google OAuth token; fall back to templateUrl below.
+      }
     }
 
     let eventId: string | null = null;

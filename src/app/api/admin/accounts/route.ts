@@ -24,17 +24,27 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const parsed = createAccountSchema.parse(body);
 
-    const fallbackPassword =
-      process.env.NODE_ENV === "production"
-        ? process.env.SEED_DEMO_PASSWORD || crypto.randomBytes(18).toString("base64url")
-        : process.env.SEED_DEMO_PASSWORD || "ClinicDemo2026!";
+    const configuredSeedPassword = process.env.SEED_DEMO_PASSWORD?.trim();
+    let password = parsed.password;
+    if (!password) {
+      if (process.env.NODE_ENV === "production") {
+        password = configuredSeedPassword || crypto.randomBytes(18).toString("base64url");
+      } else {
+        if (!configuredSeedPassword) {
+          throw new Error(
+            "SEED_DEMO_PASSWORD must be configured in non-production environments when creating an account without a password."
+          );
+        }
+        password = configuredSeedPassword;
+      }
+    }
 
     const res = await auth.api
       .createUser({
         body: {
           name: parsed.name,
           email: parsed.email,
-          password: parsed.password || fallbackPassword,
+          password,
           role: parsed.role as unknown as "admin" | "user",
           data: {
             phone: parsed.phone || null,
