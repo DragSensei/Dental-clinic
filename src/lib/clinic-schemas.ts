@@ -189,10 +189,10 @@ export const workingHourItemSchema = z
   );
 
 export const workingHoursBodySchema = z.union([
-  z.array(workingHourItemSchema),
+  z.array(workingHourItemSchema).max(7),
   z
     .object({
-      workingHours: z.array(workingHourItemSchema),
+      workingHours: z.array(workingHourItemSchema).max(7),
     })
     .transform((val) => val.workingHours),
 ]);
