@@ -181,10 +181,11 @@ export function PatientBookingWizard({
                   <motion.button
                     key={cat.id}
                     type="button"
+                    aria-pressed={isSelected}
                     whileHover={{ y: -2 }}
                     whileTap={{ scale: 0.99 }}
                     onClick={() => onCategoryChange(cat.id)}
-                    className={`flex min-h-11 flex-col justify-between rounded-2xl border p-4 text-start transition-colors ${
+                    className={`flex min-h-11 flex-col justify-between rounded-2xl border p-4 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
                       isSelected
                         ? "border-primary bg-primary/5 ring-2 ring-primary/40 shadow-xs"
                         : "border-border hover:border-primary/40 hover:bg-muted/60"
@@ -194,7 +195,7 @@ export function PatientBookingWizard({
                       <span className="font-semibold text-sm text-foreground">{label}</span>
                       {isSelected && (
                         <span className="grid size-5 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
-                          <Check className="size-3" />
+                          <Check aria-hidden="true" className="size-3" />
                         </span>
                       )}
                     </div>
@@ -247,10 +248,11 @@ export function PatientBookingWizard({
                         <motion.button
                           key={doc.id}
                           type="button"
+                          aria-pressed={isSelected}
                           whileHover={{ y: -2 }}
                           whileTap={{ scale: 0.99 }}
                           onClick={() => onSelectDoctor(doc.id)}
-                          className={`flex min-h-11 items-center gap-3 rounded-2xl border p-3 text-start transition-colors ${
+                          className={`flex min-h-11 items-center gap-3 rounded-2xl border p-3 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
                             isSelected
                               ? "border-primary bg-primary/5 ring-1 ring-primary"
                               : "border-border hover:border-primary/40 hover:bg-muted/50"

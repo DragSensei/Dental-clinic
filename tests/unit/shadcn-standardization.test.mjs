@@ -414,5 +414,31 @@ describe("shadcn/ui standardization & behavioral regression suite", () => {
         "Admin appointments sort AppCombobox must be readOnly"
       );
     });
+
+    it("requires all selectable card <button>/<motion.button> elements in src/features/ to expose type, focus-visible, and pressed/expanded ARIA state", () => {
+      const files = walkTsxFiles(path.join(ROOT, "src/features"));
+      const missingAttrs = [];
+      const buttonTagRe = /<(?:motion\.)?button\b((?:=>|[^>])*?)>/g;
+
+      for (const file of files) {
+        const rel = path.relative(ROOT, file).replace(/\\/g, "/");
+        const source = fs.readFileSync(file, "utf8");
+        for (const match of source.matchAll(buttonTagRe)) {
+          const attrs = match[1];
+          const hasType = /\btype=["']button["']/.test(attrs);
+          const hasAriaState = /\baria-(?:pressed|expanded)=/.test(attrs);
+          const hasFocusVisible = /focus-visible:/.test(attrs);
+          if (!hasType || !hasAriaState || !hasFocusVisible) {
+            missingAttrs.push(rel);
+          }
+        }
+      }
+
+      assert.deepEqual(
+        missingAttrs,
+        [],
+        `Found bare <button>/<motion.button> missing type="button", aria-pressed/expanded, or focus-visible in: ${missingAttrs.join(", ")}`
+      );
+    });
   });
 });

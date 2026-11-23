@@ -135,8 +135,9 @@ export function ServiceMetadataSection({
                   <button
                     key={preset.url}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => onPatchDraft({ image: preset.url })}
-                    className={`group relative overflow-hidden rounded-xl border text-start transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+                    className={`group relative min-h-11 overflow-hidden rounded-xl border text-start transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
                       selected
                         ? "border-primary ring-2 ring-ring"
                         : "border-border hover:border-brand-primary/50"
