@@ -333,27 +333,7 @@ describe("shadcn/ui standardization & behavioral regression suite", () => {
   });
 
   describe("Workspace standardization and accessibility source invariants", () => {
-    it("uses shadcn primitives instead of raw <table> or <select> tags across src/", () => {
-      const files = walkTsxFiles(path.join(ROOT, "src"));
-      const rawTableOffenders = [];
-      const rawSelectOffenders = [];
-
-      for (const file of files) {
-        const rel = path.relative(ROOT, file).replace(/\\/g, "/");
-        if (rel.startsWith("src/components/emails/")) continue;
-        const source = fs.readFileSync(file, "utf8");
-        if (rel !== "src/components/ui/table.tsx" && /<table\b/.test(source)) {
-          rawTableOffenders.push(rel);
-        }
-        if (/<select\b/.test(source)) {
-          rawSelectOffenders.push(rel);
-        }
-      }
-
-      assert.deepEqual(rawTableOffenders, [], `Found raw <table> tags: ${rawTableOffenders.join(", ")}`);
-      assert.deepEqual(rawSelectOffenders, [], `Found raw <select> tags: ${rawSelectOffenders.join(", ")}`);
-    });
-
+    // Raw <table>, <select>, and <dialog> JSX tag checks migrated to ast-grep rule 04-no-raw-html-ui-tags.
     it("enforces RTL-ready components.json and logical directional classes in src/components/ui/", () => {
       const componentsConfig = JSON.parse(
         fs.readFileSync(path.join(ROOT, "components.json"), "utf8")
