@@ -88,7 +88,9 @@ export function useSession() {
     signOut: async () => {
       try {
         await authClient.signOut();
-      } catch {}
+      } catch (err) {
+        console.error("Failed to sign out:", err);
+      }
     },
   };
 }

@@ -63,3 +63,53 @@ export function toErrorResponse(err: unknown): NextResponse {
   console.error(err);
   return NextResponse.json({ error: "internal_error" }, { status: 500 });
 }
+
+export const DEFAULT_MAX_BODY_BYTES = 100 * 1024;
+export const SIGNATURE_MAX_BODY_BYTES = 512 * 1024;
+
+/** Reads and parses a JSON request body while enforcing a strict byte limit. */
+export async function readJsonBody(
+  request: Request,
+  maxBytes: number = DEFAULT_MAX_BODY_BYTES
+): Promise<unknown> {
+  const contentLength = request.headers.get("content-length");
+  if (contentLength !== null) {
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      throw new HttpError(413, "payload_too_large");
+    }
+  }
+
+  if (!request.body) {
+    return JSON.parse("");
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          throw new HttpError(413, "payload_too_large");
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  return JSON.parse(new TextDecoder().decode(combined));
+}

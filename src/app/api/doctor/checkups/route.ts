@@ -3,13 +3,14 @@ import { requireDoctorRecord, requireRole } from "@/lib/authz";
 import { bookAppointment } from "@/lib/clinic-db";
 import { toAppointmentDTO } from "@/lib/clinic-mappers";
 import { scheduleCheckupSchema } from "@/lib/clinic-schemas";
-import { toErrorResponse } from "@/lib/http";
+import { readJsonBody, toErrorResponse } from "@/lib/http";
 
 export async function POST(request: NextRequest) {
   try {
+    // Require doctor role and profile before reading request body.
     const user = await requireRole(request, ["doctor"]);
     const doctor = await requireDoctorRecord(user);
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const parsed = scheduleCheckupSchema.parse(body);
 
     const appointment = await bookAppointment(

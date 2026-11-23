@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ClinicError, getPatientInvoices, payPatientInvoice } from "@/lib/clinic-db";
 import { requireSession, resolvePatientEmail } from "@/lib/authz";
-import { toErrorResponse } from "@/lib/http";
+import { readJsonBody, toErrorResponse } from "@/lib/http";
 import { payInvoiceSchema } from "@/lib/clinic-schemas";
 import { toInvoiceDTO } from "@/lib/clinic-mappers";
 
@@ -20,8 +20,9 @@ export async function GET(request: Request | NextRequest) {
 
 export async function POST(request: Request | NextRequest) {
   try {
+    // Require active user session before reading request body.
     const user = await requireSession(request);
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const parsed = payInvoiceSchema.parse(body);
 
     const updatedInvoice = await payPatientInvoice(parsed.invoiceId, parsed.paymentMethod, user.email);

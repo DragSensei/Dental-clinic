@@ -3,7 +3,7 @@ import { requireRole } from "@/lib/authz";
 import { transitionAppointmentStatus } from "@/lib/clinic-db";
 import { toAppointmentDTO } from "@/lib/clinic-mappers";
 import { receptionistStatusTransitionSchema } from "@/lib/clinic-schemas";
-import { toErrorResponse } from "@/lib/http";
+import { readJsonBody, toErrorResponse } from "@/lib/http";
 
 export async function PATCH(
   request: NextRequest,
@@ -12,7 +12,7 @@ export async function PATCH(
   try {
     const user = await requireRole(request, ["receptionist", "admin"]);
     const { id } = await context.params;
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const parsed = receptionistStatusTransitionSchema.parse(body);
 
     const appointment = await transitionAppointmentStatus({

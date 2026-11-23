@@ -5,6 +5,7 @@ import {
   hhmmSchema,
   signatureDataUrlSchema,
   createServiceSchema,
+  workingHoursBodySchema,
   upsertTeethSchema,
   upsertTreatmentPlanSchema,
   createVisitCareSchema,
@@ -352,4 +353,19 @@ test("Stage C DTO mappers map lifecycle timestamps, care appointmentId, and invo
   assert.equal(inv.status, "void");
   assert.equal(inv.voidedAt, "2026-11-18T10:00:00.000Z");
   assert.equal(inv.items[0].treatmentPhaseId, "ph-1");
+});
+
+test("workingHoursBodySchema rejects arrays exceeding 7 days", () => {
+  const sevenDays = Array.from({ length: 7 }, (_, dayOfWeek) => ({
+    dayOfWeek,
+    isClosed: false,
+    startTime: "09:00",
+    endTime: "17:00",
+  }));
+  assert.equal(workingHoursBodySchema.parse(sevenDays).length, 7);
+  assert.equal(workingHoursBodySchema.parse({ workingHours: sevenDays }).length, 7);
+
+  const eightDays = [...sevenDays, { dayOfWeek: 0, isClosed: true, startTime: "09:00", endTime: "17:00" }];
+  assert.throws(() => workingHoursBodySchema.parse(eightDays));
+  assert.throws(() => workingHoursBodySchema.parse({ workingHours: eightDays }));
 });

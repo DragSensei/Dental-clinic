@@ -37,7 +37,9 @@ async function runAudit() {
           try {
             window.localStorage.setItem("dental-demo-theme", themeVal);
             window.localStorage.setItem("dental-demo-locale", localeVal);
-          } catch (e) {}
+          } catch {
+            // localStorage may be unavailable before origin navigation in init scripts
+          }
         }, { themeVal: theme, localeVal: locale });
 
         const page = await context.newPage();

@@ -16,16 +16,43 @@ const eslintConfig = defineConfig([
           pattern: "src/features/*/**",
           capture: ["featureName"],
         },
+        { type: "server", pattern: "src/server/**" },
+        { type: "server", pattern: "src/generated/**" },
+        { type: "server", pattern: "src/lib/prisma.ts", mode: "full" },
+        { type: "server", pattern: "src/lib/clinic-db.ts", mode: "full" },
+        { type: "server", pattern: "src/lib/auth.ts", mode: "full" },
+        { type: "server", pattern: "src/lib/authz.ts", mode: "full" },
+        { type: "server", pattern: "src/lib/http.ts", mode: "full" },
+        { type: "server", pattern: "src/lib/rate-limit.ts", mode: "full" },
         { type: "shared", pattern: "src/components/**" },
         { type: "shared", pattern: "src/lib/**" },
         { type: "shared", pattern: "src/data/**" },
         { type: "shared", pattern: "src/i18n/**" },
-        { type: "shared", pattern: "src/server/**" },
         { type: "shared", pattern: "src/types/**" },
-        { type: "shared", pattern: "src/generated/**" },
       ],
     },
     rules: {
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        {
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+          caughtErrorsIgnorePattern: "^_",
+        },
+      ],
+      "no-empty": ["error", { allowEmptyCatch: false }],
+      "@next/next/no-async-client-component": "error",
+      "jsx-a11y/alt-text": "error",
+      "jsx-a11y/aria-props": "error",
+      "jsx-a11y/aria-proptypes": "error",
+      "jsx-a11y/aria-unsupported-elements": "error",
+      "jsx-a11y/role-has-required-aria-props": "error",
+      "jsx-a11y/role-supports-aria-props": "error",
+      "jsx-a11y/aria-role": ["error", { ignoreNonDOM: true }],
+      // import/no-cycle walks the full import graph (~70s), so run it in CI only to keep local commits fast.
+      ...(process.env.CI
+        ? { "import/no-cycle": ["error", { maxDepth: 3, ignoreExternal: true, disableScc: true }] }
+        : {}),
       "boundaries/element-types": [
         "error",
         {
@@ -33,14 +60,19 @@ const eslintConfig = defineConfig([
           rules: [
             {
               from: "app",
-              allow: ["app", "feature", "shared"],
+              allow: ["app", "feature", "shared", "server"],
             },
             {
               from: "feature",
               allow: [
                 "shared",
+                "server",
                 ["feature", { featureName: "${from.featureName}" }],
               ],
+            },
+            {
+              from: "server",
+              allow: ["server", "shared"],
             },
             {
               from: "shared",
@@ -81,6 +113,7 @@ const eslintConfig = defineConfig([
   // Override default ignores of eslint-config-next.
   globalIgnores([
     ".audit/**",
+    ".agent-workflows/**",
     "src/generated/**",
     // Default ignores of eslint-config-next:
     ".next/**",

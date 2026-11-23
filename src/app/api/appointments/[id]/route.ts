@@ -6,7 +6,7 @@ import {
   confirmAppointmentAttendance,
 } from "@/lib/clinic-db";
 import { requireSession, requireDoctorRecord, isStaff, HttpError } from "@/lib/authz";
-import { toErrorResponse } from "@/lib/http";
+import { readJsonBody, toErrorResponse } from "@/lib/http";
 import prisma from "@/lib/prisma";
 import { patchAppointmentSchema } from "@/lib/clinic-schemas";
 import { toAppointmentDTO } from "@/lib/clinic-mappers";
@@ -18,7 +18,7 @@ export async function PATCH(
   try {
     const user = await requireSession(request);
     const { id } = await params;
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const parsed = patchAppointmentSchema.parse(body);
 
     if (user.role === "doctor") {

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAppointments, bookAppointment } from "@/lib/clinic-db";
 import { requireSession, requireDoctorRecord, isActiveSessionUser, HttpError } from "@/lib/authz";
-import { toErrorResponse } from "@/lib/http";
+import { readJsonBody, toErrorResponse } from "@/lib/http";
 import { auth } from "@/lib/auth";
 import { checkRateLimitDb, getClientIp } from "@/lib/rate-limit";
 import {
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
 
     const session = await auth.api.getSession({ headers: request.headers }).catch(() => null);
     const u = session?.user as (Record<string, unknown> | undefined);
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const parsed = bookAppointmentSchema.parse(body);
 
     let email = parsed.email;

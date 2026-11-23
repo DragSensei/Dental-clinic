@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { HttpError } from "@/lib/authz";
-import { toErrorResponse } from "@/lib/http";
+import { readJsonBody, toErrorResponse } from "@/lib/http";
 import { checkRateLimitDb, getClientIp } from "@/lib/rate-limit";
 import { z, ZodError } from "zod";
 
@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "not_found" }, { status: 404 });
     }
     const password = configuredPassword || "DemoPass123!";
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const { role } = demoLoginSchema.parse(body);
     const email = ROLE_EMAILS[role];
     if (!email) {

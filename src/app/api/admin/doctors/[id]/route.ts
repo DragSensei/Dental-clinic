@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { updateDoctor } from "@/lib/clinic-db";
 import { requireRole } from "@/lib/authz";
-import { toErrorResponse } from "@/lib/http";
+import { readJsonBody, toErrorResponse } from "@/lib/http";
 import { updateDoctorSchema } from "@/lib/clinic-schemas";
 import { toDoctorDTO } from "@/lib/clinic-mappers";
 
@@ -10,9 +10,10 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    // Require admin role before reading request body.
     await requireRole(request, ["admin"]);
     const { id } = await params;
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const parsed = updateDoctorSchema.parse(body);
 
     const doctor = await updateDoctor(id, parsed);

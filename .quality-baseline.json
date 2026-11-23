@@ -1,0 +1,2051 @@
+{
+  "schemaVersion": 1,
+  "astGrep": "0.51.0",
+  "rulesHash": "6e89a130640bb19d25c1d93e1ac5c9a6c56f2c49d14fe56eff7dc6cfc01facd2",
+  "entries": [
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/kokonutui/hold-button.tsx",
+      "symbol": "holdButtonVariants",
+      "token": "dark:data-complete:text-white",
+      "count": 4
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/kokonutui/hold-button.tsx",
+      "symbol": "holdButtonVariants",
+      "token": "data-complete:text-white",
+      "count": 4
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/appointment-history-view.tsx",
+      "symbol": "AppointmentHistoryView",
+      "token": "bg-emerald-500/12",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/appointment-history-view.tsx",
+      "symbol": "AppointmentHistoryView",
+      "token": "bg-sky-500/12",
+      "count": 3
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/appointment-history-view.tsx",
+      "symbol": "AppointmentHistoryView",
+      "token": "border-sky-500/40",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/appointment-history-view.tsx",
+      "symbol": "AppointmentHistoryView",
+      "token": "dark:text-emerald-300",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/appointment-history-view.tsx",
+      "symbol": "AppointmentHistoryView",
+      "token": "dark:text-sky-200",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/appointment-history-view.tsx",
+      "symbol": "AppointmentHistoryView",
+      "token": "dark:text-sky-300",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/appointment-history-view.tsx",
+      "symbol": "AppointmentHistoryView",
+      "token": "text-emerald-700",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/appointment-history-view.tsx",
+      "symbol": "AppointmentHistoryView",
+      "token": "text-sky-700",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/appointment-history-view.tsx",
+      "symbol": "AppointmentHistoryView",
+      "token": "text-sky-900",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "AgendaEventRow",
+      "token": "bg-sky-500/12",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "AgendaEventRow",
+      "token": "border-sky-500/40",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "AgendaEventRow",
+      "token": "dark:text-sky-200",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "AgendaEventRow",
+      "token": "text-sky-900",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "MonthOrAgendaEvent",
+      "token": "dark:text-sky-300",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "MonthOrAgendaEvent",
+      "token": "text-sky-600",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "TransposedScheduleGrid",
+      "token": "bg-sky-500/20",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "TransposedScheduleGrid",
+      "token": "dark:text-emerald-200",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "TransposedScheduleGrid",
+      "token": "dark:text-sky-200",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "TransposedScheduleGrid",
+      "token": "text-emerald-800",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "TransposedScheduleGrid",
+      "token": "text-sky-900",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "TransposedScheduleGrid",
+      "token": "text-white",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/expandable-card.tsx",
+      "symbol": "ExpandableCardDialog",
+      "token": "bg-black/55",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/shared/expandable-card.tsx",
+      "symbol": "ExpandableCardDialog",
+      "token": "hover:text-white",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/site-nav-interactive.tsx",
+      "symbol": "SiteNavInteractive",
+      "token": "bg-black/50",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/ui/badge.tsx",
+      "symbol": "badgeVariants",
+      "token": "[a&]:hover:bg-emerald-500/25",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/ui/badge.tsx",
+      "symbol": "badgeVariants",
+      "token": "[a&]:hover:bg-purple-500/25",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/ui/badge.tsx",
+      "symbol": "badgeVariants",
+      "token": "bg-emerald-500/15",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/ui/badge.tsx",
+      "symbol": "badgeVariants",
+      "token": "bg-purple-500/15",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/ui/badge.tsx",
+      "symbol": "badgeVariants",
+      "token": "dark:text-emerald-200",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/ui/badge.tsx",
+      "symbol": "badgeVariants",
+      "token": "dark:text-purple-200",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/ui/badge.tsx",
+      "symbol": "badgeVariants",
+      "token": "text-emerald-800",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/ui/badge.tsx",
+      "symbol": "badgeVariants",
+      "token": "text-purple-800",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/ui/badge.tsx",
+      "symbol": "badgeVariants",
+      "token": "text-white",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/components/ui/dialog.tsx",
+      "symbol": "DialogOverlay",
+      "token": "bg-black/10",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-appointments.tsx",
+      "symbol": "AppointmentDetail",
+      "token": "bg-sky-500/12",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-appointments.tsx",
+      "symbol": "AppointmentDetail",
+      "token": "border-sky-500/40",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-appointments.tsx",
+      "symbol": "AppointmentDetail",
+      "token": "dark:text-sky-200",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-appointments.tsx",
+      "symbol": "AppointmentDetail",
+      "token": "text-sky-900",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-appointments.tsx",
+      "symbol": "AppointmentRows",
+      "token": "bg-sky-500/12",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-appointments.tsx",
+      "symbol": "AppointmentRows",
+      "token": "border-sky-500/40",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-appointments.tsx",
+      "symbol": "AppointmentRows",
+      "token": "dark:text-sky-200",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-appointments.tsx",
+      "symbol": "AppointmentRows",
+      "token": "text-sky-900",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-calendar.tsx",
+      "symbol": "Calendar",
+      "token": "bg-sky-500/12",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-calendar.tsx",
+      "symbol": "Calendar",
+      "token": "border-sky-500/40",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-calendar.tsx",
+      "symbol": "Calendar",
+      "token": "dark:text-sky-200",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-calendar.tsx",
+      "symbol": "Calendar",
+      "token": "text-sky-900",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-demo-gate.tsx",
+      "symbol": "AdminDemoGate",
+      "token": "bg-white/10",
+      "count": 4
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-demo-gate.tsx",
+      "symbol": "AdminDemoGate",
+      "token": "border-white/25",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-demo-gate.tsx",
+      "symbol": "AdminDemoGate",
+      "token": "border-white/40",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-demo-gate.tsx",
+      "symbol": "AdminDemoGate",
+      "token": "focus-visible:outline-white",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-demo-gate.tsx",
+      "symbol": "AdminDemoGate",
+      "token": "hover:bg-white/20",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-demo-gate.tsx",
+      "symbol": "AdminDemoGate",
+      "token": "hover:border-white/60",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-demo-gate.tsx",
+      "symbol": "AdminDemoGate",
+      "token": "hover:text-white",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-demo-gate.tsx",
+      "symbol": "AdminDemoGate",
+      "token": "text-white",
+      "count": 7
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/admin/admin-demo-gate.tsx",
+      "symbol": "AdminDemoGate",
+      "token": "text-white/85",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/booking-flow/booking-flow.tsx",
+      "symbol": "Choice",
+      "token": "text-white",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/booking/advanced-care-banner.tsx",
+      "symbol": "AdvancedCareBanner",
+      "token": "text-white",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/booking/advanced-care-banner.tsx",
+      "symbol": "AdvancedCareBanner",
+      "token": "text-white/80",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/booking/advanced-care-banner.tsx",
+      "symbol": "AdvancedCareBanner",
+      "token": "text-white/90",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/booking/before-after-comparison.tsx",
+      "symbol": "SmileComparison",
+      "token": "bg-black/30",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/booking/before-after-comparison.tsx",
+      "symbol": "SmileComparison",
+      "token": "bg-black/35",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/booking/before-after-comparison.tsx",
+      "symbol": "SmileComparison",
+      "token": "bg-white",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/booking/before-after-comparison.tsx",
+      "symbol": "SmileComparison",
+      "token": "border-white/35",
+      "count": 3
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/booking/before-after-comparison.tsx",
+      "symbol": "SmileComparison",
+      "token": "border-white/80",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/booking/before-after-comparison.tsx",
+      "symbol": "SmileComparison",
+      "token": "text-white",
+      "count": 3
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/booking/landing-hero.tsx",
+      "symbol": "LandingHero",
+      "token": "bg-emerald-500",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/booking/landing-hero.tsx",
+      "symbol": "LandingHero",
+      "token": "fill-amber-400",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/booking/landing-hero.tsx",
+      "symbol": "LandingHero",
+      "token": "text-amber-500",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-care-section.tsx",
+      "symbol": "DoctorCareSection",
+      "token": "bg-emerald-500/10",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-care-section.tsx",
+      "symbol": "DoctorCareSection",
+      "token": "border-emerald-500/40",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-care-section.tsx",
+      "symbol": "DoctorCareSection",
+      "token": "dark:text-emerald-300",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-care-section.tsx",
+      "symbol": "DoctorCareSection",
+      "token": "dark:text-emerald-400",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-care-section.tsx",
+      "symbol": "DoctorCareSection",
+      "token": "text-emerald-600",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-care-section.tsx",
+      "symbol": "DoctorCareSection",
+      "token": "text-emerald-700",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-patient-chart.tsx",
+      "symbol": "DoctorPatientChart",
+      "token": "bg-amber-500/10",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-patient-chart.tsx",
+      "symbol": "DoctorPatientChart",
+      "token": "border-amber-500/40",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-patient-chart.tsx",
+      "symbol": "DoctorPatientChart",
+      "token": "dark:text-amber-200",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-patient-chart.tsx",
+      "symbol": "DoctorPatientChart",
+      "token": "dark:text-amber-200/90",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-patient-chart.tsx",
+      "symbol": "DoctorPatientChart",
+      "token": "dark:text-amber-400",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-patient-chart.tsx",
+      "symbol": "DoctorPatientChart",
+      "token": "text-amber-600",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-patient-chart.tsx",
+      "symbol": "DoctorPatientChart",
+      "token": "text-amber-800/90",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-patient-chart.tsx",
+      "symbol": "DoctorPatientChart",
+      "token": "text-amber-900",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-schedule.tsx",
+      "symbol": "DoctorSchedule",
+      "token": "bg-sky-500/12",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-schedule.tsx",
+      "symbol": "DoctorSchedule",
+      "token": "border-sky-500/40",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-schedule.tsx",
+      "symbol": "DoctorSchedule",
+      "token": "dark:text-sky-200",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-schedule.tsx",
+      "symbol": "DoctorSchedule",
+      "token": "text-sky-900",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-treatment-plan-editor.tsx",
+      "symbol": "DoctorTreatmentPlanForm",
+      "token": "bg-amber-500/10",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-treatment-plan-editor.tsx",
+      "symbol": "DoctorTreatmentPlanForm",
+      "token": "border-amber-500/40",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-treatment-plan-editor.tsx",
+      "symbol": "DoctorTreatmentPlanForm",
+      "token": "dark:text-amber-200",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-treatment-plan-editor.tsx",
+      "symbol": "DoctorTreatmentPlanForm",
+      "token": "dark:text-amber-200/90",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-treatment-plan-editor.tsx",
+      "symbol": "DoctorTreatmentPlanForm",
+      "token": "dark:text-amber-400",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-treatment-plan-editor.tsx",
+      "symbol": "DoctorTreatmentPlanForm",
+      "token": "text-amber-600",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-treatment-plan-editor.tsx",
+      "symbol": "DoctorTreatmentPlanForm",
+      "token": "text-amber-800/90",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/doctor/doctor-treatment-plan-editor.tsx",
+      "symbol": "DoctorTreatmentPlanForm",
+      "token": "text-amber-900",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/patient/patient-appointments.tsx",
+      "symbol": "PatientAppointmentsContent",
+      "token": "bg-sky-500/12",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/patient/patient-appointments.tsx",
+      "symbol": "PatientAppointmentsContent",
+      "token": "border-sky-500/40",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/patient/patient-appointments.tsx",
+      "symbol": "PatientAppointmentsContent",
+      "token": "dark:text-sky-200",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/patient/patient-appointments.tsx",
+      "symbol": "PatientAppointmentsContent",
+      "token": "text-sky-900",
+      "count": 2
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/patient/patient-intake-forms.tsx",
+      "symbol": "PatientIntakeForms",
+      "token": "text-white",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/patient/patient-overview.tsx",
+      "symbol": "PatientOverviewContent",
+      "token": "bg-sky-500/12",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/patient/patient-overview.tsx",
+      "symbol": "PatientOverviewContent",
+      "token": "border-sky-500/40",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/patient/patient-overview.tsx",
+      "symbol": "PatientOverviewContent",
+      "token": "dark:text-sky-200",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/patient/patient-overview.tsx",
+      "symbol": "PatientOverviewContent",
+      "token": "text-sky-900",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/patient/patient-overview.tsx",
+      "symbol": "PatientOverviewContent",
+      "token": "text-white",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/public/contact-us.tsx",
+      "symbol": "ContactUs",
+      "token": "text-white",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/public/contact-us.tsx",
+      "symbol": "ContactUs",
+      "token": "text-white/85",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/receptionist/receptionist-appointment-detail.tsx",
+      "symbol": "ReceptionistAppointmentDetail",
+      "token": "bg-sky-500/12",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/receptionist/receptionist-appointment-detail.tsx",
+      "symbol": "ReceptionistAppointmentDetail",
+      "token": "border-sky-500/40",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/receptionist/receptionist-appointment-detail.tsx",
+      "symbol": "ReceptionistAppointmentDetail",
+      "token": "dark:text-sky-200",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/receptionist/receptionist-appointment-detail.tsx",
+      "symbol": "ReceptionistAppointmentDetail",
+      "token": "text-sky-900",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/receptionist/receptionist-overview.tsx",
+      "symbol": "ReceptionistOverview",
+      "token": "bg-amber-500/15",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/receptionist/receptionist-overview.tsx",
+      "symbol": "ReceptionistOverview",
+      "token": "dark:text-amber-300",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/receptionist/receptionist-overview.tsx",
+      "symbol": "ReceptionistOverview",
+      "token": "text-amber-700",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/receptionist/receptionist-schedule.tsx",
+      "symbol": "ReceptionistSchedule",
+      "token": "bg-sky-500/12",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/receptionist/receptionist-schedule.tsx",
+      "symbol": "ReceptionistSchedule",
+      "token": "border-sky-500/40",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/receptionist/receptionist-schedule.tsx",
+      "symbol": "ReceptionistSchedule",
+      "token": "dark:text-sky-200",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/receptionist/receptionist-schedule.tsx",
+      "symbol": "ReceptionistSchedule",
+      "token": "text-sky-900",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/receptionist/receptionist-shared.tsx",
+      "symbol": "ReceptionistConfirmationBadge",
+      "token": "bg-amber-500/10",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/receptionist/receptionist-shared.tsx",
+      "symbol": "ReceptionistConfirmationBadge",
+      "token": "border-amber-500/40",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/receptionist/receptionist-shared.tsx",
+      "symbol": "ReceptionistConfirmationBadge",
+      "token": "dark:text-amber-200",
+      "count": 1
+    },
+    {
+      "ruleId": "01-no-default-palette",
+      "file": "src/features/receptionist/receptionist-shared.tsx",
+      "symbol": "ReceptionistConfirmationBadge",
+      "token": "text-amber-900",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/app/(app)/admin/layout.tsx",
+      "symbol": "AdminLayout",
+      "token": "min-h-[70vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/app/(app)/doctor/layout.tsx",
+      "symbol": "DoctorLayout",
+      "token": "min-h-[70vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/app/(app)/patient/layout.tsx",
+      "symbol": "PatientLayout",
+      "token": "min-h-[70vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/app/(app)/receptionist/layout.tsx",
+      "symbol": "ReceptionistLayout",
+      "token": "min-h-[70vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/appointment-history-view.tsx",
+      "symbol": "AppointmentHistoryView",
+      "token": "max-w-[200px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/appointment-history-view.tsx",
+      "symbol": "AppointmentHistoryView",
+      "token": "text-[11px]",
+      "count": 2
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "ClinicBigCalendar",
+      "token": "[&_.rbc-agenda-table]:min-w-[520px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "ClinicBigCalendar",
+      "token": "[&_.rbc-agenda-view]:min-h-[300px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "ClinicBigCalendar",
+      "token": "[&_.rbc-month-header]:min-w-[680px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "ClinicBigCalendar",
+      "token": "[&_.rbc-month-row]:min-h-[112px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "ClinicBigCalendar",
+      "token": "[&_.rbc-month-row]:min-w-[680px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "ClinicBigCalendar",
+      "token": "[&_.rbc-month-view]:min-h-[560px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "MiniCalendarPanel",
+      "token": "text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "MobileMonthView",
+      "token": "h-[3px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "MobileMonthView",
+      "token": "text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "TransposedScheduleGrid",
+      "token": "text-[10px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/clinic-big-calendar.tsx",
+      "symbol": "TransposedScheduleGrid",
+      "token": "text-[11px]",
+      "count": 4
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/dashboard-sidebar.tsx",
+      "symbol": "DashboardSidebar",
+      "token": "md:w-[272px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/dashboard-sidebar.tsx",
+      "symbol": "DashboardSidebar",
+      "token": "md:w-[88px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/dashboard-sidebar.tsx",
+      "symbol": "DashboardSidebar",
+      "token": "rounded-[2rem]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/dashboard-sidebar.tsx",
+      "symbol": "DashboardSidebar",
+      "token": "text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/data-table.tsx",
+      "symbol": "DataTable",
+      "token": "max-w-[160px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/expandable-card.tsx",
+      "symbol": "ExpandableCardDialog",
+      "token": "max-h-[90vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/expandable-card.tsx",
+      "symbol": "ExpandableCardDialog",
+      "token": "max-w-[660px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/fdi-dental-chart.tsx",
+      "symbol": "FdiDentalChart",
+      "token": "min-w-[740px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/fdi-dental-chart.tsx",
+      "symbol": "FdiDentalChart",
+      "token": "text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/fdi-dental-chart.tsx",
+      "symbol": "FdiDentalChart",
+      "token": "text-[9px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/nav-service-drop-modal.tsx",
+      "symbol": "NavServiceDropModal",
+      "token": "text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/schedule-checkup-dialog.tsx",
+      "symbol": "ScheduleCheckupDialog",
+      "token": "max-h-[90vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/service-card.tsx",
+      "symbol": "ServiceCard",
+      "token": "min-h-[270px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/signature-pad.tsx",
+      "symbol": "SignaturePad",
+      "token": "min-h-[44px]",
+      "count": 4
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/signature-pad.tsx",
+      "symbol": "SignaturePad",
+      "token": "min-w-[44px]",
+      "count": 3
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/signature-pad.tsx",
+      "symbol": "SignaturePad",
+      "token": "text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/shared/site-brand.tsx",
+      "symbol": "SiteBrand",
+      "token": "size-[19px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/site-footer.tsx",
+      "symbol": "SiteFooterFallback",
+      "token": "size-[19px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/site-nav-interactive.tsx",
+      "symbol": "SiteNavInteractive",
+      "token": "max-h-[260px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/site-nav-interactive.tsx",
+      "symbol": "SiteNavInteractive",
+      "token": "min-h-[64px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/site-nav-interactive.tsx",
+      "symbol": "SiteNavInteractive",
+      "token": "sm:min-h-[68px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/site-nav-interactive.tsx",
+      "symbol": "SiteNavInteractive",
+      "token": "text-[11px]",
+      "count": 2
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/site-nav-interactive.tsx",
+      "symbol": "SiteNavInteractive",
+      "token": "w-[620px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/site-nav.tsx",
+      "symbol": "SiteNav",
+      "token": "min-h-[64px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/badge.tsx",
+      "symbol": "badgeVariants",
+      "token": "focus-visible:ring-[3px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/bottom-nav-bar.tsx",
+      "symbol": "BottomNavBar",
+      "token": "leading-[1.9]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/bottom-nav-bar.tsx",
+      "symbol": "BottomNavBar",
+      "token": "max-w-[80px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/bottom-nav-bar.tsx",
+      "symbol": "BottomNavBar",
+      "token": "min-h-[44px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/bottom-nav-bar.tsx",
+      "symbol": "BottomNavBar",
+      "token": "min-h-[56px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/bottom-nav-bar.tsx",
+      "symbol": "BottomNavBar",
+      "token": "min-w-[44px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/button.tsx",
+      "symbol": "buttonVariants",
+      "token": "text-[0.8rem]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/checkbox.tsx",
+      "symbol": "Checkbox",
+      "token": "stroke-[3]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/switch.tsx",
+      "symbol": "Switch",
+      "token": "data-[size=default]:h-[18.4px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/switch.tsx",
+      "symbol": "Switch",
+      "token": "data-[size=default]:w-[32px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/switch.tsx",
+      "symbol": "Switch",
+      "token": "data-[size=sm]:h-[14px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/switch.tsx",
+      "symbol": "Switch",
+      "token": "data-[size=sm]:w-[24px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/tabs.tsx",
+      "symbol": "TabsTrigger",
+      "token": "focus-visible:ring-[3px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/tabs.tsx",
+      "symbol": "TabsTrigger",
+      "token": "group-data-[orientation=horizontal]/tabs:after:bottom-[-5px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/tabs.tsx",
+      "symbol": "tabsListVariants",
+      "token": "p-[3px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/toggle.tsx",
+      "symbol": "toggleVariants",
+      "token": "focus-visible:ring-[3px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/components/ui/toggle.tsx",
+      "symbol": "toggleVariants",
+      "token": "text-[0.8rem]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-accounts.tsx",
+      "symbol": "Accounts",
+      "token": "min-w-[180px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-accounts.tsx",
+      "symbol": "Accounts",
+      "token": "text-[10px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-appointments.tsx",
+      "symbol": "AppointmentRows",
+      "token": "max-w-[200px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-appointments.tsx",
+      "symbol": "AppointmentRows",
+      "token": "text-[11px]",
+      "count": 2
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-catalog.tsx",
+      "symbol": "Services",
+      "token": "text-[10px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-catalog.tsx",
+      "symbol": "Services",
+      "token": "text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-demo-gate.tsx",
+      "symbol": "AdminDemoGate",
+      "token": "bg-[radial-gradient(ellipse_at_top,_rgba(85,169,220,0.35),_transparent_75%)]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-demo-gate.tsx",
+      "symbol": "AdminDemoGate",
+      "token": "min-h-[620px]",
+      "count": 2
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-demo-gate.tsx",
+      "symbol": "AdminDemoGate",
+      "token": "min-h-[75vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-demo-gate.tsx",
+      "symbol": "AdminDemoGate",
+      "token": "text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-layout-shell.tsx",
+      "symbol": "AdminLayoutShell",
+      "token": "md:w-[272px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-layout-shell.tsx",
+      "symbol": "AdminLayoutShell",
+      "token": "md:w-[88px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-layout-shell.tsx",
+      "symbol": "AdminLayoutShell",
+      "token": "min-h-[70vh]",
+      "count": 2
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-layout-shell.tsx",
+      "symbol": "AdminLayoutShell",
+      "token": "rounded-[2rem]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-navigation.tsx",
+      "symbol": "AdminNavigation",
+      "token": "md:w-[272px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-navigation.tsx",
+      "symbol": "AdminNavigation",
+      "token": "rounded-[2rem]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-overview.tsx",
+      "symbol": "ActivityChart",
+      "token": "text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-ui.tsx",
+      "symbol": "PageTitle",
+      "token": "tracking-[0.16em]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/admin/admin-view.tsx",
+      "symbol": "DoctorFallback",
+      "token": "h-[28rem]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking-flow/booking-flow.tsx",
+      "symbol": "Choice",
+      "token": "stroke-[2.5]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking-flow/booking-flow.tsx",
+      "symbol": "Confirmation",
+      "token": "tracking-[0.14em]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/advanced-care-banner.tsx",
+      "symbol": "AdvancedCareBanner",
+      "token": "leading-[1.05]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/advanced-care-banner.tsx",
+      "symbol": "AdvancedCareBanner",
+      "token": "lg:min-h-[520px]",
+      "count": 2
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/advanced-care-banner.tsx",
+      "symbol": "AdvancedCareBanner",
+      "token": "lg:w-[54%]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/advanced-care-banner.tsx",
+      "symbol": "AdvancedCareBanner",
+      "token": "md:min-h-[480px]",
+      "count": 2
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/advanced-care-banner.tsx",
+      "symbol": "AdvancedCareBanner",
+      "token": "md:w-[58%]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/advanced-care-banner.tsx",
+      "symbol": "AdvancedCareBanner",
+      "token": "text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/advanced-care-banner.tsx",
+      "symbol": "AdvancedCareBanner",
+      "token": "tracking-[-0.05em]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/advanced-care-banner.tsx",
+      "symbol": "AdvancedCareBanner",
+      "token": "tracking-[0.16em]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/appointment-cta.tsx",
+      "symbol": "AppointmentCta",
+      "token": "leading-[1.08]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/appointment-cta.tsx",
+      "symbol": "AppointmentCta",
+      "token": "tracking-[0.14em]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/appointment-cta.tsx",
+      "symbol": "AppointmentCta",
+      "token": "tracking-[0.16em]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/before-after-comparison.tsx",
+      "symbol": "BeforeAfterComparison",
+      "token": "leading-[1.08]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/before-after-comparison.tsx",
+      "symbol": "BeforeAfterComparison",
+      "token": "tracking-[0.16em]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/before-after-comparison.tsx",
+      "symbol": "SmileComparison",
+      "token": "lg:w-[420px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/before-after-comparison.tsx",
+      "symbol": "SmileComparison",
+      "token": "rounded-[22px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/before-after-comparison.tsx",
+      "symbol": "SmileComparison",
+      "token": "rounded-[28px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/before-after-comparison.tsx",
+      "symbol": "SmileComparison",
+      "token": "sm:w-[380px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/booking-faq.tsx",
+      "symbol": "BookingFaq",
+      "token": "leading-[1.08]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/booking-faq.tsx",
+      "symbol": "BookingFaq",
+      "token": "tracking-[0.16em]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/booking-search-preview.tsx",
+      "symbol": "BookingSearchPreview",
+      "token": "min-h-[76px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/booking-search-preview.tsx",
+      "symbol": "BookingSearchPreview",
+      "token": "rounded-[28px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/booking-search-preview.tsx",
+      "symbol": "BookingSearchPreview",
+      "token": "size-[18px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/care-guide.tsx",
+      "symbol": "CareGuide",
+      "token": "leading-[1.08]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/care-guide.tsx",
+      "symbol": "CareGuide",
+      "token": "tracking-[0.16em]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/clinic-information.tsx",
+      "symbol": "ClinicInformation",
+      "token": "tracking-[0.16em]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/landing-doctors.tsx",
+      "symbol": "LandingDoctors",
+      "token": "leading-[1.08]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/landing-doctors.tsx",
+      "symbol": "LandingDoctors",
+      "token": "tracking-[0.16em]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/landing-hero.tsx",
+      "symbol": "LandingHero",
+      "token": "leading-[1.06]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/landing-hero.tsx",
+      "symbol": "LandingHero",
+      "token": "sm:text-[10px]",
+      "count": 4
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/landing-hero.tsx",
+      "symbol": "LandingHero",
+      "token": "sm:text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/landing-hero.tsx",
+      "symbol": "LandingHero",
+      "token": "text-[10px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/landing-hero.tsx",
+      "symbol": "LandingHero",
+      "token": "text-[11px]",
+      "count": 6
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/landing-hero.tsx",
+      "symbol": "LandingHero",
+      "token": "text-[9px]",
+      "count": 4
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/booking/patient-satisfaction.tsx",
+      "symbol": "PatientSatisfaction",
+      "token": "tracking-[0.16em]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/doctor/doctor-layout-shell.tsx",
+      "symbol": "DoctorLayoutShell",
+      "token": "md:w-[272px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/doctor/doctor-layout-shell.tsx",
+      "symbol": "DoctorLayoutShell",
+      "token": "md:w-[88px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/doctor/doctor-layout-shell.tsx",
+      "symbol": "DoctorLayoutShell",
+      "token": "min-h-[70vh]",
+      "count": 2
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/doctor/doctor-layout-shell.tsx",
+      "symbol": "DoctorLayoutShell",
+      "token": "rounded-[2rem]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/doctor/doctor-navigation.tsx",
+      "symbol": "DoctorNavigation",
+      "token": "md:w-[272px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/doctor/doctor-navigation.tsx",
+      "symbol": "DoctorNavigation",
+      "token": "rounded-[2rem]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/doctor/doctor-patient-chart.tsx",
+      "symbol": "DoctorPatientChartFallback",
+      "token": "h-[26rem]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/doctor/doctor-schedule.tsx",
+      "symbol": "DoctorSchedule",
+      "token": "h-[520px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/doctor/doctor-schedule.tsx",
+      "symbol": "DoctorSchedule",
+      "token": "text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/doctor/doctor-working-hours.tsx",
+      "symbol": "DoctorWorkingHoursCard",
+      "token": "text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-appointments.tsx",
+      "symbol": "PatientAppointmentsContent",
+      "token": "min-h-[90px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-appointments.tsx",
+      "symbol": "PatientAppointmentsContent",
+      "token": "text-[11px]",
+      "count": 12
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-care-billing.tsx",
+      "symbol": "PatientBillingViewContent",
+      "token": "text-[11px]",
+      "count": 5
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-care-billing.tsx",
+      "symbol": "PatientBillingViewContent",
+      "token": "w-[120px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-care-billing.tsx",
+      "symbol": "PatientBillingViewContent",
+      "token": "w-[150px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-care-billing.tsx",
+      "symbol": "PatientCareView",
+      "token": "max-h-[90vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-care-billing.tsx",
+      "symbol": "PatientCareView",
+      "token": "min-w-[130px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-care-billing.tsx",
+      "symbol": "PatientCareView",
+      "token": "text-[10px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-care-billing.tsx",
+      "symbol": "PatientCareView",
+      "token": "text-[11px]",
+      "count": 4
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-intake-forms.tsx",
+      "symbol": "PatientIntakeForms",
+      "token": "text-[11px]",
+      "count": 3
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-layout-shell.tsx",
+      "symbol": "PatientLayoutShell",
+      "token": "md:w-[272px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-layout-shell.tsx",
+      "symbol": "PatientLayoutShell",
+      "token": "md:w-[88px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-layout-shell.tsx",
+      "symbol": "PatientLayoutShell",
+      "token": "min-h-[70vh]",
+      "count": 2
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-layout-shell.tsx",
+      "symbol": "PatientLayoutShell",
+      "token": "rounded-[2rem]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-navigation.tsx",
+      "symbol": "PatientNavigation",
+      "token": "md:w-[272px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-navigation.tsx",
+      "symbol": "PatientNavigation",
+      "token": "rounded-[2rem]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-overview.tsx",
+      "symbol": "PatientOverviewContent",
+      "token": "text-[10px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-overview.tsx",
+      "symbol": "PatientOverviewContent",
+      "token": "text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-treatment-plan.tsx",
+      "symbol": "PatientTreatmentPlan",
+      "token": "text-[10px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/patient/patient-treatment-plan.tsx",
+      "symbol": "PatientTreatmentPlan",
+      "token": "text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/public/about-us.tsx",
+      "symbol": "AboutUs",
+      "token": "min-h-[70vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/public/contact-us.tsx",
+      "symbol": "ContactUs",
+      "token": "min-h-[70vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/public/doctor-profile.tsx",
+      "symbol": "DoctorProfile",
+      "token": "min-h-[60vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/public/doctor-profile.tsx",
+      "symbol": "DoctorProfileFallback",
+      "token": "min-h-[60vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/public/service-detail.tsx",
+      "symbol": "ServiceDetail",
+      "token": "min-h-[60vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/public/service-detail.tsx",
+      "symbol": "ServiceDetailFallback",
+      "token": "min-h-[60vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/public/service-directory.tsx",
+      "symbol": "ServiceDirectory",
+      "token": "min-h-[60vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/public/service-directory.tsx",
+      "symbol": "ServiceDirectoryContent",
+      "token": "min-h-[70vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-billing.tsx",
+      "symbol": "ReceptionistBillingContent",
+      "token": "text-[11px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-billing.tsx",
+      "symbol": "ReceptionistBillingContent",
+      "token": "w-[110px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-billing.tsx",
+      "symbol": "ReceptionistBillingContent",
+      "token": "w-[140px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-booking-dialog.tsx",
+      "symbol": "DeskBookAppointmentDialog",
+      "token": "max-h-[90vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-invoice-detail.tsx",
+      "symbol": "ReceptionistInvoiceDetail",
+      "token": "sm:w-[120px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-invoice-detail.tsx",
+      "symbol": "ReceptionistInvoiceDetail",
+      "token": "sm:w-[150px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-invoice-dialog.tsx",
+      "symbol": "CreateInvoiceDialog",
+      "token": "max-h-[92vh]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-invoice-dialog.tsx",
+      "symbol": "CreateInvoiceDialog",
+      "token": "text-[10px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-layout-shell.tsx",
+      "symbol": "ReceptionistLayoutShell",
+      "token": "md:w-[272px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-layout-shell.tsx",
+      "symbol": "ReceptionistLayoutShell",
+      "token": "md:w-[88px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-layout-shell.tsx",
+      "symbol": "ReceptionistLayoutShell",
+      "token": "min-h-[70vh]",
+      "count": 2
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-layout-shell.tsx",
+      "symbol": "ReceptionistLayoutShell",
+      "token": "rounded-[2rem]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-navigation.tsx",
+      "symbol": "ReceptionistNavigation",
+      "token": "md:w-[272px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-navigation.tsx",
+      "symbol": "ReceptionistNavigation",
+      "token": "rounded-[2rem]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-overview.tsx",
+      "symbol": "ReceptionistOverview",
+      "token": "text-[11px]",
+      "count": 2
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-patients.tsx",
+      "symbol": "ReceptionistPatients",
+      "token": "text-[11px]",
+      "count": 3
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-schedule.tsx",
+      "symbol": "ReceptionistSchedule",
+      "token": "h-[520px]",
+      "count": 1
+    },
+    {
+      "ruleId": "02-no-arbitrary-values",
+      "file": "src/features/receptionist/receptionist-schedule.tsx",
+      "symbol": "ReceptionistSchedule",
+      "token": "text-[11px]",
+      "count": 1
+    }
+  ]
+}

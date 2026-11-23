@@ -3,13 +3,14 @@ import { requireRole } from "@/lib/authz";
 import { getReceptionistInvoiceById, updateReceptionistInvoice } from "@/lib/clinic-db";
 import { toAppointmentDTO, toInvoiceDTO } from "@/lib/clinic-mappers";
 import { patchInvoiceSchema } from "@/lib/clinic-schemas";
-import { toErrorResponse } from "@/lib/http";
+import { readJsonBody, toErrorResponse } from "@/lib/http";
 
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    // Require receptionist or admin role before reading request body.
     await requireRole(request, ["receptionist", "admin"]);
     const { id } = await context.params;
     const data = await getReceptionistInvoiceById(id);
@@ -30,9 +31,10 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    // Require receptionist or admin role before reading request body.
     await requireRole(request, ["receptionist", "admin"]);
     const { id } = await context.params;
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const parsed = patchInvoiceSchema.parse(body);
 
     const invoice = await updateReceptionistInvoice(id, parsed);

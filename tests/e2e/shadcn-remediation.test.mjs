@@ -39,7 +39,9 @@ async function launchBrowser() {
   ]) {
     try {
       return await chromium.launch(opts);
-    } catch {}
+    } catch {
+      // Try next browser channel fallback in the list.
+    }
   }
   throw new Error("No Chromium/Chrome/Edge browser available for Playwright");
 }
@@ -225,7 +227,9 @@ describe("shadcn/ui behavioral E2E, desktop density & axe accessibility suite", 
       if (process.platform === "win32") {
         try {
           execFileSync("taskkill", ["/pid", String(spawnedServer.pid), "/t", "/f"], { stdio: "ignore" });
-        } catch {}
+        } catch {
+          // Process may already have exited before cleanup.
+        }
       } else {
         spawnedServer.kill("SIGTERM");
       }
