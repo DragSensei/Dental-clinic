@@ -49,7 +49,10 @@ const eslintConfig = defineConfig([
       "jsx-a11y/role-has-required-aria-props": "error",
       "jsx-a11y/role-supports-aria-props": "error",
       "jsx-a11y/aria-role": ["error", { ignoreNonDOM: true }],
-      "import/no-cycle": ["error", { maxDepth: 3, ignoreExternal: true, disableScc: true }],
+      // import/no-cycle walks the full import graph (~70s), so run it in CI only to keep local commits fast.
+      ...(process.env.CI
+        ? { "import/no-cycle": ["error", { maxDepth: 3, ignoreExternal: true, disableScc: true }] }
+        : {}),
       "boundaries/element-types": [
         "error",
         {
