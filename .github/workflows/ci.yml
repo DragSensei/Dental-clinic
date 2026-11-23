@@ -26,10 +26,10 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/dental_static
     steps:
       - name: Checkout dental repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Checkout agent-workflows (pinned)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: synapsys-tech/agent-workflows
           ref: ${{ env.AGENT_WORKFLOWS_REF }}
@@ -37,7 +37,7 @@ jobs:
           token: ${{ secrets.AGENT_WORKFLOWS_TOKEN }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -105,10 +105,10 @@ jobs:
       SEED_DEMO_PASSWORD: CiSeedPassword2026!
     steps:
       - name: Checkout dental repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm

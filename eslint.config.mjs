@@ -113,6 +113,7 @@ const eslintConfig = defineConfig([
   // Override default ignores of eslint-config-next.
   globalIgnores([
     ".audit/**",
+    ".agent-workflows/**",
     "src/generated/**",
     // Default ignores of eslint-config-next:
     ".next/**",
