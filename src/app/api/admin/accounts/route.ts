@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { getAccounts } from "@/lib/clinic-db";
 import { requireRole, HttpError } from "@/lib/authz";
-import { toErrorResponse } from "@/lib/http";
+import { readJsonBody, toErrorResponse } from "@/lib/http";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { createAccountSchema } from "@/lib/clinic-schemas";
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     await requireRole(request, ["admin"]);
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const parsed = createAccountSchema.parse(body);
 
     const configuredSeedPassword = process.env.SEED_DEMO_PASSWORD?.trim();

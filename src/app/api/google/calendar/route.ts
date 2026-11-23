@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { HttpError, isFrontDesk, requireDoctorRecord, requireSession } from "@/lib/authz";
-import { toErrorResponse } from "@/lib/http";
+import { readJsonBody, toErrorResponse } from "@/lib/http";
 import { CLINIC_TIME_ZONE, clinicInstant } from "@/lib/clinic-time";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const user = await requireSession(request);
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const parsed = calendarSyncSchema.parse(body);
     const {
       appointmentId,

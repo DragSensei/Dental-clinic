@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createService, getServices } from "@/lib/clinic-db";
 import { requireRole } from "@/lib/authz";
-import { toErrorResponse } from "@/lib/http";
+import { readJsonBody, toErrorResponse } from "@/lib/http";
 import { createServiceSchema } from "@/lib/clinic-schemas";
 import { toServiceDTO, fromServiceInput } from "@/lib/clinic-mappers";
 
@@ -17,8 +17,9 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    // Require admin role before reading request body.
     await requireRole(request, ["admin"]);
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const parsed = createServiceSchema.parse(body);
     const serviceInput = fromServiceInput(parsed);
     const service = await createService({

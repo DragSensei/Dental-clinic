@@ -6,7 +6,7 @@ import {
   createInvoiceSchema,
   receptionistBillingQuerySchema,
 } from "@/lib/clinic-schemas";
-import { toErrorResponse } from "@/lib/http";
+import { readJsonBody, toErrorResponse } from "@/lib/http";
 
 export async function GET(request: NextRequest) {
   try {
@@ -35,8 +35,9 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    // Require receptionist or admin role before reading request body.
     await requireRole(request, ["receptionist", "admin"]);
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const parsed = createInvoiceSchema.parse(body);
 
     const invoice = await createReceptionistInvoice(parsed);

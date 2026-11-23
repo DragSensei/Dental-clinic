@@ -4,7 +4,7 @@ import {
   updateClinicWorkingHours,
 } from "@/lib/clinic-db";
 import { requireRole } from "@/lib/authz";
-import { toErrorResponse } from "@/lib/http";
+import { readJsonBody, toErrorResponse } from "@/lib/http";
 import { workingHoursBodySchema } from "@/lib/clinic-schemas";
 
 export async function GET(request: NextRequest) {
@@ -19,8 +19,9 @@ export async function GET(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
+    // Require admin role before reading request body.
     await requireRole(request, ["admin"]);
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const items = workingHoursBodySchema.parse(body);
 
     const workingHours = await updateClinicWorkingHours(items);
