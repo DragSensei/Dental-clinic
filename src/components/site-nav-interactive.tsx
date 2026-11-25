@@ -18,7 +18,13 @@ import {
   Stethoscope,
   LayoutDashboard,
 } from "lucide-react";
-import { Dialog } from "@base-ui/react/dialog";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { LanguageToggleButton } from "@/components/shared/language-toggle-button";
 import { useSession } from "@/data/use-session";
@@ -380,34 +386,35 @@ export function SiteNavInteractive() {
 
             {/* Mobile Hamburger Drawer Trigger */}
             <div className="flex lg:hidden">
-              <Dialog.Root open={mobileOpen} onOpenChange={setMobileOpen}>
-                <Dialog.Trigger
+              <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
+                <DialogTrigger
                   aria-label={t.nav.openMenu}
                   className="grid size-11 place-items-center rounded-full border border-border bg-background/90 text-foreground hover:bg-secondary transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <Menu className="size-5" />
-                </Dialog.Trigger>
-                <Dialog.Portal>
-                  <Dialog.Backdrop className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-xs" />
-                  <Dialog.Popup className="fixed inset-y-0 end-0 z-[61] flex w-[min(22rem,85vw)] flex-col overflow-y-auto bg-background border-s border-border p-6 text-foreground shadow-2xl outline-none data-[starting-style]:translate-x-full data-[ending-style]:translate-x-full rtl:data-[starting-style]:-translate-x-full rtl:data-[ending-style]:-translate-x-full transition-transform duration-200">
-                    <div className="flex items-center justify-between border-b border-border pb-4">
-                      <div className="flex items-center gap-2.5">
-                        <span className="grid size-9 place-items-center rounded-full bg-secondary text-primary">
-                          <svg aria-hidden="true" className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6">
-                            <path d="M7.4 4.25c-2.12 0-3.4 1.72-3.4 4.2 0 2.29.86 3.48 1.73 4.83.78 1.2 1.17 4.72 2.43 4.72 1.03 0 1.39-3.76 3.84-3.76s2.81 3.76 3.84 3.76c1.26 0 1.65-3.52 2.43-4.72.87-1.35 1.73-2.54 1.73-4.83 0-2.48-1.28-4.2-3.4-4.2-1.54 0-2.23.71-4.6.71s-3.06-.71-4.6-.71Z" />
-                          </svg>
-                        </span>
-                        <span className="font-semibold text-foreground">{t.brand.name}</span>
-                      </div>
-                      <Dialog.Close
-                        aria-label={t.nav.closeMenu}
-                        className="grid size-11 place-items-center rounded-full border border-border bg-background text-muted-foreground hover:text-foreground hover:bg-secondary"
-                      >
-                        <X className="size-5" />
-                      </Dialog.Close>
+                </DialogTrigger>
+                <DialogContent
+                  showCloseButton={false}
+                  className="inset-y-0 start-auto end-0 top-0 bottom-0 left-auto z-[61] flex w-[min(22rem,85vw)] max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-y-auto rounded-none border-s border-border bg-background p-6 text-foreground shadow-2xl ring-0 outline-none sm:max-w-none data-open:animate-none data-closed:animate-none data-[starting-style]:translate-x-full data-[ending-style]:translate-x-full rtl:data-[starting-style]:-translate-x-full rtl:data-[ending-style]:-translate-x-full transition-transform duration-200"
+                >
+                  <div className="flex items-center justify-between border-b border-border pb-4">
+                    <div className="flex items-center gap-2.5">
+                      <span className="grid size-9 place-items-center rounded-full bg-secondary text-primary">
+                        <svg aria-hidden="true" className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6">
+                          <path d="M7.4 4.25c-2.12 0-3.4 1.72-3.4 4.2 0 2.29.86 3.48 1.73 4.83.78 1.2 1.17 4.72 2.43 4.72 1.03 0 1.39-3.76 3.84-3.76s2.81 3.76 3.84 3.76c1.26 0 1.65-3.52 2.43-4.72.87-1.35 1.73-2.54 1.73-4.83 0-2.48-1.28-4.2-3.4-4.2-1.54 0-2.23.71-4.6.71s-3.06-.71-4.6-.71Z" />
+                        </svg>
+                      </span>
+                      <span className="font-semibold text-foreground">{t.brand.name}</span>
                     </div>
+                    <DialogClose
+                      aria-label={t.nav.closeMenu}
+                      className="grid size-11 place-items-center rounded-full border border-border bg-background text-muted-foreground hover:text-foreground hover:bg-secondary"
+                    >
+                      <X className="size-5" />
+                    </DialogClose>
+                  </div>
 
-                    <Dialog.Title className="sr-only">{t.nav.menuTitle}</Dialog.Title>
+                  <DialogTitle className="sr-only">{t.nav.menuTitle}</DialogTitle>
 
                     {/* Mobile 4 Navigation Links */}
                     <nav aria-label={t.nav.mobile} className="mt-4 flex flex-col divide-y divide-border">
@@ -505,9 +512,8 @@ export function SiteNavInteractive() {
                         </>
                       )}
                     </div>
-                  </Dialog.Popup>
-                </Dialog.Portal>
-              </Dialog.Root>
+                </DialogContent>
+              </Dialog>
             </div>
           </div>
         </div>

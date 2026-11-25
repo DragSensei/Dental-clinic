@@ -86,7 +86,16 @@ export function DataTable<T>({
   pageSize = 10,
 }: DataTableProps<T>) {
   const breakpoint = desktopBreakpoint ?? (renderMobileCard ? "xl" : "always");
-  const [page, setPage] = useState(1);
+  const dataKey = data.map(getRowId).join("\0");
+  const [pageState, setPageState] = useState<{ key: string; page: number }>({
+    key: dataKey,
+    page: 1,
+  });
+
+  const page = pageState.key === dataKey ? pageState.page : 1;
+  const setPage = (nextPage: number) => {
+    setPageState({ key: dataKey, page: nextPage });
+  };
 
   const totalPages = pageSize > 0 ? Math.max(1, Math.ceil(data.length / pageSize)) : 1;
   const safePage = Math.min(page, totalPages);
