@@ -36,7 +36,7 @@ const VerifyEmail = (props: VerifyEmailProps) => {
 
               <Section className="mb-8 text-center">
                 <Button
-                  className="box-border rounded-[6px] bg-primary px-8 py-3 font-medium text-[16px] text-primary-foreground no-underline"
+                  className="box-border rounded-[6px] bg-slate-900 px-8 py-3 font-medium text-[16px] text-white no-underline"
                   href={verifyUrl}
                 >
                   Verify Email Address

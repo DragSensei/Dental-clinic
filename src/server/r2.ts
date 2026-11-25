@@ -13,9 +13,11 @@ import {
   extractR2KeyFromUrl,
   isValidPatientFileKey,
   isValidUploadKey,
+  mimeFromUploadKey,
   type DetectedPatientFileType,
   type UploadFolder,
 } from "@/lib/upload-validation";
+import { envValue } from "@/server/env";
 
 type R2Config = {
   accountId: string;
@@ -26,13 +28,17 @@ type R2Config = {
   publicUrl: string | null;
 };
 
+const R2_TIMEOUT_MS = 15_000;
+let cachedR2Client: { cacheKey: string; client: S3Client } | null = null;
+
 function readR2Config(): R2Config | null {
-  const accountId = process.env.R2_ACCOUNT_ID?.trim() || "";
-  const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim() || "";
-  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim() || "";
-  const bucketName = process.env.R2_BUCKET_NAME?.trim() || "";
-  const endpointOverride = process.env.R2_ENDPOINT?.trim() || "";
-  const publicUrlRaw = process.env.R2_PUBLIC_URL?.trim() || "";
+  const accountId = envValue("R2_ACCOUNT_ID", ["your-account-id", "<account-id>"]) ?? "";
+  const accessKeyId = envValue("R2_ACCESS_KEY_ID", ["your-access-key-id"]) ?? "";
+  const secretAccessKey = envValue("R2_SECRET_ACCESS_KEY", ["your-secret-access-key"]) ?? "";
+  const bucketName = envValue("R2_BUCKET_NAME", ["your-bucket-name"]) ?? "";
+  const endpointOverride =
+    envValue("R2_ENDPOINT", ["https://<account-id>.r2.cloudflarestorage.com"]) ?? "";
+  const publicUrlRaw = envValue("R2_PUBLIC_URL") ?? "";
 
   if (!accessKeyId || !secretAccessKey || !bucketName || (!accountId && !endpointOverride)) {
     return null;
@@ -56,8 +62,12 @@ export function isR2Configured(): boolean {
   return readR2Config() !== null;
 }
 
-function createR2Client(config: R2Config): S3Client {
-  return new S3Client({
+function getR2Client(config: R2Config): S3Client {
+  const cacheKey = `${config.endpoint}|${config.accessKeyId}|${config.secretAccessKey}`;
+  if (cachedR2Client && cachedR2Client.cacheKey === cacheKey) {
+    return cachedR2Client.client;
+  }
+  const client = new S3Client({
     region: "auto",
     endpoint: config.endpoint,
     credentials: {
@@ -67,6 +77,8 @@ function createR2Client(config: R2Config): S3Client {
     requestChecksumCalculation: "WHEN_REQUIRED",
     responseChecksumValidation: "WHEN_REQUIRED",
   });
+  cachedR2Client = { cacheKey, client };
+  return client;
 }
 
 export function resolvePublicImageUrl(key: string, publicUrl: string | null): string {
@@ -81,27 +93,149 @@ export function extractConfiguredR2Key(url: string): string | null {
   return extractR2KeyFromUrl(url, config?.publicUrl ?? null);
 }
 
-export async function deleteImageFromR2(keyOrUrl: string): Promise<boolean> {
-  const key = isValidUploadKey(keyOrUrl) ? keyOrUrl : extractConfiguredR2Key(keyOrUrl);
-  if (!key) return false;
+function localUploadPath(key: string, isValidKey: (candidate: string) => boolean): string {
+  if (!isValidKey(key)) {
+    throw new HttpError(400, "invalid_input");
+  }
+  const root = path.resolve(process.cwd(), ".local-uploads");
+  const target = path.resolve(root, key);
+  if (!target.startsWith(`${root}${path.sep}`)) {
+    throw new HttpError(400, "invalid_input");
+  }
+  return target;
+}
 
-  const config = readR2Config();
-  if (!config) return false;
+async function writeLocalUpload(
+  key: string,
+  bytes: Uint8Array,
+  isValidKey: (candidate: string) => boolean
+): Promise<void> {
+  const target = localUploadPath(key, isValidKey);
+  await fs.promises.mkdir(path.dirname(target), { recursive: true });
+  await fs.promises.writeFile(target, bytes);
+}
 
-  const client = createR2Client(config);
+async function readLocalUpload(
+  key: string,
+  isValidKey: (candidate: string) => boolean,
+  contentType: string
+): Promise<{ body: ReadableStream<Uint8Array>; contentType: string } | null> {
+  const target = localUploadPath(key, isValidKey);
+  try {
+    const stat = await fs.promises.stat(target);
+    if (!stat.isFile()) return null;
+    const stream = Readable.toWeb(
+      fs.createReadStream(target)
+    ) as unknown as ReadableStream<Uint8Array>;
+    return { body: stream, contentType };
+  } catch {
+    return null;
+  }
+}
+
+async function deleteLocalUpload(
+  key: string,
+  isValidKey: (candidate: string) => boolean
+): Promise<boolean> {
+  const target = localUploadPath(key, isValidKey);
+  try {
+    await fs.promises.unlink(target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function putR2Object(
+  config: R2Config,
+  input: {
+    key: string;
+    bytes: Uint8Array;
+    contentType: string;
+    cacheControl: string;
+    logLabel: string;
+  }
+): Promise<void> {
+  const client = getR2Client(config);
+  try {
+    await client.send(
+      new PutObjectCommand({
+        Bucket: config.bucketName,
+        Key: input.key,
+        Body: input.bytes,
+        ContentType: input.contentType,
+        CacheControl: input.cacheControl,
+      }),
+      { abortSignal: AbortSignal.timeout(R2_TIMEOUT_MS) }
+    );
+  } catch (err) {
+    console.error(`[R2] ${input.logLabel} failed:`, err);
+    throw new HttpError(502, "upload_failed");
+  }
+}
+
+async function getR2Object(
+  config: R2Config,
+  key: string,
+  logLabel: string
+): Promise<{ body: ReadableStream<Uint8Array>; contentType: string } | null> {
+  const client = getR2Client(config);
+  try {
+    const response = await client.send(
+      new GetObjectCommand({
+        Bucket: config.bucketName,
+        Key: key,
+      }),
+      { abortSignal: AbortSignal.timeout(R2_TIMEOUT_MS) }
+    );
+    if (!response.Body) return null;
+    return {
+      body: response.Body.transformToWebStream(),
+      contentType: response.ContentType || "application/octet-stream",
+    };
+  } catch (err: unknown) {
+    const code = (err as { name?: string; $metadata?: { httpStatusCode?: number } })?.name;
+    const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+    if (code === "NoSuchKey" || status === 404) return null;
+    console.error(`[R2] ${logLabel} failed:`, err);
+    throw new HttpError(502, "upload_failed");
+  }
+}
+
+async function deleteR2Object(
+  config: R2Config,
+  key: string,
+  logLabel: string
+): Promise<boolean> {
+  const client = getR2Client(config);
   try {
     await client.send(
       new DeleteObjectCommand({
         Bucket: config.bucketName,
         Key: key,
       }),
-      { abortSignal: AbortSignal.timeout(15_000) }
+      { abortSignal: AbortSignal.timeout(R2_TIMEOUT_MS) }
     );
     return true;
   } catch (err) {
-    console.error("[R2] delete failed:", err);
+    console.error(`[R2] ${logLabel} failed:`, err);
     return false;
   }
+}
+
+export async function deleteImageFromR2(keyOrUrl: string): Promise<boolean> {
+  const key = isValidUploadKey(keyOrUrl) ? keyOrUrl : extractConfiguredR2Key(keyOrUrl);
+  if (!key) return false;
+
+  const config = readR2Config();
+  if (!config) {
+    if (process.env.NODE_ENV === "production") {
+      return false;
+    }
+    return deleteLocalUpload(key, isValidUploadKey);
+  }
+
+  return deleteR2Object(config, key, "delete");
 }
 
 export async function uploadImageToR2(input: {
@@ -110,29 +244,27 @@ export async function uploadImageToR2(input: {
   ext: "webp" | "jpg" | "png";
   folder: UploadFolder;
 }): Promise<{ key: string; url: string }> {
-  const config = readR2Config();
-  if (!config) {
-    throw new HttpError(503, "storage_not_configured");
-  }
-
   const key = `${input.folder}/${crypto.randomUUID()}.${input.ext}`;
-  const client = createR2Client(config);
+  const config = readR2Config();
 
-  try {
-    await client.send(
-      new PutObjectCommand({
-        Bucket: config.bucketName,
-        Key: key,
-        Body: input.bytes,
-        ContentType: input.contentType,
-        CacheControl: "public, max-age=31536000, immutable",
-      }),
-      { abortSignal: AbortSignal.timeout(15_000) }
-    );
-  } catch (err) {
-    console.error("[R2] upload failed:", err);
-    throw new HttpError(502, "upload_failed");
+  if (!config) {
+    if (process.env.NODE_ENV === "production") {
+      throw new HttpError(503, "storage_not_configured");
+    }
+    await writeLocalUpload(key, input.bytes, isValidUploadKey);
+    return {
+      key,
+      url: resolvePublicImageUrl(key, null),
+    };
   }
+
+  await putR2Object(config, {
+    key,
+    bytes: input.bytes,
+    contentType: input.contentType,
+    cacheControl: "public, max-age=31536000, immutable",
+    logLabel: "upload",
+  });
 
   return {
     key,
@@ -145,42 +277,15 @@ export async function getImageFromR2(
 ): Promise<{ body: ReadableStream<Uint8Array>; contentType: string } | null> {
   if (!isValidUploadKey(key)) return null;
   const config = readR2Config();
-  if (!config) return null;
 
-  const client = createR2Client(config);
-  try {
-    const response = await client.send(
-      new GetObjectCommand({
-        Bucket: config.bucketName,
-        Key: key,
-      }),
-      { abortSignal: AbortSignal.timeout(15_000) }
-    );
-    if (!response.Body) return null;
-    const stream = response.Body.transformToWebStream();
-    return {
-      body: stream,
-      contentType: response.ContentType || "application/octet-stream",
-    };
-  } catch (err: unknown) {
-    const code = (err as { name?: string; $metadata?: { httpStatusCode?: number } })?.name;
-    const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
-    if (code === "NoSuchKey" || status === 404) return null;
-    console.error("[R2] read failed:", err);
-    throw new HttpError(502, "upload_failed");
+  if (!config) {
+    if (process.env.NODE_ENV === "production") {
+      throw new HttpError(503, "storage_not_configured");
+    }
+    return readLocalUpload(key, isValidUploadKey, mimeFromUploadKey(key) ?? "application/octet-stream");
   }
-}
 
-function localPatientUploadPath(key: string): string {
-  if (!isValidPatientFileKey(key)) {
-    throw new HttpError(400, "invalid_input");
-  }
-  const root = path.resolve(process.cwd(), ".local-uploads");
-  const target = path.resolve(root, key);
-  if (!target.startsWith(`${root}${path.sep}`)) {
-    throw new HttpError(400, "invalid_input");
-  }
-  return target;
+  return getR2Object(config, key, "read");
 }
 
 export async function uploadPatientFile(input: {
@@ -195,28 +300,17 @@ export async function uploadPatientFile(input: {
     if (process.env.NODE_ENV === "production") {
       throw new HttpError(503, "storage_not_configured");
     }
-    const target = localPatientUploadPath(key);
-    await fs.promises.mkdir(path.dirname(target), { recursive: true });
-    await fs.promises.writeFile(target, input.bytes);
+    await writeLocalUpload(key, input.bytes, isValidPatientFileKey);
     return { key };
   }
 
-  const client = createR2Client(config);
-  try {
-    await client.send(
-      new PutObjectCommand({
-        Bucket: config.bucketName,
-        Key: key,
-        Body: input.bytes,
-        ContentType: input.contentType,
-        CacheControl: "private, no-store",
-      }),
-      { abortSignal: AbortSignal.timeout(15_000) }
-    );
-  } catch (err) {
-    console.error("[R2] patient file upload failed:", err);
-    throw new HttpError(502, "upload_failed");
-  }
+  await putR2Object(config, {
+    key,
+    bytes: input.bytes,
+    contentType: input.contentType,
+    cacheControl: "private, no-store",
+    logLabel: "patient file upload",
+  });
   return { key };
 }
 
@@ -230,40 +324,10 @@ export async function getPatientFile(
     if (process.env.NODE_ENV === "production") {
       throw new HttpError(503, "storage_not_configured");
     }
-    const target = localPatientUploadPath(key);
-    try {
-      const stat = await fs.promises.stat(target);
-      if (!stat.isFile()) return null;
-      const stream = Readable.toWeb(
-        fs.createReadStream(target)
-      ) as unknown as ReadableStream<Uint8Array>;
-      return { body: stream, contentType: "application/octet-stream" };
-    } catch {
-      return null;
-    }
+    return readLocalUpload(key, isValidPatientFileKey, "application/octet-stream");
   }
 
-  const client = createR2Client(config);
-  try {
-    const response = await client.send(
-      new GetObjectCommand({
-        Bucket: config.bucketName,
-        Key: key,
-      }),
-      { abortSignal: AbortSignal.timeout(15_000) }
-    );
-    if (!response.Body) return null;
-    return {
-      body: response.Body.transformToWebStream(),
-      contentType: response.ContentType || "application/octet-stream",
-    };
-  } catch (err: unknown) {
-    const code = (err as { name?: string; $metadata?: { httpStatusCode?: number } })?.name;
-    const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
-    if (code === "NoSuchKey" || status === 404) return null;
-    console.error("[R2] patient file read failed:", err);
-    throw new HttpError(502, "upload_failed");
-  }
+  return getR2Object(config, key, "patient file read");
 }
 
 export async function deletePatientFile(key: string): Promise<boolean> {
@@ -274,27 +338,8 @@ export async function deletePatientFile(key: string): Promise<boolean> {
     if (process.env.NODE_ENV === "production") {
       return false;
     }
-    const target = localPatientUploadPath(key);
-    try {
-      await fs.promises.unlink(target);
-      return true;
-    } catch {
-      return false;
-    }
+    return deleteLocalUpload(key, isValidPatientFileKey);
   }
 
-  const client = createR2Client(config);
-  try {
-    await client.send(
-      new DeleteObjectCommand({
-        Bucket: config.bucketName,
-        Key: key,
-      }),
-      { abortSignal: AbortSignal.timeout(15_000) }
-    );
-    return true;
-  } catch (err) {
-    console.error("[R2] patient file delete failed:", err);
-    return false;
-  }
+  return deleteR2Object(config, key, "patient file delete");
 }
