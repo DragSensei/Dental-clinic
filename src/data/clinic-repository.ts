@@ -28,6 +28,7 @@ import {
   canConfirmAttendanceWindow,
 } from "@/lib/clinic-time";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
+import { apiJson, createTtlLoader, type TtlLoader } from "@/lib/client-api";
 import { ClinicError, type ClinicErrorCode } from "@/lib/clinic-errors";
 
 export { ClinicError, type ClinicErrorCode };
@@ -57,28 +58,10 @@ type ClinicSnapshot = Readonly<{
   hydratedPatientEmails: Readonly<Record<string, boolean>>;
 }>;
 
-async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    credentials: "include",
-    ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ClinicError((body.error as ClinicErrorCode) ?? "request_failed");
-  return body as T;
-}
-
 const HYDRATION_TTL_MS = 15_000;
 const listeners = new Set<Listener>();
 const pendingBookings = new Map<string, Promise<Appointment>>();
-const pendingPatientHydrations = new Map<string, Promise<void>>();
-const patientHydratedAt = new Map<string, number>();
-let pendingClinicHydration: Promise<void> | null = null;
-let clinicHydratedAt = 0;
-let pendingAppointmentsHydration: Promise<void> | null = null;
-let appointmentsHydratedAt = 0;
-let pendingAccountsHydration: Promise<void> | null = null;
-let accountsHydratedAt = 0;
+const patientLoaders = new Map<string, TtlLoader<void>>();
 const initialSnapshot: ClinicSnapshot = Object.freeze({
   appointments: [],
   services,
@@ -121,110 +104,177 @@ export function getServerSnapshot() {
   return initialSnapshot;
 }
 
+const clinicLoader = createTtlLoader(async () => {
+  const data = await apiJson<{
+    services?: Service[];
+    doctors?: Doctor[];
+    workingHours?: ClinicWorkingHoursDTO[];
+    settings?: {
+      attendanceConfirmWindowHours?: number;
+      insuranceSectionEnabled?: boolean;
+    };
+  }>("/api/clinic");
+
+  publish({
+    ...snapshot,
+    services:
+      Array.isArray(data.services) && data.services.length > 0
+        ? data.services
+        : snapshot.services,
+    doctors:
+      Array.isArray(data.doctors) && data.doctors.length > 0
+        ? data.doctors
+        : snapshot.doctors,
+    workingHours: Array.isArray(data.workingHours)
+      ? data.workingHours
+      : snapshot.workingHours,
+    attendanceConfirmWindowHours:
+      typeof data.settings?.attendanceConfirmWindowHours === "number"
+        ? data.settings.attendanceConfirmWindowHours
+        : snapshot.attendanceConfirmWindowHours,
+    insuranceSectionEnabled:
+      typeof data.settings?.insuranceSectionEnabled === "boolean"
+        ? data.settings.insuranceSectionEnabled
+        : snapshot.insuranceSectionEnabled,
+  });
+}, HYDRATION_TTL_MS);
+
 export async function hydrateClinicData(options?: { force?: boolean }): Promise<void> {
   if (typeof window === "undefined") return;
-  if (!options?.force && clinicHydratedAt && Date.now() - clinicHydratedAt < HYDRATION_TTL_MS) {
-    return;
+  try {
+    await clinicLoader.load(options);
+  } catch (err) {
+    console.warn("Could not hydrate clinic catalog from API:", err);
   }
-  if (pendingClinicHydration) return pendingClinicHydration;
-
-  pendingClinicHydration = (async () => {
-    try {
-      const data = await api<{
-        services?: Service[];
-        doctors?: Doctor[];
-        workingHours?: ClinicWorkingHoursDTO[];
-        settings?: {
-          attendanceConfirmWindowHours?: number;
-          insuranceSectionEnabled?: boolean;
-        };
-      }>("/api/clinic");
-
-      clinicHydratedAt = Date.now();
-      publish({
-        ...snapshot,
-        services:
-          Array.isArray(data.services) && data.services.length > 0
-            ? data.services
-            : snapshot.services,
-        doctors:
-          Array.isArray(data.doctors) && data.doctors.length > 0
-            ? data.doctors
-            : snapshot.doctors,
-        workingHours: Array.isArray(data.workingHours)
-          ? data.workingHours
-          : snapshot.workingHours,
-        attendanceConfirmWindowHours:
-          typeof data.settings?.attendanceConfirmWindowHours === "number"
-            ? data.settings.attendanceConfirmWindowHours
-            : snapshot.attendanceConfirmWindowHours,
-        insuranceSectionEnabled:
-          typeof data.settings?.insuranceSectionEnabled === "boolean"
-            ? data.settings.insuranceSectionEnabled
-            : snapshot.insuranceSectionEnabled,
-      });
-    } catch (err) {
-      console.warn("Could not hydrate clinic catalog from API:", err);
-    } finally {
-      pendingClinicHydration = null;
-    }
-  })();
-
-  return pendingClinicHydration;
 }
+
+const appointmentsLoader = createTtlLoader(async () => {
+  const data = await apiJson<{ appointments?: Appointment[] }>("/api/appointments?scope=all");
+  if (!Array.isArray(data.appointments)) {
+    throw new ClinicError("request_failed");
+  }
+  publish({
+    ...snapshot,
+    appointments: data.appointments,
+  });
+}, HYDRATION_TTL_MS);
 
 export async function hydrateAppointments(options?: { force?: boolean }): Promise<void> {
   if (typeof window === "undefined") return;
-  if (!options?.force && appointmentsHydratedAt && Date.now() - appointmentsHydratedAt < HYDRATION_TTL_MS) {
-    return;
+  try {
+    await appointmentsLoader.load(options);
+  } catch {
+    // Silently keep current snapshot when unauthenticated or during initial session check
   }
-  if (pendingAppointmentsHydration) return pendingAppointmentsHydration;
-
-  pendingAppointmentsHydration = (async () => {
-    try {
-      const data = await api<{ appointments?: Appointment[] }>("/api/appointments?scope=all");
-      if (Array.isArray(data.appointments)) {
-        appointmentsHydratedAt = Date.now();
-        publish({
-          ...snapshot,
-          appointments: data.appointments,
-        });
-      }
-    } catch {
-      // Silently keep current snapshot when unauthenticated or during initial session check
-    } finally {
-      pendingAppointmentsHydration = null;
-    }
-  })();
-
-  return pendingAppointmentsHydration;
 }
+
+const accountsLoader = createTtlLoader(async () => {
+  const data = await apiJson<{ accounts?: Account[] }>("/api/admin/accounts");
+  if (!Array.isArray(data.accounts)) {
+    throw new ClinicError("request_failed");
+  }
+  publish({
+    ...snapshot,
+    accounts: data.accounts.map((a) => Object.freeze(a)),
+  });
+}, HYDRATION_TTL_MS);
 
 export async function hydrateAccounts(options?: { force?: boolean }): Promise<void> {
   if (typeof window === "undefined") return;
-  if (!options?.force && accountsHydratedAt && Date.now() - accountsHydratedAt < HYDRATION_TTL_MS) {
-    return;
+  try {
+    await accountsLoader.load(options);
+  } catch {
+    // Silently keep current snapshot when caller is not an admin
   }
-  if (pendingAccountsHydration) return pendingAccountsHydration;
+}
 
-  pendingAccountsHydration = (async () => {
-    try {
-      const data = await api<{ accounts?: Account[] }>("/api/admin/accounts");
-      if (Array.isArray(data.accounts)) {
-        accountsHydratedAt = Date.now();
-        publish({
-          ...snapshot,
-          accounts: data.accounts.map((a) => Object.freeze(a)),
-        });
+function getPatientLoader(cleanEmail: string): TtlLoader<void> {
+  const existing = patientLoaders.get(cleanEmail);
+  if (existing) return existing;
+
+  const loader = createTtlLoader(async () => {
+    const [intakeRes, planRes, careRes, billingRes] = await Promise.allSettled([
+      apiJson<{ intakeForm?: PatientIntakeForm | null }>(
+        `/api/patient/intake?email=${encodeURIComponent(cleanEmail)}`
+      ),
+      apiJson<{ treatmentPlan?: TreatmentPlan | null }>(
+        `/api/patient/treatment-plan?email=${encodeURIComponent(cleanEmail)}`
+      ),
+      apiJson<{ careSummaries?: VisitCareSummary[] }>(
+        `/api/patient/care?email=${encodeURIComponent(cleanEmail)}`
+      ),
+      apiJson<{ invoices?: PatientInvoice[] }>(
+        `/api/patient/billing?email=${encodeURIComponent(cleanEmail)}`
+      ),
+    ]);
+
+    let nextForms = snapshot.intakeForms;
+    let nextPlans = snapshot.treatmentPlans;
+    let nextSummaries = snapshot.visitSummaries;
+    let nextInvoices = snapshot.invoices;
+
+    if (intakeRes.status === "fulfilled") {
+      nextForms = nextForms.filter((f) => f.patientEmail.toLowerCase() !== cleanEmail);
+      if (intakeRes.value.intakeForm) {
+        nextForms = [...nextForms, Object.freeze(intakeRes.value.intakeForm)];
       }
-    } catch {
-      // Silently keep current snapshot when caller is not an admin
-    } finally {
-      pendingAccountsHydration = null;
     }
-  })();
 
-  return pendingAccountsHydration;
+    const planNotFound =
+      planRes.status === "rejected" &&
+      planRes.reason instanceof ClinicError &&
+      planRes.reason.code === "not_found";
+
+    if (planRes.status === "fulfilled") {
+      nextPlans = nextPlans.filter((p) => p.patientEmail.toLowerCase() !== cleanEmail);
+      if (planRes.value.treatmentPlan) {
+        nextPlans = [...nextPlans, Object.freeze(planRes.value.treatmentPlan)];
+      }
+    } else if (planNotFound) {
+      nextPlans = nextPlans.filter((p) => p.patientEmail.toLowerCase() !== cleanEmail);
+    }
+
+    if (careRes.status === "fulfilled" && Array.isArray(careRes.value.careSummaries)) {
+      nextSummaries = [
+        ...nextSummaries.filter((s) => s.patientEmail.toLowerCase() !== cleanEmail),
+        ...careRes.value.careSummaries.map((s) => Object.freeze(s)),
+      ];
+    }
+
+    if (billingRes.status === "fulfilled" && Array.isArray(billingRes.value.invoices)) {
+      nextInvoices = [
+        ...nextInvoices.filter((i) => i.patientEmail.toLowerCase() !== cleanEmail),
+        ...billingRes.value.invoices.map((i) => Object.freeze(i)),
+      ];
+    }
+
+    // Only mark patient hydrated when all required patient workflow endpoints succeed.
+    const allHydrated =
+      intakeRes.status === "fulfilled" &&
+      (planRes.status === "fulfilled" || planNotFound) &&
+      careRes.status === "fulfilled" &&
+      billingRes.status === "fulfilled";
+
+    const nextHydrated = allHydrated
+      ? Object.freeze({ ...snapshot.hydratedPatientEmails, [cleanEmail]: true })
+      : snapshot.hydratedPatientEmails;
+
+    publish({
+      ...snapshot,
+      intakeForms: nextForms,
+      treatmentPlans: nextPlans,
+      visitSummaries: nextSummaries,
+      invoices: nextInvoices,
+      hydratedPatientEmails: nextHydrated,
+    });
+
+    if (!allHydrated) {
+      throw new ClinicError("request_failed");
+    }
+  }, HYDRATION_TTL_MS);
+
+  patientLoaders.set(cleanEmail, loader);
+  return loader;
 }
 
 export async function hydratePatientData(
@@ -234,103 +284,11 @@ export async function hydratePatientData(
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail || typeof window === "undefined") return;
 
-  const lastAt = patientHydratedAt.get(cleanEmail) ?? 0;
-  if (!options?.force && lastAt && Date.now() - lastAt < HYDRATION_TTL_MS) {
-    return;
+  try {
+    await getPatientLoader(cleanEmail).load(options);
+  } catch (err) {
+    console.warn("Could not hydrate patient workflows:", err);
   }
-
-  const existing = pendingPatientHydrations.get(cleanEmail);
-  if (existing) return existing;
-
-  const operation = (async () => {
-    try {
-      const [intakeRes, planRes, careRes, billingRes] = await Promise.allSettled([
-        api<{ intakeForm?: PatientIntakeForm | null }>(
-          `/api/patient/intake?email=${encodeURIComponent(cleanEmail)}`
-        ),
-        api<{ treatmentPlan?: TreatmentPlan | null }>(
-          `/api/patient/treatment-plan?email=${encodeURIComponent(cleanEmail)}`
-        ),
-        api<{ careSummaries?: VisitCareSummary[] }>(
-          `/api/patient/care?email=${encodeURIComponent(cleanEmail)}`
-        ),
-        api<{ invoices?: PatientInvoice[] }>(
-          `/api/patient/billing?email=${encodeURIComponent(cleanEmail)}`
-        ),
-      ]);
-
-      let nextForms = snapshot.intakeForms;
-      let nextPlans = snapshot.treatmentPlans;
-      let nextSummaries = snapshot.visitSummaries;
-      let nextInvoices = snapshot.invoices;
-
-      if (intakeRes.status === "fulfilled") {
-        nextForms = nextForms.filter((f) => f.patientEmail.toLowerCase() !== cleanEmail);
-        if (intakeRes.value.intakeForm) {
-          nextForms = [...nextForms, Object.freeze(intakeRes.value.intakeForm)];
-        }
-      }
-
-      const planNotFound =
-        planRes.status === "rejected" &&
-        planRes.reason instanceof ClinicError &&
-        planRes.reason.code === "not_found";
-
-      if (planRes.status === "fulfilled") {
-        nextPlans = nextPlans.filter((p) => p.patientEmail.toLowerCase() !== cleanEmail);
-        if (planRes.value.treatmentPlan) {
-          nextPlans = [...nextPlans, Object.freeze(planRes.value.treatmentPlan)];
-        }
-      } else if (planNotFound) {
-        nextPlans = nextPlans.filter((p) => p.patientEmail.toLowerCase() !== cleanEmail);
-      }
-
-      if (careRes.status === "fulfilled" && Array.isArray(careRes.value.careSummaries)) {
-        nextSummaries = [
-          ...nextSummaries.filter((s) => s.patientEmail.toLowerCase() !== cleanEmail),
-          ...careRes.value.careSummaries.map((s) => Object.freeze(s)),
-        ];
-      }
-
-      if (billingRes.status === "fulfilled" && Array.isArray(billingRes.value.invoices)) {
-        nextInvoices = [
-          ...nextInvoices.filter((i) => i.patientEmail.toLowerCase() !== cleanEmail),
-          ...billingRes.value.invoices.map((i) => Object.freeze(i)),
-        ];
-      }
-
-      const didHydrate =
-        intakeRes.status === "fulfilled" ||
-        planRes.status === "fulfilled" ||
-        planNotFound ||
-        careRes.status === "fulfilled" ||
-        billingRes.status === "fulfilled";
-
-      if (didHydrate) {
-        patientHydratedAt.set(cleanEmail, Date.now());
-      }
-
-      const nextHydrated = didHydrate
-        ? Object.freeze({ ...snapshot.hydratedPatientEmails, [cleanEmail]: true })
-        : snapshot.hydratedPatientEmails;
-
-      publish({
-        ...snapshot,
-        intakeForms: nextForms,
-        treatmentPlans: nextPlans,
-        visitSummaries: nextSummaries,
-        invoices: nextInvoices,
-        hydratedPatientEmails: nextHydrated,
-      });
-    } catch (err) {
-      console.warn("Could not hydrate patient workflows:", err);
-    } finally {
-      pendingPatientHydrations.delete(cleanEmail);
-    }
-  })();
-
-  pendingPatientHydrations.set(cleanEmail, operation);
-  return operation;
 }
 
 // Module-load auto-hydration: only /api/clinic (which is public)
@@ -502,7 +460,7 @@ export function bookAppointment(input: BookingDetails): Promise<Appointment> {
 
   const operation = (async () => {
     validateBooking(input);
-    const data = await api<{ appointment: Appointment }>("/api/appointments", {
+    const data = await apiJson<{ appointment: Appointment }>("/api/appointments", {
       method: "POST",
       body: JSON.stringify(input),
     });
@@ -527,7 +485,7 @@ export async function cancelAppointment(id: string): Promise<void> {
   if (appointment.status === "cancelled") return;
   if (appointment.status !== "confirmed") throw new ClinicError("invalid_transition");
 
-  const data = await api<{ appointment: Appointment }>(`/api/appointments/${id}`, {
+  const data = await apiJson<{ appointment: Appointment }>(`/api/appointments/${id}`, {
     method: "PATCH",
     body: JSON.stringify({ action: "cancel" }),
   });
@@ -544,7 +502,7 @@ export async function confirmAppointmentAttendance(id: string): Promise<Appointm
   const appointment = snapshot.appointments.find((item) => item.id === id);
   if (!appointment) throw new ClinicError("appointment_not_found");
 
-  const data = await api<{ appointment: Appointment }>(`/api/appointments/${id}`, {
+  const data = await apiJson<{ appointment: Appointment }>(`/api/appointments/${id}`, {
     method: "PATCH",
     body: JSON.stringify({ action: "confirm_attendance" }),
   });
@@ -617,7 +575,7 @@ export async function updateClinicSettings(input: {
   attendanceConfirmWindowHours: number;
   insuranceSectionEnabled: boolean;
 }> {
-  const data = await api<{
+  const data = await apiJson<{
     settings: {
       attendanceConfirmWindowHours: number;
       insuranceSectionEnabled: boolean;
@@ -645,7 +603,7 @@ export async function rescheduleAppointment(
   if (!availableSlots(appointment.serviceId, appointment.doctorId, date, id).includes(time))
     throw new ClinicError("time_unavailable");
 
-  const data = await api<{ appointment: Appointment }>(`/api/appointments/${id}`, {
+  const data = await apiJson<{ appointment: Appointment }>(`/api/appointments/${id}`, {
     method: "PATCH",
     body: JSON.stringify({ action: "reschedule", date, time }),
   });
@@ -753,7 +711,7 @@ export async function updateService(service: Service): Promise<Service> {
     }
   }
 
-  const data = await api<{ service: Service }>(`/api/admin/services/${service.id}`, {
+  const data = await apiJson<{ service: Service }>(`/api/admin/services/${service.id}`, {
     method: "PATCH",
     body: JSON.stringify({ id: service.id, ...normalized }),
   });
@@ -788,7 +746,7 @@ export async function updateDoctor(doctor: Doctor): Promise<Doctor> {
     throw new ClinicError("doctor_service_blocked");
   }
 
-  const data = await api<{ doctor: Doctor }>(`/api/admin/doctors/${doctor.id}`, {
+  const data = await apiJson<{ doctor: Doctor }>(`/api/admin/doctors/${doctor.id}`, {
     method: "PATCH",
     body: JSON.stringify(doctor),
   });
@@ -822,7 +780,7 @@ export async function updateAccount(
     allowMedicalHistoryEdit?: boolean;
   }
 ): Promise<Account> {
-  const data = await api<{ account: Account }>(`/api/admin/accounts/${id}`, {
+  const data = await apiJson<{ account: Account }>(`/api/admin/accounts/${id}`, {
     method: "PATCH",
     body: JSON.stringify(input),
   });
@@ -875,7 +833,7 @@ export async function createService(
     extendedDetails: normalized.extendedDetails || defaultExtended,
   };
 
-  const data = await api<{ service: Service }>("/api/admin/services", {
+  const data = await apiJson<{ service: Service }>("/api/admin/services", {
     method: "POST",
     body: JSON.stringify(servicePayload),
   });
@@ -914,7 +872,7 @@ export async function createAccount(
     serviceIds: accountInput.serviceIds,
   };
 
-  const data = await api<{ account: Account }>("/api/admin/accounts", {
+  const data = await apiJson<{ account: Account }>("/api/admin/accounts", {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -939,7 +897,7 @@ export async function createAccount(
 export async function savePatientIntakeForm(
   input: PatientIntakeForm
 ): Promise<PatientIntakeForm> {
-  const data = await api<{ intakeForm: PatientIntakeForm }>("/api/patient/intake", {
+  const data = await apiJson<{ intakeForm: PatientIntakeForm }>("/api/patient/intake", {
     method: "PUT",
     body: JSON.stringify(input),
   });
@@ -968,7 +926,7 @@ export async function approveTreatmentPlan(
   const targetEmail =
     existing?.patientEmail || patientEmail?.trim().toLowerCase() || "";
 
-  const data = await api<{ treatmentPlan: TreatmentPlan }>("/api/patient/treatment-plan", {
+  const data = await apiJson<{ treatmentPlan: TreatmentPlan }>("/api/patient/treatment-plan", {
     method: "POST",
     body: JSON.stringify({
       email: targetEmail,
@@ -1024,7 +982,7 @@ export async function payPatientInvoice(
   paymentMethod: NonNullable<PatientInvoice["paymentMethod"]>,
   patientEmail?: string
 ): Promise<PatientInvoice> {
-  const data = await api<{ invoice: PatientInvoice }>("/api/patient/billing", {
+  const data = await apiJson<{ invoice: PatientInvoice }>("/api/patient/billing", {
     method: "POST",
     body: JSON.stringify({ invoiceId, paymentMethod, email: patientEmail }),
   });
@@ -1089,13 +1047,10 @@ export function getLastCleaningDate(email: string): string {
 
 export function resetDemo() {
   pendingBookings.clear();
-  pendingPatientHydrations.clear();
-  patientHydratedAt.clear();
-  pendingClinicHydration = null;
-  clinicHydratedAt = 0;
-  pendingAppointmentsHydration = null;
-  appointmentsHydratedAt = 0;
-  pendingAccountsHydration = null;
-  accountsHydratedAt = 0;
+  clinicLoader.reset();
+  appointmentsLoader.reset();
+  accountsLoader.reset();
+  patientLoaders.forEach((loader) => loader.reset());
+  patientLoaders.clear();
   publish(initialSnapshot);
 }

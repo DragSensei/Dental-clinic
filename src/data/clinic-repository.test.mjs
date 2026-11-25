@@ -337,3 +337,59 @@ test("createAccount forwards optional password only when provided", async () => 
     repository.resetDemo();
   }
 });
+
+test("hydratePatientData does not cache hydratedPatientEmails on partial fetch failure and retries", async () => {
+  repository.resetDemo();
+  const prevFetch = globalThis.fetch;
+  const hadWindow = "window" in globalThis;
+  const prevWindow = globalThis.window;
+
+  let failBilling = true;
+  let billingCalls = 0;
+
+  globalThis.window = globalThis;
+  globalThis.fetch = async (url) => {
+    const s = String(url);
+    if (s.startsWith("/api/patient/intake")) {
+      return { ok: true, status: 200, json: async () => ({ intakeForm: null }) };
+    }
+    if (s.startsWith("/api/patient/treatment-plan")) {
+      return { ok: false, status: 404, json: async () => ({ error: "not_found" }) };
+    }
+    if (s.startsWith("/api/patient/care")) {
+      return { ok: true, status: 200, json: async () => ({ careSummaries: [] }) };
+    }
+    if (s.startsWith("/api/patient/billing")) {
+      billingCalls += 1;
+      if (failBilling) {
+        return { ok: false, status: 500, json: async () => ({ error: "request_failed" }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ invoices: [] }) };
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+
+  try {
+    const email = "partial.fail@example.com";
+    await repository.hydratePatientData(email);
+
+    assert.equal(billingCalls, 1);
+    assert.equal(repository.getSnapshot().hydratedPatientEmails[email], undefined);
+    assert.equal(repository.getPatientInvoices(email).length > 0, true);
+
+    failBilling = false;
+    await repository.hydratePatientData(email);
+
+    assert.equal(billingCalls, 2, "failed partial hydration must not be TTL-cached");
+    assert.equal(repository.getSnapshot().hydratedPatientEmails[email], true);
+    assert.deepEqual(repository.getPatientInvoices(email), []);
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (hadWindow) {
+      globalThis.window = prevWindow;
+    } else {
+      delete globalThis.window;
+    }
+    repository.resetDemo();
+  }
+});
