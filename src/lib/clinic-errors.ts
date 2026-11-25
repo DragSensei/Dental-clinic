@@ -25,6 +25,8 @@ export type ClinicErrorCode =
   | "invalid_reference"
   | "medical_history_locked"
   | "cannot_deactivate_self"
+  | "conflict"
+  | "invalid_input"
   | "request_failed"
   | "rate_limited";
 
