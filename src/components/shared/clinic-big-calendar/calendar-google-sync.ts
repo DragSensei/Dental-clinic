@@ -3,6 +3,7 @@
 import { authClient } from "@/lib/auth-client";
 
 const GOOGLE_STATUS_TTL_MS = 60_000;
+const GOOGLE_FETCH_TIMEOUT_MS = 10_000;
 let cachedGoogleStatus: { connected: boolean; fetchedAt: number } | null = null;
 let pendingGoogleStatus: Promise<boolean> | null = null;
 
@@ -23,7 +24,10 @@ export async function fetchGoogleCalendarStatus(options?: { force?: boolean }): 
     return pendingGoogleStatus;
   }
   const request = (async () => {
-    const res = await fetch("/api/google/calendar", { credentials: "include" });
+    const res = await fetch("/api/google/calendar", {
+      credentials: "include",
+      signal: AbortSignal.timeout(GOOGLE_FETCH_TIMEOUT_MS),
+    });
     if (!res.ok) return false;
     const data = (await res.json().catch(() => ({}))) as { connected?: boolean };
     const connected = Boolean(data.connected);
@@ -69,6 +73,8 @@ export async function syncAppointmentToGoogle(input: {
   time: string;
   durationMinutes: number;
   doctorName?: string;
+  title?: string;
+  description?: string;
 }): Promise<{
   synced: boolean;
   eventId: string | null;
@@ -78,6 +84,7 @@ export async function syncAppointmentToGoogle(input: {
   const res = await fetch("/api/google/calendar", {
     method: "POST",
     credentials: "include",
+    signal: AbortSignal.timeout(GOOGLE_FETCH_TIMEOUT_MS),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
