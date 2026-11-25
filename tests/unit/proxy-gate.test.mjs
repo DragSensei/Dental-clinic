@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { decideGate, getRoleHome } from "../../src/proxy.ts";
-import { isActiveSessionUser } from "../../src/lib/authz.ts";
+import { isActiveSessionUser, parseSessionUser, HttpError } from "../../src/lib/authz.ts";
 
 test("getRoleHome returns canonical overview route per role", () => {
   assert.equal(getRoleHome("admin"), "/admin/overview");
@@ -81,4 +81,33 @@ test("isActiveSessionUser rejects missing, banned, and inactive users", () => {
   assert.equal(isActiveSessionUser({ role: "admin", status: "active", banned: false }), true);
   assert.equal(isActiveSessionUser({ role: "admin", banned: true }), false);
   assert.equal(isActiveSessionUser({ role: "doctor", status: "inactive" }), false);
+});
+
+test("parseSessionUser returns null when unauthenticated, normalizes active users, and throws 401 for banned/inactive sessions", () => {
+  assert.equal(parseSessionUser(undefined), null);
+  assert.equal(parseSessionUser(null), null);
+
+  assert.deepEqual(
+    parseSessionUser({
+      id: "u-1",
+      email: "  Mariam.A@Example.com ",
+      role: "unknown-role",
+      name: "Mariam",
+    }),
+    {
+      id: "u-1",
+      email: "mariam.a@example.com",
+      role: "patient",
+      name: "Mariam",
+    }
+  );
+
+  assert.throws(
+    () => parseSessionUser({ id: "u-2", email: "b@example.com", role: "patient", banned: true }),
+    (err) => err instanceof HttpError && err.status === 401 && err.code === "unauthenticated"
+  );
+  assert.throws(
+    () => parseSessionUser({ id: "u-3", email: "c@example.com", role: "doctor", status: "inactive" }),
+    (err) => err instanceof HttpError && err.status === 401 && err.code === "unauthenticated"
+  );
 });
