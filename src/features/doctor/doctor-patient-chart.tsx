@@ -9,7 +9,6 @@ import {
   ArrowLeft,
   CalendarPlus,
   CheckCircle2,
-  CircleX,
   Mail,
   Phone,
   Play,
@@ -35,6 +34,10 @@ import { errorKeyFrom } from "@/i18n/errors";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { getAllowedTransitions } from "@/lib/appointment-transitions";
+import { apiJson, createTtlLoader, type TtlLoader } from "@/lib/client-api";
+import { ClinicError } from "@/lib/clinic-errors";
+import { formatCairoIsoDate } from "@/lib/clinic-time";
+import { filterClinicalAlertItems } from "@/lib/intake-constants";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { useHydrationSafeNow } from "@/components/shared/clinic-big-calendar";
 import { DASHBOARD_EASE, DashboardMotionRoot } from "@/components/shared/dashboard-motion";
@@ -62,7 +65,6 @@ import { DoctorCareSection } from "./doctor-care-section";
 import {
   AppointmentStatusBadge,
   clearDoctorOverviewCache,
-  getCairoIsoDate,
   transitionDoctorAppointmentStatus,
 } from "./doctor-working-hours";
 
@@ -86,15 +88,6 @@ const toothStatusBadgeVariants: Record<
   treated: "success",
   healthy: "outline",
 };
-
-const BENIGN_ALERT_PATTERN =
-  /^(?:none|none reported|none currently|no known allerg(?:y|ies)|.*:\s*no (?:known )?allerg(?:y|ies)|n\/a)$/i;
-
-function filterClinicalItems(items: readonly string[]): string[] {
-  return items
-    .map((item) => item.trim())
-    .filter((item) => Boolean(item) && !BENIGN_ALERT_PATTERN.test(item));
-}
 
 export type DoctorPatientChartData = {
   patient: {
@@ -167,29 +160,62 @@ type FetchChartResult =
   | { kind: "error"; error: "forbidden" | "not_found" | "missing" | "generic" };
 
 const PATIENT_CHART_TTL_MS = 15_000;
-const cachedPatientCharts = new Map<
+const latestPatientCharts = new Map<
   string,
   { data: DoctorPatientChartData; fetchedAt: number }
 >();
-const pendingPatientCharts = new Map<string, Promise<FetchChartResult>>();
+const chartLoaders = new Map<string, TtlLoader<DoctorPatientChartData>>();
+
+function getDoctorChartLoader(key: string): TtlLoader<DoctorPatientChartData> {
+  let loader = chartLoaders.get(key);
+  if (!loader) {
+    loader = createTtlLoader<DoctorPatientChartData>(async () => {
+      const data = await apiJson<DoctorPatientChartData>(
+        `/api/doctor/patients?patientId=${encodeURIComponent(key)}`,
+        {
+          method: "GET",
+          cache: "no-store",
+        }
+      );
+      latestPatientCharts.set(key, { data, fetchedAt: Date.now() });
+      return data;
+    }, PATIENT_CHART_TTL_MS);
+    chartLoaders.set(key, loader);
+  }
+  return loader;
+}
+
+function syncCachedDoctorPatientChart(patientId: string, data: DoctorPatientChartData): void {
+  const key = patientId.trim();
+  if (!key) return;
+  latestPatientCharts.set(key, { data, fetchedAt: Date.now() });
+  chartLoaders.get(key)?.reset();
+}
 
 export function getCachedDoctorPatientChart(
   patientId: string
 ): DoctorPatientChartData | null {
   const key = patientId.trim();
   if (!key) return null;
-  return cachedPatientCharts.get(key)?.data ?? null;
+  const cached = latestPatientCharts.get(key);
+  if (cached && Date.now() - cached.fetchedAt < PATIENT_CHART_TTL_MS) {
+    return cached.data;
+  }
+  return null;
 }
 
 export function clearDoctorPatientChartCache(patientId?: string): void {
   if (patientId) {
     const key = patientId.trim();
-    cachedPatientCharts.delete(key);
-    pendingPatientCharts.delete(key);
+    latestPatientCharts.delete(key);
+    chartLoaders.get(key)?.reset();
     return;
   }
-  cachedPatientCharts.clear();
-  pendingPatientCharts.clear();
+  latestPatientCharts.clear();
+  for (const loader of chartLoaders.values()) {
+    loader.reset();
+  }
+  chartLoaders.clear();
 }
 
 async function fetchDoctorPatientChart(
@@ -200,50 +226,20 @@ async function fetchDoctorPatientChart(
   if (!key) {
     return { kind: "error", error: "missing" };
   }
-  const cached = cachedPatientCharts.get(key);
-  if (!options?.force && cached && Date.now() - cached.fetchedAt < PATIENT_CHART_TTL_MS) {
-    return { kind: "ok", data: cached.data };
-  }
-  if (!options?.force) {
-    const inflight = pendingPatientCharts.get(key);
-    if (inflight) return inflight;
-  }
-
-  const request = (async (): Promise<FetchChartResult> => {
-    try {
-      const res = await fetch(
-        `/api/doctor/patients?patientId=${encodeURIComponent(key)}`,
-        {
-          method: "GET",
-          credentials: "include",
-          cache: "no-store",
-        }
-      );
-
-      if (res.status === 403) {
+  try {
+    const data = await getDoctorChartLoader(key).load(options);
+    return { kind: "ok", data };
+  } catch (err) {
+    if (err instanceof ClinicError) {
+      if (err.code === "forbidden") {
         return { kind: "error", error: "forbidden" };
       }
-      if (res.status === 404 || res.status === 400) {
+      if (err.code === "not_found" || err.code === "invalid_input") {
         return { kind: "error", error: "not_found" };
       }
-      if (!res.ok) {
-        return { kind: "error", error: "generic" };
-      }
-
-      const data = (await res.json()) as DoctorPatientChartData;
-      cachedPatientCharts.set(key, { data, fetchedAt: Date.now() });
-      return { kind: "ok", data };
-    } catch {
-      return { kind: "error", error: "generic" };
     }
-  })().finally(() => {
-    if (pendingPatientCharts.get(key) === request) {
-      pendingPatientCharts.delete(key);
-    }
-  });
-
-  pendingPatientCharts.set(key, request);
-  return request;
+    return { kind: "error", error: "generic" };
+  }
 }
 
 type ChartTab = "chart" | "plan" | "care" | "files";
@@ -274,7 +270,7 @@ export function DoctorPatientChart({
   const clinic = useClinic();
   const { services, hydrateClinicData } = clinic;
   const { now } = useHydrationSafeNow();
-  const todayIso = useMemo(() => getCairoIsoDate(now), [now]);
+  const todayIso = useMemo(() => formatCairoIsoDate(now), [now]);
 
   const [chart, setChart] = useState<DoctorPatientChartData | null>(() =>
     getCachedDoctorPatientChart(normalizedPatientId)
@@ -423,12 +419,7 @@ export function DoctorPatientChart({
             item.id === updated.id ? updated : item
           ),
         };
-        if (normalizedPatientId) {
-          cachedPatientCharts.set(normalizedPatientId, {
-            data: next,
-            fetchedAt: Date.now(),
-          });
-        }
+        syncCachedDoctorPatientChart(normalizedPatientId, next);
         return next;
       });
       setVisitNotice(
@@ -548,27 +539,16 @@ export function DoctorPatientChart({
 
     setIsSavingTeeth(true);
     try {
-      const res = await fetch(
+      const body = await apiJson<{ treatmentPlan?: TreatmentPlan }>(
         `/api/doctor/patients/teeth?patientId=${encodeURIComponent(normalizedPatientId)}`,
         {
           method: "PUT",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payloadTeeth),
         }
       );
 
-      const body = (await res.json().catch(() => ({}))) as {
-        treatmentPlan?: TreatmentPlan;
-        error?: string;
-      };
-
-      if (!res.ok || !body.treatmentPlan) {
-        if (body.error && body.error in t.errors) {
-          setTeethError(t.errors[body.error as keyof typeof t.errors]);
-        } else {
-          setTeethError(t.doctor.chart.saveTeethFailed);
-        }
+      if (!body.treatmentPlan) {
+        setTeethError(t.doctor.chart.saveTeethFailed);
         return;
       }
 
@@ -576,10 +556,7 @@ export function DoctorPatientChart({
       setChart((prev) => {
         if (!prev) return prev;
         const next = { ...prev, treatmentPlan: updatedPlan };
-        cachedPatientCharts.set(normalizedPatientId, {
-          data: next,
-          fetchedAt: Date.now(),
-        });
+        syncCachedDoctorPatientChart(normalizedPatientId, next);
         return next;
       });
       setToothDrafts(
@@ -591,8 +568,12 @@ export function DoctorPatientChart({
       );
       setDirtyToothNumbers([]);
       setTeethSavedNotice(t.doctor.chart.teethSavedNotice);
-    } catch {
-      setTeethError(t.doctor.chart.saveTeethFailed);
+    } catch (err) {
+      if (err instanceof ClinicError && err.code in t.errors) {
+        setTeethError(t.errors[err.code as keyof typeof t.errors]);
+      } else {
+        setTeethError(t.doctor.chart.saveTeethFailed);
+      }
     } finally {
       setIsSavingTeeth(false);
     }
@@ -603,12 +584,7 @@ export function DoctorPatientChart({
       setChart((prev) => {
         if (!prev) return prev;
         const next = { ...prev, treatmentPlan: updatedPlan };
-        if (normalizedPatientId) {
-          cachedPatientCharts.set(normalizedPatientId, {
-            data: next,
-            fetchedAt: Date.now(),
-          });
-        }
+        syncCachedDoctorPatientChart(normalizedPatientId, next);
         return next;
       });
     },
@@ -662,11 +638,9 @@ export function DoctorPatientChart({
   }
 
   const intake = chart.intakeForm;
-  const activeAllergies = intake ? filterClinicalItems(intake.allergies) : [];
-  const activeConditions = intake ? filterClinicalItems(intake.conditions) : [];
-  const rawMedications = intake?.medications?.trim() ?? "";
-  const activeMedications =
-    rawMedications && !BENIGN_ALERT_PATTERN.test(rawMedications) ? rawMedications : "";
+  const activeAllergies = intake ? filterClinicalAlertItems(intake.allergies) : [];
+  const activeConditions = intake ? filterClinicalAlertItems(intake.conditions) : [];
+  const activeMedications = filterClinicalAlertItems([intake?.medications ?? ""])[0] ?? "";
 
   const conditionLabelsMap = t.patient.intake.conditionLabels as Record<string, string>;
   const allergyLabelsMap = t.patient.intake.allergyLabels as Record<string, string>;
@@ -1181,13 +1155,12 @@ export function DoctorPatientChart({
                   </div>
 
                   {teethError && (
-                    <Alert variant="destructive">
-                      <CircleX aria-hidden="true" className="size-4" />
-                      <AlertTitle>{t.doctor.chart.loadErrorTitle}</AlertTitle>
-                      <AlertDescription className="text-xs sm:text-sm">
-                        {teethError}
-                      </AlertDescription>
-                    </Alert>
+                    <AlertErrorWithEverything
+                      title={t.doctor.chart.loadErrorTitle}
+                      description={teethError}
+                      dismissLabel={t.doctor.chart.dismiss}
+                      onDismiss={() => setTeethError(null)}
+                    />
                   )}
 
                   {teethSavedNotice && (

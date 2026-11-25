@@ -23,16 +23,16 @@ const { PATCH: doctorStatusPATCH } = await import(
   "../../src/app/api/doctor/appointments/[id]/status/route.ts"
 );
 const { GET: doctorChartGET } = await import(
-  "../../src/app/api/doctor/patients/[email]/route.ts"
+  "../../src/app/api/doctor/patients/route.ts"
 );
 const { PUT: doctorTeethPUT } = await import(
-  "../../src/app/api/doctor/patients/[email]/teeth/route.ts"
+  "../../src/app/api/doctor/patients/teeth/route.ts"
 );
 const { PUT: doctorPlanPUT } = await import(
-  "../../src/app/api/doctor/patients/[email]/treatment-plan/route.ts"
+  "../../src/app/api/doctor/patients/treatment-plan/route.ts"
 );
 const { POST: doctorCarePOST } = await import(
-  "../../src/app/api/doctor/patients/[email]/care/route.ts"
+  "../../src/app/api/doctor/patients/care/route.ts"
 );
 const { GET: recApptsGET, POST: recApptsPOST } = await import(
   "../../src/app/api/receptionist/appointments/route.ts"
@@ -72,7 +72,7 @@ test("Stage C authz: anonymous -> 401 and cross-role boundaries -> 403 across do
   const doctor = await createUserWithSession("doctor", "sc-auth-doc");
   const receptionist = await createUserWithSession("receptionist", "sc-auth-rec");
   const patient = await createUserWithSession("patient", "sc-auth-pat");
-  const targetEmail = encodeURIComponent(patient.email);
+  const targetPatientId = encodeURIComponent(patient.id);
 
   const doctorEndpoints = [
     () => doctorOverviewGET(req("/api/doctor/overview")),
@@ -84,30 +84,27 @@ test("Stage C authz: anonymous -> 401 and cross-role boundaries -> 403 across do
         }),
         { params: Promise.resolve({ id: "x" }) }
       ),
-    () => doctorChartGET(req(`/api/doctor/patients/${targetEmail}`), { params: Promise.resolve({ email: targetEmail }) }),
+    () => doctorChartGET(req(`/api/doctor/patients?patientId=${targetPatientId}`)),
     () =>
       doctorTeethPUT(
-        req(`/api/doctor/patients/${targetEmail}/teeth`, {
+        req(`/api/doctor/patients/teeth?patientId=${targetPatientId}`, {
           method: "PUT",
           body: [{ toothNumber: 36, status: "urgent", condition: "Caries", proposedTreatment: "RCT" }],
-        }),
-        { params: Promise.resolve({ email: targetEmail }) }
+        })
       ),
     () =>
       doctorPlanPUT(
-        req(`/api/doctor/patients/${targetEmail}/treatment-plan`, {
+        req(`/api/doctor/patients/treatment-plan?patientId=${targetPatientId}`, {
           method: "PUT",
           body: { phases: [] },
-        }),
-        { params: Promise.resolve({ email: targetEmail }) }
+        })
       ),
     () =>
       doctorCarePOST(
-        req(`/api/doctor/patients/${targetEmail}/care`, {
+        req(`/api/doctor/patients/care?patientId=${targetPatientId}`, {
           method: "POST",
           body: { appointmentId: "x", whatWasDone: "Exam", postOpInstructions: [], prescriptions: [] },
-        }),
-        { params: Promise.resolve({ email: targetEmail }) }
+        })
       ),
   ];
 
@@ -157,7 +154,7 @@ test("Stage C authz: anonymous -> 401 and cross-role boundaries -> 403 across do
       { nextStatus: "in_progress" },
       { params: Promise.resolve({ id: "x" }) },
     ],
-    [doctorChartGET, `/api/doctor/patients/${targetEmail}`, "GET", undefined, { params: Promise.resolve({ email: targetEmail }) }],
+    [doctorChartGET, `/api/doctor/patients?patientId=${targetPatientId}`, "GET"],
     [recApptsGET, "/api/receptionist/appointments", "GET"],
     [recPatientsGET, "/api/receptionist/patients", "GET"],
     [recBillingGET, "/api/receptionist/billing", "GET"],
@@ -171,8 +168,7 @@ test("Stage C authz: anonymous -> 401 and cross-role boundaries -> 403 across do
     const resOv = await doctorOverviewGET(req("/api/doctor/overview", { cookie: actor.cookie }));
     assert.equal(resOv.status, 403);
     const resChart = await doctorChartGET(
-      req(`/api/doctor/patients/${targetEmail}`, { cookie: actor.cookie }),
-      { params: Promise.resolve({ email: targetEmail }) }
+      req(`/api/doctor/patients?patientId=${targetPatientId}`, { cookie: actor.cookie })
     );
     assert.equal(resChart.status, 403);
   }
@@ -436,9 +432,9 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
   assert.equal(recStartAttempt.status, 400);
 
   // Doctor cannot create care summary while status is checked_in -> 409
-  const patEncoded = encodeURIComponent(patient.email);
+  const patEncoded = encodeURIComponent(patient.id);
   const earlyCare = await doctorCarePOST(
-    req(`/api/doctor/patients/${patEncoded}/care`, {
+    req(`/api/doctor/patients/care?patientId=${patEncoded}`, {
       method: "POST",
       cookie: docA.cookie,
       body: {
@@ -447,8 +443,7 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
         postOpInstructions: [],
         prescriptions: [],
       },
-    }),
-    { params: Promise.resolve({ email: patEncoded }) }
+    })
   );
   assert.equal(earlyCare.status, 409);
 
@@ -479,7 +474,7 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
 
   // Doctor A upserts tooth chart & treatment plan
   const teethRes = await doctorTeethPUT(
-    req(`/api/doctor/patients/${patEncoded}/teeth`, {
+    req(`/api/doctor/patients/teeth?patientId=${patEncoded}`, {
       method: "PUT",
       cookie: docA.cookie,
       body: [
@@ -491,8 +486,7 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
           phaseOrder: 1,
         },
       ],
-    }),
-    { params: Promise.resolve({ email: patEncoded }) }
+    })
   );
   assert.equal(teethRes.status, 200);
   const teethData = await teethRes.json();
@@ -500,7 +494,7 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
 
   // Unknown serviceId in treatment plan -> 422
   const badPlanRes = await doctorPlanPUT(
-    req(`/api/doctor/patients/${patEncoded}/treatment-plan`, {
+    req(`/api/doctor/patients/treatment-plan?patientId=${patEncoded}`, {
       method: "PUT",
       cookie: docA.cookie,
       body: {
@@ -518,14 +512,13 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
           },
         ],
       },
-    }),
-    { params: Promise.resolve({ email: patEncoded }) }
+    })
   );
   assert.equal(badPlanRes.status, 422);
 
   // Valid treatment plan save
   const planSaveRes = await doctorPlanPUT(
-    req(`/api/doctor/patients/${patEncoded}/treatment-plan`, {
+    req(`/api/doctor/patients/treatment-plan?patientId=${patEncoded}`, {
       method: "PUT",
       cookie: docA.cookie,
       body: {
@@ -554,8 +547,7 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
           },
         ],
       },
-    }),
-    { params: Promise.resolve({ email: patEncoded }) }
+    })
   );
   assert.equal(planSaveRes.status, 200);
   const savedPlanData = await planSaveRes.json();
@@ -580,7 +572,7 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
 
   // Doctor edits phases after patient approval -> approvalReset: true, status -> "proposed"
   const editAfterApproveRes = await doctorPlanPUT(
-    req(`/api/doctor/patients/${patEncoded}/treatment-plan`, {
+    req(`/api/doctor/patients/treatment-plan?patientId=${patEncoded}`, {
       method: "PUT",
       cookie: docA.cookie,
       body: {
@@ -611,8 +603,7 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
           },
         ],
       },
-    }),
-    { params: Promise.resolve({ email: patEncoded }) }
+    })
   );
   assert.equal(editAfterApproveRes.status, 200);
   const resetData = await editAfterApproveRes.json();
@@ -622,7 +613,7 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
 
   // Doctor records VisitCareSummary during in_progress
   const careRes = await doctorCarePOST(
-    req(`/api/doctor/patients/${patEncoded}/care`, {
+    req(`/api/doctor/patients/care?patientId=${patEncoded}`, {
       method: "POST",
       cookie: docA.cookie,
       body: {
@@ -639,8 +630,7 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
           },
         ],
       },
-    }),
-    { params: Promise.resolve({ email: patEncoded }) }
+    })
   );
   assert.equal(careRes.status, 201);
   const { careSummary } = await careRes.json();
@@ -700,7 +690,7 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
 
   // Doctor tries to delete invoiced phase1Id -> 409 phase_invoiced
   const deleteInvoicedRes = await doctorPlanPUT(
-    req(`/api/doctor/patients/${patEncoded}/treatment-plan`, {
+    req(`/api/doctor/patients/treatment-plan?patientId=${patEncoded}`, {
       method: "PUT",
       cookie: docA.cookie,
       body: {
@@ -719,8 +709,7 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
           },
         ],
       },
-    }),
-    { params: Promise.resolve({ email: patEncoded }) }
+    })
   );
   assert.equal(deleteInvoicedRes.status, 409);
   assert.equal((await deleteInvoicedRes.json()).error, "phase_invoiced");
@@ -842,10 +831,9 @@ test("Stage C lifecycle, doctor scoping, clinical chart, phase_invoiced, and des
 
   // Doctor patient relation check: unrelated patient -> 403
   const unrelatedPatient = await createUserWithSession("patient", "sc-pat-unrelated");
-  const unrelatedEncoded = encodeURIComponent(unrelatedPatient.email);
+  const unrelatedEncoded = encodeURIComponent(unrelatedPatient.id);
   const unrelatedChart = await doctorChartGET(
-    req(`/api/doctor/patients/${unrelatedEncoded}`, { cookie: docA.cookie }),
-    { params: Promise.resolve({ email: unrelatedEncoded }) }
+    req(`/api/doctor/patients?patientId=${unrelatedEncoded}`, { cookie: docA.cookie })
   );
   assert.equal(unrelatedChart.status, 403);
 

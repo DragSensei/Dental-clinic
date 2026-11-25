@@ -35,13 +35,12 @@ import { useClinic } from "@/data/use-clinic";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
+import { formatCairoIsoDate, getIsoDayOfWeek } from "@/lib/clinic-time";
 import { cn } from "@/lib/utils";
 import {
   AppointmentStatusBadge,
   DoctorStatusActions,
   DoctorWorkingHoursCard,
-  getCairoIsoDate,
-  getIsoDayOfWeek,
   useDoctorOverviewData,
 } from "./doctor-working-hours";
 
@@ -92,7 +91,7 @@ export function DoctorOverview() {
     };
   }, []);
 
-  const todayIso = useMemo(() => getCairoIsoDate(now), [now]);
+  const todayIso = useMemo(() => formatCairoIsoDate(now), [now]);
   const todayDayOfWeek = mounted ? getIsoDayOfWeek(todayIso) : undefined;
 
   const serviceMap = useMemo(

@@ -1,14 +1,88 @@
 import prisma from "@/lib/prisma";
 import { assertDoctorPatientRelation } from "@/lib/authz";
 import { ClinicError, ClinicForbiddenError } from "@/lib/clinic-errors";
+import { addIsoDays, getCairoTodayIso } from "@/lib/clinic-time";
 import { fdiToothLabels } from "@/data/mock/catalog";
-import { loadPatientAlertsByEmail, loadPatientIdsByEmail } from "@/server/clinic-db/shared";
+import {
+  APPOINTMENT_WITH_RELATIONS_INCLUDE,
+  TREATMENT_PLAN_INCLUDE,
+  buildDateFilter,
+  enrichAppointmentsWithPatientMeta,
+} from "@/server/clinic-db/shared";
 import { getTreatmentPlan } from "@/server/clinic-db/patient-portal";
+
+const OVERVIEW_DEFAULT_LOOKBACK_DAYS = -90;
+const OVERVIEW_DEFAULT_LOOKAHEAD_DAYS = 365;
+const OVERVIEW_MAX_LIMIT = 200;
+
+type ToothInput = {
+  toothNumber: number;
+  status: string;
+  label?: string;
+  condition: string;
+  proposedTreatment: string;
+  phaseOrder?: number | null;
+  xrayNote?: string | null;
+};
+
+type TreatmentPhaseInput = {
+  id?: string;
+  order: number;
+  priority: string;
+  title: string;
+  description: string;
+  toothNumber?: number | null;
+  serviceId: string;
+  durationMinutes: number;
+  totalFeeEgp: number;
+  outOfPocketEgp: number;
+  insuranceScaffoldNote?: string | null;
+};
+
+async function assertRegisteredDoctorPatient(doctorId: string, patientEmail: string): Promise<string> {
+  const normalizedEmail = patientEmail.trim().toLowerCase();
+  await assertDoctorPatientRelation(doctorId, normalizedEmail);
+
+  const patientUser = await prisma.user.findUnique({
+    where: { email: normalizedEmail },
+    select: { email: true },
+  });
+  if (!patientUser) {
+    throw new ClinicError("invalid_reference");
+  }
+  return normalizedEmail;
+}
+
+function toToothRecordData(tooth: ToothInput) {
+  return {
+    label: tooth.label?.trim() || fdiToothLabels[tooth.toothNumber] || `Tooth #${tooth.toothNumber}`,
+    status: tooth.status,
+    condition: tooth.condition.trim(),
+    proposedTreatment: tooth.proposedTreatment.trim(),
+    phaseOrder: tooth.phaseOrder ?? null,
+    xrayNote: tooth.xrayNote?.trim() || null,
+  };
+}
+
+function toTreatmentPhaseData(phase: TreatmentPhaseInput) {
+  return {
+    order: phase.order,
+    priority: phase.priority,
+    title: phase.title.trim(),
+    description: phase.description.trim(),
+    toothNumber: phase.toothNumber ?? null,
+    serviceId: phase.serviceId,
+    durationMinutes: phase.durationMinutes,
+    totalFeeEgp: phase.totalFeeEgp,
+    outOfPocketEgp: phase.outOfPocketEgp,
+    insuranceScaffoldNote: phase.insuranceScaffoldNote?.trim() || null,
+  };
+}
 
 // 10. Doctor Clinical & Schedule Workflows
 export async function getDoctorOverviewData(
   doctorId: string,
-  filter?: { fromDate?: string; toDate?: string }
+  filter?: { fromDate?: string; toDate?: string; limit?: number; cursor?: string }
 ) {
   const doctor = await prisma.doctor.findUnique({
     where: { id: doctorId },
@@ -21,39 +95,34 @@ export async function getDoctorOverviewData(
     throw new ClinicError("doctor_not_found");
   }
 
-  const dateFilter =
-    filter?.fromDate || filter?.toDate
-      ? {
-          ...(filter.fromDate ? { gte: filter.fromDate } : {}),
-          ...(filter.toDate ? { lte: filter.toDate } : {}),
+  const todayIso = getCairoTodayIso();
+  const hasExplicitBounds = Boolean(filter?.fromDate || filter?.toDate);
+  const dateFilter = buildDateFilter(
+    hasExplicitBounds
+      ? { fromDate: filter?.fromDate, toDate: filter?.toDate }
+      : {
+          fromDate: addIsoDays(todayIso, OVERVIEW_DEFAULT_LOOKBACK_DAYS),
+          toDate: addIsoDays(todayIso, OVERVIEW_DEFAULT_LOOKAHEAD_DAYS),
         }
-      : undefined;
+  );
 
-  const appointments = await prisma.appointment.findMany({
+  const take = Math.min(Math.max(1, filter?.limit ?? OVERVIEW_MAX_LIMIT), OVERVIEW_MAX_LIMIT);
+  const rows = await prisma.appointment.findMany({
     where: {
       doctorId,
       ...(dateFilter ? { date: dateFilter } : {}),
     },
-    include: { service: true, doctor: true },
-    take: 200,
-    orderBy: [{ date: "asc" }, { time: "asc" }],
+    include: APPOINTMENT_WITH_RELATIONS_INCLUDE,
+    orderBy: [{ date: "desc" }, { time: "desc" }, { id: "desc" }],
+    take: take + 1,
+    ...(filter?.cursor ? { cursor: { id: filter.cursor }, skip: 1 } : {}),
   });
 
-  const guestFallbackMap = new Map<string, string>();
-  for (const appt of appointments) {
-    const emailKey = appt.email.trim().toLowerCase();
-    if (emailKey && !guestFallbackMap.has(emailKey)) {
-      guestFallbackMap.set(emailKey, appt.id);
-    }
-  }
+  const hasMore = rows.length > take;
+  const appointments = hasMore ? rows.slice(0, take) : rows;
+  const nextCursor = hasMore ? (appointments[appointments.length - 1]?.id ?? null) : null;
 
-  const [alertsByEmail, patientIdsByEmail] = await Promise.all([
-    loadPatientAlertsByEmail(appointments.map((a) => a.email)),
-    loadPatientIdsByEmail(
-      appointments.map((a) => a.email),
-      guestFallbackMap
-    ),
-  ]);
+  const { alertsByEmail, patientIdsByEmail } = await enrichAppointmentsWithPatientMeta(appointments);
 
   return {
     doctor,
@@ -66,6 +135,7 @@ export async function getDoctorOverviewData(
     appointments,
     alertsByEmail,
     patientIdsByEmail,
+    nextCursor,
   };
 }
 
@@ -84,10 +154,11 @@ export async function getDoctorPatientChart(doctorId: string, patientEmail: stri
     getTreatmentPlan(normalizedEmail),
     prisma.appointment.findMany({
       where: { doctorId, email: normalizedEmail },
-      include: { service: true, doctor: true },
+      include: APPOINTMENT_WITH_RELATIONS_INCLUDE,
       take: 100,
       orderBy: [{ date: "desc" }, { time: "desc" }],
     }),
+    // Cross-doctor VisitCareSummary read visibility is intentional (patient continuity).
     prisma.visitCareSummary.findMany({
       where: { patientEmail: normalizedEmail },
       include: { doctor: true, service: true, prescriptions: true },
@@ -119,26 +190,9 @@ export async function getDoctorPatientChart(doctorId: string, patientEmail: stri
 export async function upsertDoctorToothRecords(
   doctorId: string,
   patientEmail: string,
-  teeth: Array<{
-    toothNumber: number;
-    status: string;
-    label?: string;
-    condition: string;
-    proposedTreatment: string;
-    phaseOrder?: number | null;
-    xrayNote?: string | null;
-  }>
+  teeth: ToothInput[]
 ) {
-  const normalizedEmail = patientEmail.trim().toLowerCase();
-  await assertDoctorPatientRelation(doctorId, normalizedEmail);
-
-  const patientUser = await prisma.user.findUnique({
-    where: { email: normalizedEmail },
-    select: { email: true },
-  });
-  if (!patientUser) {
-    throw new ClinicError("invalid_reference");
-  }
+  const normalizedEmail = await assertRegisteredDoctorPatient(doctorId, patientEmail);
 
   return await prisma.$transaction(async (tx) => {
     let plan = await tx.treatmentPlan.findUnique({
@@ -157,50 +211,44 @@ export async function upsertDoctorToothRecords(
       });
     }
 
-    await Promise.all(
-      teeth.map((t) => {
-        const resolvedLabel =
-          t.label?.trim() || fdiToothLabels[t.toothNumber] || `Tooth #${t.toothNumber}`;
-        const xrayNote = t.xrayNote?.trim() || null;
-        return tx.toothRecord.upsert({
-          where: {
-            treatmentPlanId_toothNumber: {
-              treatmentPlanId: plan.id,
-              toothNumber: t.toothNumber,
-            },
-          },
-          update: {
-            label: resolvedLabel,
-            status: t.status,
-            condition: t.condition.trim(),
-            proposedTreatment: t.proposedTreatment.trim(),
-            phaseOrder: t.phaseOrder ?? null,
-            xrayNote,
-          },
-          create: {
+    if (teeth.length > 0) {
+      const existing = await tx.toothRecord.findMany({
+        where: {
+          treatmentPlanId: plan.id,
+          toothNumber: { in: teeth.map((t) => t.toothNumber) },
+        },
+        select: { id: true, toothNumber: true },
+        take: teeth.length,
+      });
+      const existingIdByTooth = new Map(existing.map((row) => [row.toothNumber, row.id]));
+      const toCreate = teeth.filter((t) => !existingIdByTooth.has(t.toothNumber));
+      const toUpdate = teeth.filter((t) => existingIdByTooth.has(t.toothNumber));
+
+      if (toCreate.length > 0) {
+        await tx.toothRecord.createMany({
+          data: toCreate.map((t) => ({
             treatmentPlanId: plan.id,
             toothNumber: t.toothNumber,
-            label: resolvedLabel,
-            status: t.status,
-            condition: t.condition.trim(),
-            proposedTreatment: t.proposedTreatment.trim(),
-            phaseOrder: t.phaseOrder ?? null,
-            xrayNote,
-          },
+            ...toToothRecordData(t),
+          })),
         });
-      })
-    );
+      }
+
+      if (toUpdate.length > 0) {
+        await Promise.all(
+          toUpdate.map((t) =>
+            tx.toothRecord.update({
+              where: { id: existingIdByTooth.get(t.toothNumber)! },
+              data: toToothRecordData(t),
+            })
+          )
+        );
+      }
+    }
 
     return (await tx.treatmentPlan.findUnique({
       where: { id: plan.id },
-      include: {
-        doctor: true,
-        teeth: { orderBy: { toothNumber: "asc" } },
-        phases: {
-          include: { service: true, scheduledAppointment: true },
-          orderBy: { order: "asc" },
-        },
-      },
+      include: TREATMENT_PLAN_INCLUDE,
     }))!;
   });
 }
@@ -208,30 +256,9 @@ export async function upsertDoctorToothRecords(
 export async function upsertDoctorTreatmentPlan(
   doctorId: string,
   patientEmail: string,
-  phases: Array<{
-    id?: string;
-    order: number;
-    priority: string;
-    title: string;
-    description: string;
-    toothNumber?: number | null;
-    serviceId: string;
-    durationMinutes: number;
-    totalFeeEgp: number;
-    outOfPocketEgp: number;
-    insuranceScaffoldNote?: string | null;
-  }>
+  phases: TreatmentPhaseInput[]
 ) {
-  const normalizedEmail = patientEmail.trim().toLowerCase();
-  await assertDoctorPatientRelation(doctorId, normalizedEmail);
-
-  const patientUser = await prisma.user.findUnique({
-    where: { email: normalizedEmail },
-    select: { email: true },
-  });
-  if (!patientUser) {
-    throw new ClinicError("invalid_reference");
-  }
+  const normalizedEmail = await assertRegisteredDoctorPatient(doctorId, patientEmail);
 
   const uniqueServiceIds = Array.from(new Set(phases.map((p) => p.serviceId)));
   if (uniqueServiceIds.length > 0) {
@@ -275,16 +302,7 @@ export async function upsertDoctorTreatmentPlan(
         await tx.treatmentPhase.createMany({
           data: phases.map((ph) => ({
             treatmentPlanId: planId,
-            order: ph.order,
-            priority: ph.priority,
-            title: ph.title.trim(),
-            description: ph.description.trim(),
-            toothNumber: ph.toothNumber ?? null,
-            serviceId: ph.serviceId,
-            durationMinutes: ph.durationMinutes,
-            totalFeeEgp: ph.totalFeeEgp,
-            outOfPocketEgp: ph.outOfPocketEgp,
-            insuranceScaffoldNote: ph.insuranceScaffoldNote?.trim() || null,
+            ...toTreatmentPhaseData(ph),
           })),
         });
       }
@@ -314,40 +332,22 @@ export async function upsertDoctorTreatmentPlan(
       const phasesToUpdate = phases.filter((ph): ph is typeof ph & { id: string } => Boolean(ph.id));
       const phasesToCreate = phases.filter((ph) => !ph.id);
 
-      await Promise.all(
-        phasesToUpdate.map((ph) =>
-          tx.treatmentPhase.update({
-            where: { id: ph.id },
-            data: {
-              order: ph.order,
-              priority: ph.priority,
-              title: ph.title.trim(),
-              description: ph.description.trim(),
-              toothNumber: ph.toothNumber ?? null,
-              serviceId: ph.serviceId,
-              durationMinutes: ph.durationMinutes,
-              totalFeeEgp: ph.totalFeeEgp,
-              outOfPocketEgp: ph.outOfPocketEgp,
-              insuranceScaffoldNote: ph.insuranceScaffoldNote?.trim() || null,
-            },
-          })
-        )
-      );
+      if (phasesToUpdate.length > 0) {
+        await Promise.all(
+          phasesToUpdate.map((ph) =>
+            tx.treatmentPhase.update({
+              where: { id: ph.id },
+              data: toTreatmentPhaseData(ph),
+            })
+          )
+        );
+      }
 
       if (phasesToCreate.length > 0) {
         await tx.treatmentPhase.createMany({
           data: phasesToCreate.map((ph) => ({
             treatmentPlanId: planId,
-            order: ph.order,
-            priority: ph.priority,
-            title: ph.title.trim(),
-            description: ph.description.trim(),
-            toothNumber: ph.toothNumber ?? null,
-            serviceId: ph.serviceId,
-            durationMinutes: ph.durationMinutes,
-            totalFeeEgp: ph.totalFeeEgp,
-            outOfPocketEgp: ph.outOfPocketEgp,
-            insuranceScaffoldNote: ph.insuranceScaffoldNote?.trim() || null,
+            ...toTreatmentPhaseData(ph),
           })),
         });
       }
@@ -368,14 +368,7 @@ export async function upsertDoctorTreatmentPlan(
 
     const plan = (await tx.treatmentPlan.findUnique({
       where: { id: planId },
-      include: {
-        doctor: true,
-        teeth: { orderBy: { toothNumber: "asc" } },
-        phases: {
-          include: { service: true, scheduledAppointment: true },
-          orderBy: { order: "asc" },
-        },
-      },
+      include: TREATMENT_PLAN_INCLUDE,
     }))!;
 
     return { plan, approvalReset };
