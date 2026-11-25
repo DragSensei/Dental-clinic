@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { motion } from "motion/react";
 import {
   ArrowLeft,
   ArrowRight,
   CalendarCheck2,
+  ClipboardCheck,
   Clock,
   CreditCard,
   Mail,
@@ -15,22 +17,27 @@ import {
 } from "lucide-react";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import type { ClinicAlertSummary } from "@/components/shared/clinic-big-calendar";
+import { DASHBOARD_EASE, DashboardMotionRoot } from "@/components/shared/dashboard-motion";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Appointment, PatientInvoice } from "@/data/mock/catalog";
+import type { Appointment, PatientIntakeForm, PatientInvoice } from "@/data/mock/catalog";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
+import { NO_KNOWN_ALLERGIES, NONE_REPORTED } from "@/lib/intake-constants";
 import { DeskRescheduleDialog } from "./receptionist-booking-dialog";
+import { ReceptionistIntakeWizard } from "./receptionist-intake-wizard";
 import {
   confirmReceptionistAttendance,
   fetchReceptionistAppointmentDetail,
   ReceptionistConfirmationBadge,
   ReceptionistMedicalAlertSummary,
+  ReceptionistMedicalHistoryBadge,
   ReceptionistPhoneLink,
   ReceptionistStatusBadge,
   ReceptionistVisitActions,
@@ -44,7 +51,11 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
 
   const [appointment, setAppointment] = useState<Appointment | null>(null);
   const [alert, setAlert] = useState<ClinicAlertSummary | undefined>(undefined);
+  const [patientId, setPatientId] = useState<string>("");
   const [invoices, setInvoices] = useState<PatientInvoice[]>([]);
+  const [intakeForm, setIntakeForm] = useState<PatientIntakeForm | null>(null);
+  const [hasAccount, setHasAccount] = useState(true);
+  const [insuranceSectionEnabled, setInsuranceSectionEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [notFoundError, setNotFoundError] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -59,7 +70,11 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
       const data = await fetchReceptionistAppointmentDetail(id);
       setAppointment(data.appointment);
       setAlert(data.alert);
+      setPatientId(data.patientId ?? `guest-${id}`);
       setInvoices(data.invoices);
+      setIntakeForm(data.intakeForm ?? null);
+      setHasAccount(data.hasAccount ?? true);
+      setInsuranceSectionEnabled(data.insuranceSectionEnabled ?? true);
     } catch (err) {
       const key = errorKeyFrom(err, "submit_failed");
       if (key === "appointment_not_found") {
@@ -79,7 +94,11 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
         if (!active) return;
         setAppointment(data.appointment);
         setAlert(data.alert);
+        setPatientId(data.patientId ?? `guest-${id}`);
         setInvoices(data.invoices);
+        setIntakeForm(data.intakeForm ?? null);
+        setHasAccount(data.hasAccount ?? true);
+        setInsuranceSectionEnabled(data.insuranceSectionEnabled ?? true);
         setErrorMsg("");
         setNotFoundError(false);
       })
@@ -224,9 +243,16 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
   }
 
   const canReschedule = appointment.status === "confirmed";
+  const resolvedPatientId = patientId || `guest-${appointment.id}`;
 
   return (
-    <div className="w-full space-y-6">
+    <DashboardMotionRoot>
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, ease: DASHBOARD_EASE }}
+      className="w-full space-y-6"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <Link
           href="/receptionist/history"
@@ -240,7 +266,7 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
           <span>{copy.backToHistory}</span>
         </Link>
         <Link
-          href={`/receptionist/billing?email=${encodeURIComponent(appointment.email)}`}
+          href={`/receptionist/billing?patientId=${encodeURIComponent(resolvedPatientId)}`}
           className={buttonVariants({
             variant: "ghost",
             size: "sm",
@@ -261,6 +287,7 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
             </h1>
             <ReceptionistStatusBadge status={appointment.status} />
             <ReceptionistConfirmationBadge attendanceConfirmed={appointment.attendanceConfirmed} />
+            <ReceptionistMedicalHistoryBadge alert={alert} />
             {appointment.reasonCategory === "checkup" && (
               <Badge
                 variant="outline"
@@ -306,7 +333,15 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
         />
       )}
 
-      <ReceptionistMedicalAlertSummary alert={alert} />
+      {(appointment.status === "confirmed" || appointment.status === "checked_in") &&
+        !alert?.receptionConfirmed && (
+          <Alert className="border-brand-border bg-accent/60 text-foreground">
+            <ClipboardCheck aria-hidden="true" className="size-4 text-brand-primary" />
+            <AlertDescription className="text-xs font-medium sm:text-sm">
+              {copy.medicalHistoryPreVisitReminder}
+            </AlertDescription>
+          </Alert>
+        )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="rounded-2xl border border-border bg-card shadow-xs">
@@ -382,6 +417,8 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
                 <span>{appointment.note}</span>
               </div>
             )}
+
+            <ReceptionistMedicalAlertSummary alert={alert} />
           </CardContent>
         </Card>
 
@@ -499,13 +536,45 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
         </CardContent>
       </Card>
 
+      <ReceptionistIntakeWizard
+        key={resolvedPatientId || appointment.id}
+        appointmentId={appointment.id}
+        patientId={resolvedPatientId}
+        patientName={appointment.patientName}
+        initialIntakeForm={intakeForm}
+        hasAccount={hasAccount}
+        insuranceSectionEnabled={insuranceSectionEnabled}
+        onSaved={(saved) => {
+          setIntakeForm(saved);
+          const filteredConditions = saved.conditions.filter((c) => c !== NONE_REPORTED);
+          const filteredAllergies = saved.allergies.filter((a) => a !== NO_KNOWN_ALLERGIES);
+          setAlert((prev) => ({
+            ...prev,
+            hasIntake: true,
+            consentSigned: saved.consentSigned,
+            hasMedicalAlert: filteredConditions.length > 0 || filteredAllergies.length > 0,
+            conditions: filteredConditions,
+            allergies: filteredAllergies,
+            medications: saved.medications,
+            receptionConfirmed: saved.receptionConfirmed,
+            receptionConfirmedAt: saved.receptionConfirmedAt,
+            receptionConfirmedByName: saved.receptionConfirmedByName,
+            updatedAt: saved.updatedAt,
+            lastUpdatedByRole: saved.lastUpdatedByRole,
+            lastUpdatedByName: saved.lastUpdatedByName,
+            receptionistNotes: saved.receptionistNotes,
+          }));
+        }}
+      />
+
       <DeskRescheduleDialog
         appointment={rescheduleOpen ? appointment : null}
         serviceTitle={serviceInfo.title}
         onOpenChange={setRescheduleOpen}
         onRescheduled={(updated) => setAppointment(updated)}
       />
-    </div>
+    </motion.div>
+    </DashboardMotionRoot>
   );
 }
 

@@ -53,6 +53,7 @@ type ClinicSnapshot = Readonly<{
   invoices: readonly PatientInvoice[];
   workingHours: readonly ClinicWorkingHoursDTO[];
   attendanceConfirmWindowHours: number;
+  insuranceSectionEnabled: boolean;
   hydratedPatientEmails: Readonly<Record<string, boolean>>;
 }>;
 
@@ -67,9 +68,17 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+const HYDRATION_TTL_MS = 15_000;
 const listeners = new Set<Listener>();
 const pendingBookings = new Map<string, Promise<Appointment>>();
 const pendingPatientHydrations = new Map<string, Promise<void>>();
+const patientHydratedAt = new Map<string, number>();
+let pendingClinicHydration: Promise<void> | null = null;
+let clinicHydratedAt = 0;
+let pendingAppointmentsHydration: Promise<void> | null = null;
+let appointmentsHydratedAt = 0;
+let pendingAccountsHydration: Promise<void> | null = null;
+let accountsHydratedAt = 0;
 const initialSnapshot: ClinicSnapshot = Object.freeze({
   appointments: [],
   services,
@@ -89,6 +98,7 @@ const initialSnapshot: ClinicSnapshot = Object.freeze({
     { dayOfWeek: 6, isClosed: false },
   ],
   attendanceConfirmWindowHours: DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS,
+  insuranceSectionEnabled: true,
   hydratedPatientEmails: Object.freeze({}),
 });
 let snapshot = initialSnapshot;
@@ -111,57 +121,123 @@ export function getServerSnapshot() {
   return initialSnapshot;
 }
 
-export async function hydrateClinicData(): Promise<void> {
+export async function hydrateClinicData(options?: { force?: boolean }): Promise<void> {
   if (typeof window === "undefined") return;
-  try {
-    const data = await api<{
-      services?: Service[];
-      doctors?: Doctor[];
-      workingHours?: ClinicWorkingHoursDTO[];
-      settings?: { attendanceConfirmWindowHours?: number };
-    }>("/api/clinic");
-
-    publish({
-      ...snapshot,
-      services:
-        Array.isArray(data.services) && data.services.length > 0
-          ? data.services
-          : snapshot.services,
-      doctors:
-        Array.isArray(data.doctors) && data.doctors.length > 0
-          ? data.doctors
-          : snapshot.doctors,
-      workingHours: Array.isArray(data.workingHours)
-        ? data.workingHours
-        : snapshot.workingHours,
-      attendanceConfirmWindowHours:
-        typeof data.settings?.attendanceConfirmWindowHours === "number"
-          ? data.settings.attendanceConfirmWindowHours
-          : snapshot.attendanceConfirmWindowHours,
-    });
-  } catch (err) {
-    console.warn("Could not hydrate clinic catalog from API:", err);
+  if (!options?.force && clinicHydratedAt && Date.now() - clinicHydratedAt < HYDRATION_TTL_MS) {
+    return;
   }
-}
+  if (pendingClinicHydration) return pendingClinicHydration;
 
-export async function hydrateAppointments(): Promise<void> {
-  if (typeof window === "undefined") return;
-  try {
-    const data = await api<{ appointments?: Appointment[] }>("/api/appointments?scope=all");
-    if (Array.isArray(data.appointments)) {
+  pendingClinicHydration = (async () => {
+    try {
+      const data = await api<{
+        services?: Service[];
+        doctors?: Doctor[];
+        workingHours?: ClinicWorkingHoursDTO[];
+        settings?: {
+          attendanceConfirmWindowHours?: number;
+          insuranceSectionEnabled?: boolean;
+        };
+      }>("/api/clinic");
+
+      clinicHydratedAt = Date.now();
       publish({
         ...snapshot,
-        appointments: data.appointments,
+        services:
+          Array.isArray(data.services) && data.services.length > 0
+            ? data.services
+            : snapshot.services,
+        doctors:
+          Array.isArray(data.doctors) && data.doctors.length > 0
+            ? data.doctors
+            : snapshot.doctors,
+        workingHours: Array.isArray(data.workingHours)
+          ? data.workingHours
+          : snapshot.workingHours,
+        attendanceConfirmWindowHours:
+          typeof data.settings?.attendanceConfirmWindowHours === "number"
+            ? data.settings.attendanceConfirmWindowHours
+            : snapshot.attendanceConfirmWindowHours,
+        insuranceSectionEnabled:
+          typeof data.settings?.insuranceSectionEnabled === "boolean"
+            ? data.settings.insuranceSectionEnabled
+            : snapshot.insuranceSectionEnabled,
       });
+    } catch (err) {
+      console.warn("Could not hydrate clinic catalog from API:", err);
+    } finally {
+      pendingClinicHydration = null;
     }
-  } catch {
-    // Silently keep current snapshot when unauthenticated or during initial session check
-  }
+  })();
+
+  return pendingClinicHydration;
 }
 
-export async function hydratePatientData(email: string): Promise<void> {
+export async function hydrateAppointments(options?: { force?: boolean }): Promise<void> {
+  if (typeof window === "undefined") return;
+  if (!options?.force && appointmentsHydratedAt && Date.now() - appointmentsHydratedAt < HYDRATION_TTL_MS) {
+    return;
+  }
+  if (pendingAppointmentsHydration) return pendingAppointmentsHydration;
+
+  pendingAppointmentsHydration = (async () => {
+    try {
+      const data = await api<{ appointments?: Appointment[] }>("/api/appointments?scope=all");
+      if (Array.isArray(data.appointments)) {
+        appointmentsHydratedAt = Date.now();
+        publish({
+          ...snapshot,
+          appointments: data.appointments,
+        });
+      }
+    } catch {
+      // Silently keep current snapshot when unauthenticated or during initial session check
+    } finally {
+      pendingAppointmentsHydration = null;
+    }
+  })();
+
+  return pendingAppointmentsHydration;
+}
+
+export async function hydrateAccounts(options?: { force?: boolean }): Promise<void> {
+  if (typeof window === "undefined") return;
+  if (!options?.force && accountsHydratedAt && Date.now() - accountsHydratedAt < HYDRATION_TTL_MS) {
+    return;
+  }
+  if (pendingAccountsHydration) return pendingAccountsHydration;
+
+  pendingAccountsHydration = (async () => {
+    try {
+      const data = await api<{ accounts?: Account[] }>("/api/admin/accounts");
+      if (Array.isArray(data.accounts)) {
+        accountsHydratedAt = Date.now();
+        publish({
+          ...snapshot,
+          accounts: data.accounts.map((a) => Object.freeze(a)),
+        });
+      }
+    } catch {
+      // Silently keep current snapshot when caller is not an admin
+    } finally {
+      pendingAccountsHydration = null;
+    }
+  })();
+
+  return pendingAccountsHydration;
+}
+
+export async function hydratePatientData(
+  email: string,
+  options?: { force?: boolean }
+): Promise<void> {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail || typeof window === "undefined") return;
+
+  const lastAt = patientHydratedAt.get(cleanEmail) ?? 0;
+  if (!options?.force && lastAt && Date.now() - lastAt < HYDRATION_TTL_MS) {
+    return;
+  }
 
   const existing = pendingPatientHydrations.get(cleanEmail);
   if (existing) return existing;
@@ -229,6 +305,10 @@ export async function hydratePatientData(email: string): Promise<void> {
         planNotFound ||
         careRes.status === "fulfilled" ||
         billingRes.status === "fulfilled";
+
+      if (didHydrate) {
+        patientHydratedAt.set(cleanEmail, Date.now());
+      }
 
       const nextHydrated = didHydrate
         ? Object.freeze({ ...snapshot.hydratedPatientEmails, [cleanEmail]: true })
@@ -531,18 +611,25 @@ export function canConfirmAttendance(
 }
 
 export async function updateClinicSettings(input: {
+  attendanceConfirmWindowHours?: number;
+  insuranceSectionEnabled?: boolean;
+}): Promise<{
   attendanceConfirmWindowHours: number;
-}): Promise<{ attendanceConfirmWindowHours: number }> {
-  const data = await api<{ settings: { attendanceConfirmWindowHours: number } }>(
-    "/api/admin/settings",
-    {
-      method: "PUT",
-      body: JSON.stringify(input),
-    }
-  );
+  insuranceSectionEnabled: boolean;
+}> {
+  const data = await api<{
+    settings: {
+      attendanceConfirmWindowHours: number;
+      insuranceSectionEnabled: boolean;
+    };
+  }>("/api/admin/settings", {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
   publish({
     ...snapshot,
     attendanceConfirmWindowHours: data.settings.attendanceConfirmWindowHours,
+    insuranceSectionEnabled: data.settings.insuranceSectionEnabled,
   });
   return data.settings;
 }
@@ -709,8 +796,45 @@ export async function updateDoctor(doctor: Doctor): Promise<Doctor> {
   publish({
     ...snapshot,
     doctors: snapshot.doctors.map((item) => (item.id === doctor.id ? data.doctor : item)),
+    accounts: snapshot.accounts.map((acc) =>
+      acc.doctorId === doctor.id || (data.doctor.userId && acc.id === data.doctor.userId)
+        ? Object.freeze({
+            ...acc,
+            name: data.doctor.name,
+            specialty: data.doctor.specialty,
+            bio: data.doctor.bio,
+            image: data.doctor.image,
+            serviceIds: data.doctor.serviceIds,
+          })
+        : acc
+    ),
   });
   return data.doctor;
+}
+
+export async function updateAccount(
+  id: string,
+  input: {
+    name?: string;
+    phone?: string | null;
+    status?: "active" | "inactive";
+    password?: string;
+    allowMedicalHistoryEdit?: boolean;
+  }
+): Promise<Account> {
+  const data = await api<{ account: Account }>(`/api/admin/accounts/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+  const updated = Object.freeze(data.account);
+  publish({
+    ...snapshot,
+    accounts: snapshot.accounts.map((acc) => (acc.id === id ? updated : acc)),
+  });
+  if (updated.role === "doctor") {
+    hydrateClinicData().catch(() => {});
+  }
+  return updated;
 }
 
 export async function createService(
@@ -797,14 +921,18 @@ export async function createAccount(
 
   const createdAccount = data.account;
 
-  if (createdAccount.role === "doctor") {
-    hydrateClinicData().catch(() => {});
-  }
-
   publish({
     ...snapshot,
-    accounts: [...snapshot.accounts, Object.freeze(createdAccount)],
+    accounts: [
+      Object.freeze(createdAccount),
+      ...snapshot.accounts.filter((a) => a.id !== createdAccount.id),
+    ],
   });
+
+  if (createdAccount.role === "doctor") {
+    await hydrateClinicData().catch(() => {});
+  }
+
   return createdAccount;
 }
 
@@ -961,5 +1089,13 @@ export function getLastCleaningDate(email: string): string {
 
 export function resetDemo() {
   pendingBookings.clear();
+  pendingPatientHydrations.clear();
+  patientHydratedAt.clear();
+  pendingClinicHydration = null;
+  clinicHydratedAt = 0;
+  pendingAppointmentsHydration = null;
+  appointmentsHydratedAt = 0;
+  pendingAccountsHydration = null;
+  accountsHydratedAt = 0;
   publish(initialSnapshot);
 }

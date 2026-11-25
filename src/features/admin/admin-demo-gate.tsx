@@ -181,13 +181,13 @@ export function AdminDemoGate({
           >
             <ToggleGroupItem
               value="login"
-              className="min-h-11 rounded-lg px-5 text-sm font-semibold text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs aria-pressed:hover:bg-card"
+              className="min-h-11 rounded-lg px-5 text-sm font-semibold text-muted-foreground hover:text-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:shadow-xs aria-pressed:hover:bg-primary data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:shadow-xs data-[pressed]:hover:bg-primary"
             >
               {copy.logIn}
             </ToggleGroupItem>
             <ToggleGroupItem
               value="signup"
-              className="min-h-11 rounded-lg px-5 text-sm font-semibold text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs aria-pressed:hover:bg-card"
+              className="min-h-11 rounded-lg px-5 text-sm font-semibold text-muted-foreground hover:text-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:shadow-xs aria-pressed:hover:bg-primary data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:shadow-xs data-[pressed]:hover:bg-primary"
             >
               {copy.createAccount}
             </ToggleGroupItem>

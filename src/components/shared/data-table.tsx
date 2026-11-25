@@ -1,7 +1,8 @@
 "use client";
 
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { PaginationBar } from "@/components/shared/pagination-bar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -46,6 +47,7 @@ export interface DataTableProps<T> {
   sort?: DataTableSort | null;
   onSortChange?: (next: DataTableSort) => void;
   footer?: ReactNode;
+  pageSize?: number;
 }
 
 const DESKTOP_VISIBILITY: Record<NonNullable<DataTableProps<unknown>["desktopBreakpoint"]>, string> = {
@@ -81,10 +83,20 @@ export function DataTable<T>({
   sort,
   onSortChange,
   footer,
+  pageSize = 10,
 }: DataTableProps<T>) {
   const breakpoint = desktopBreakpoint ?? (renderMobileCard ? "xl" : "always");
+  const [page, setPage] = useState(1);
+
+  const totalPages = pageSize > 0 ? Math.max(1, Math.ceil(data.length / pageSize)) : 1;
+  const safePage = Math.min(page, totalPages);
+  const visibleData =
+    pageSize > 0 && totalPages > 1
+      ? data.slice((safePage - 1) * pageSize, safePage * pageSize)
+      : data;
 
   const handleSortClick = (sortKey: string) => {
+    setPage(1);
     if (!onSortChange) return;
     if (sort?.key === sortKey) {
       onSortChange({
@@ -162,8 +174,8 @@ export function DataTable<T>({
   return (
     <div className="space-y-4">
       {renderMobileCard && (
-        <div className={MOBILE_VISIBILITY[breakpoint]}>
-          {data.map((row, index) => (
+        <div key={`m-${safePage}`} className={cn(MOBILE_VISIBILITY[breakpoint], "tab-panel-enter")}>
+          {visibleData.map((row, index) => (
             <Fragment key={getRowId(row)}>{renderMobileCard(row, index)}</Fragment>
           ))}
         </div>
@@ -236,9 +248,9 @@ export function DataTable<T>({
               })}
             </TableRow>
           </TableHeader>
-          <TableBody className="divide-y divide-border">
-            {data.map((row, index) => (
-              <TableRow key={getRowId(row)}>
+          <TableBody key={`t-${safePage}`} className="divide-y divide-border tab-panel-enter">
+            {visibleData.map((row, index) => (
+              <TableRow key={getRowId(row)} className="transition-colors duration-150">
                 {columns.map((col) => (
                   <TableCell
                     key={col.id}
@@ -258,6 +270,15 @@ export function DataTable<T>({
           {footer ? <TableFooter>{footer}</TableFooter> : null}
         </Table>
       </div>
+
+      {totalPages > 1 && (
+        <PaginationBar
+          page={safePage}
+          totalItems={data.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+        />
+      )}
     </div>
   );
 }

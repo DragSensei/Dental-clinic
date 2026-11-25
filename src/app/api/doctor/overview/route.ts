@@ -7,6 +7,7 @@ import { toErrorResponse } from "@/lib/http";
 
 export async function GET(request: NextRequest) {
   try {
+    // Require doctor role and profile before loading overview data.
     const user = await requireRole(request, ["doctor"]);
     const doctor = await requireDoctorRecord(user);
 
@@ -27,6 +28,7 @@ export async function GET(request: NextRequest) {
       workingHours: overview.workingHours,
       appointments: overview.appointments.map(toAppointmentDTO),
       alertsByEmail: overview.alertsByEmail,
+      patientIdsByEmail: overview.patientIdsByEmail,
     });
   } catch (err) {
     return toErrorResponse(err);

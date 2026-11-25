@@ -168,7 +168,7 @@ export function ServiceForm({
       />
 
       {mode === "create" && saved ? (
-        <Panel className="max-w-2xl">
+        <Panel>
           <div className="py-8 text-center">
             <span className="mx-auto grid size-12 place-items-center rounded-full bg-brand-subtle text-brand-primary">
               <CheckCircle2 aria-hidden="true" className="size-7" />
@@ -216,6 +216,8 @@ export function ServiceForm({
               category={draft.category}
               duration={draft.duration}
               image={draft.image}
+              previewTitle={previewCopy.title}
+              previewDescription={previewCopy.description}
               onPatchDraft={patchDraft}
             />
 

@@ -7,6 +7,7 @@ import {
   receptionistBillingQuerySchema,
 } from "@/lib/clinic-schemas";
 import { readJsonBody, toErrorResponse } from "@/lib/http";
+import { resolvePatientEmailFromId } from "@/server/clinic-db/shared";
 
 export async function GET(request: NextRequest) {
   try {
@@ -14,8 +15,12 @@ export async function GET(request: NextRequest) {
 
     const searchParams =
       request.nextUrl?.searchParams ?? new URL(request.url).searchParams;
+    const rawPatientId = searchParams.get("patientId")?.trim();
+    const resolvedEmail = rawPatientId
+      ? await resolvePatientEmailFromId(rawPatientId)
+      : searchParams.get("email") || undefined;
     const query = receptionistBillingQuerySchema.parse({
-      email: searchParams.get("email") || undefined,
+      email: resolvedEmail,
       status: searchParams.get("status") || undefined,
     });
 

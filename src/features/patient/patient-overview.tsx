@@ -653,7 +653,7 @@ function PatientOverviewContent() {
             </motion.li>
 
             {/* Pre-visit forms */}
-            {!intakeForm.consentSigned ? (
+            {!(intakeForm.updatedAt || intakeForm.consentSigned) ? (
               <motion.li
                 whileHover={{ y: -1 }}
                 transition={{ duration: 0.16, ease: "easeOut" }}
@@ -689,7 +689,14 @@ function PatientOverviewContent() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-muted-foreground">
-                    {t.patient.overview.formsDoneTitle}
+                    {intakeForm.receptionConfirmed
+                      ? t.patient.overview.formsDoneTitle
+                      : t.patient.intake.submittedPendingTitle}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {intakeForm.receptionConfirmed
+                      ? t.patient.intake.receptionConfirmedBadge
+                      : t.patient.intake.receptionPendingBadge}
                   </p>
                 </div>
                 <Link

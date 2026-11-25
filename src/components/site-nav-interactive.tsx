@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { LanguageToggleButton } from "@/components/shared/language-toggle-button";
 import { useSession } from "@/data/use-session";
 import { useClinic } from "@/data/use-clinic";
 import { localizedService } from "@/data/mock/localized-copy";
@@ -178,6 +179,7 @@ export function SiteNavInteractive() {
             <div className="relative" onMouseEnter={handleMouseEnter}>
               <Link
                 href="/services"
+                prefetch
                 className={`site-nav-link relative inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2 text-sm transition-colors outline-none hover:bg-secondary/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring ${
                   active("/services") || dropdownOpen
                     ? "font-semibold text-foreground"
@@ -294,6 +296,7 @@ export function SiteNavInteractive() {
             {/* 3. About us */}
             <Link
               href="/about"
+              prefetch
               className={`site-nav-link relative inline-flex min-h-11 items-center rounded-full px-4 py-2 text-sm transition-colors outline-none hover:bg-secondary/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring ${
                 active("/about") || active("/doctors")
                   ? "font-semibold text-foreground"
@@ -307,6 +310,7 @@ export function SiteNavInteractive() {
             {/* 4. Contact us */}
             <Link
               href="/contact"
+              prefetch
               className={`site-nav-link relative inline-flex min-h-11 items-center rounded-full px-4 py-2 text-sm transition-colors outline-none hover:bg-secondary/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring ${
                 active("/contact") || active("/visit")
                   ? "font-semibold text-foreground"
@@ -321,21 +325,7 @@ export function SiteNavInteractive() {
           {/* Right Controls: Language switch, Theme toggle, Book button */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {/* Language Switcher (EN / AR) */}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={toggleLanguage}
-              className="hidden sm:inline-flex min-h-11 min-w-11 px-3.5 py-1.5 text-xs font-semibold rounded-full bg-background/80 hover:bg-secondary"
-            >
-              <span>{locale === "en" ? "EN" : "العربية"}</span>
-              <span className="sr-only">
-                {" — "}
-                {t.language.switchTo.replace(
-                  "{language}",
-                  locale === "en" ? t.language.names.ar : t.language.names.en
-                )}
-              </span>
-            </Button>
+            <LanguageToggleButton className="hidden sm:inline-flex" />
 
             {/* Theme Toggle Button */}
             <Button
@@ -353,8 +343,9 @@ export function SiteNavInteractive() {
             {isLoggedIn ? (
               <Link
                 href={dashboardRoute}
+                prefetch
                 className={buttonVariants({
-                  variant: "default",
+                  variant: "brand",
                   className: "min-h-11 rounded-full px-3.5 sm:px-5 text-xs sm:text-sm font-semibold shadow-xs whitespace-nowrap gap-1.5",
                 })}
               >
@@ -365,6 +356,7 @@ export function SiteNavInteractive() {
               <>
                 <Link
                   href="/login"
+                  prefetch
                   className={buttonVariants({
                     variant: "outline",
                     className: "hidden sm:inline-flex min-h-11 rounded-full bg-background/80 px-4 py-2 text-xs sm:text-sm font-semibold hover:bg-secondary whitespace-nowrap",
@@ -374,8 +366,9 @@ export function SiteNavInteractive() {
                 </Link>
                 <Link
                   href="/book"
+                  prefetch
                   className={buttonVariants({
-                    variant: "default",
+                    variant: "brand",
                     className: "min-h-11 rounded-full px-3 sm:px-5 py-2 text-xs sm:text-sm font-semibold shadow-xs whitespace-nowrap",
                   })}
                 >
@@ -482,7 +475,10 @@ export function SiteNavInteractive() {
                         <Link
                           href={dashboardRoute}
                           onClick={() => setMobileOpen(false)}
-                          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-xs transition-all hover:brightness-105"
+                          className={buttonVariants({
+                            variant: "brand",
+                            className: "min-h-12 w-full gap-2 rounded-full px-6 text-sm font-semibold shadow-xs",
+                          })}
                         >
                           <LayoutDashboard className="size-4 shrink-0" />
                           <span>{t.nav.openDashboard}</span>
@@ -492,7 +488,10 @@ export function SiteNavInteractive() {
                           <Link
                             href="/book"
                             onClick={() => setMobileOpen(false)}
-                            className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-xs transition-all hover:brightness-105"
+                            className={buttonVariants({
+                              variant: "brand",
+                              className: "min-h-12 w-full rounded-full px-6 text-sm font-semibold shadow-xs",
+                            })}
                           >
                             {t.landing.hero.bookAppointment}
                           </Link>

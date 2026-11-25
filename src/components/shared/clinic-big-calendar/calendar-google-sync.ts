@@ -2,16 +2,44 @@
 
 import { authClient } from "@/lib/auth-client";
 
-export async function fetchGoogleCalendarStatus(): Promise<boolean> {
-  const res = await fetch("/api/google/calendar", { credentials: "include" });
-  if (!res.ok) return false;
-  const data = (await res.json().catch(() => ({}))) as { connected?: boolean };
-  return Boolean(data.connected);
+const GOOGLE_STATUS_TTL_MS = 60_000;
+let cachedGoogleStatus: { connected: boolean; fetchedAt: number } | null = null;
+let pendingGoogleStatus: Promise<boolean> | null = null;
+
+export function clearGoogleCalendarStatusCache(): void {
+  cachedGoogleStatus = null;
+  pendingGoogleStatus = null;
+}
+
+export async function fetchGoogleCalendarStatus(options?: { force?: boolean }): Promise<boolean> {
+  if (
+    !options?.force &&
+    cachedGoogleStatus &&
+    Date.now() - cachedGoogleStatus.fetchedAt < GOOGLE_STATUS_TTL_MS
+  ) {
+    return cachedGoogleStatus.connected;
+  }
+  if (!options?.force && pendingGoogleStatus) {
+    return pendingGoogleStatus;
+  }
+  const request = (async () => {
+    const res = await fetch("/api/google/calendar", { credentials: "include" });
+    if (!res.ok) return false;
+    const data = (await res.json().catch(() => ({}))) as { connected?: boolean };
+    const connected = Boolean(data.connected);
+    cachedGoogleStatus = { connected, fetchedAt: Date.now() };
+    return connected;
+  })().finally(() => {
+    if (pendingGoogleStatus === request) pendingGoogleStatus = null;
+  });
+  pendingGoogleStatus = request;
+  return request;
 }
 
 export async function connectGoogleCalendar(
   callbackURL: string
 ): Promise<{ ok: boolean; error?: string }> {
+  clearGoogleCalendarStatusCache();
   try {
     const linkRes = await authClient.linkSocial({
       provider: "google",

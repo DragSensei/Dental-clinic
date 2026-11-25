@@ -14,6 +14,7 @@ export function useClinic() {
     visitSummaries,
     invoices,
     attendanceConfirmWindowHours,
+    insuranceSectionEnabled,
     hydratedPatientEmails,
   } = useSyncExternalStore(
     repository.subscribe,
@@ -31,6 +32,7 @@ export function useClinic() {
     visitSummaries,
     invoices,
     attendanceConfirmWindowHours,
+    insuranceSectionEnabled,
     hydratedPatientEmails,
     bookAppointment: repository.bookAppointment,
     cancelAppointment: repository.cancelAppointment,
@@ -39,6 +41,7 @@ export function useClinic() {
     createService: repository.createService,
     updateDoctor: repository.updateDoctor,
     createAccount: repository.createAccount,
+    updateAccount: repository.updateAccount,
     resetDemo: repository.resetDemo,
     getAvailableDates: repository.getAvailableDates,
     getAvailableSlots: repository.getAvailableSlots,
@@ -62,6 +65,7 @@ export function useClinic() {
     getLastCleaningDate: repository.getLastCleaningDate,
     hydrateClinicData: repository.hydrateClinicData,
     hydrateAppointments: repository.hydrateAppointments,
+    hydrateAccounts: repository.hydrateAccounts,
     hydratePatientData: repository.hydratePatientData,
   };
 }

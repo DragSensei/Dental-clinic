@@ -3,8 +3,9 @@
 import { Suspense, useState, useEffect, type ReactNode } from "react";
 import { notFound, redirect, usePathname, useRouter } from "next/navigation";
 import { useSession } from "@/data/use-session";
-import { hydrateAppointments } from "@/data/clinic-repository";
+import { hydrateAccounts, hydrateAppointments } from "@/data/clinic-repository";
 import { useI18n } from "@/i18n/locale-provider";
+import { PortalMainContent } from "@/components/shared/portal-navigation-context";
 import { AdminSidebarContext } from "./admin-sidebar-context";
 
 export function AdminLayoutShell({
@@ -24,6 +25,9 @@ export function AdminLayoutShell({
   useEffect(() => {
     if (signedInEmail && (role === "admin" || role === "doctor")) {
       void hydrateAppointments();
+      if (role === "admin") {
+        void hydrateAccounts();
+      }
     }
   }, [signedInEmail, role]);
 
@@ -97,15 +101,9 @@ export function AdminLayoutShell({
           {sidebar}
         </Suspense>
         <main className="min-h-[70vh] min-w-0 px-4 pt-8 pb-24 sm:px-6 sm:pt-10 md:py-10 lg:px-8">
-          <Suspense
-            fallback={
-              <p role="status" className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">
-                {t.admin.layout.loading}
-              </p>
-            }
-          >
+          <PortalMainContent loadingLabel={t.admin.layout.loading}>
             {children}
-          </Suspense>
+          </PortalMainContent>
         </main>
       </div>
     </AdminSidebarContext.Provider>

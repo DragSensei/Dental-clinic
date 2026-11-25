@@ -24,6 +24,8 @@ const CLINIC_STATUS: Record<string, number> = {
   already_paid: 409,
   already_approved: 409,
   doctor_service_blocked: 409,
+  cannot_deactivate_self: 409,
+  medical_history_locked: 403,
   forbidden: 403,
   invalid_reference: 422,
   service_clinician_mismatch: 400,

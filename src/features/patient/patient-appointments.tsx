@@ -8,6 +8,7 @@ import { getAppointmentStatusBadgeClass } from "@/components/shared/clinic-big-c
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { DashboardCalendarSection } from "@/components/shared/dashboard-calendar-section";
 import { HistoryLink } from "@/components/shared/history-link";
+import { usePortalNavigation } from "@/components/shared/portal-navigation-context";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ import { usePatientAppointmentsState } from "./use-patient-appointments";
 
 function PatientAppointmentsContent() {
   const router = useRouter();
+  const { beginNavigation } = usePortalNavigation();
   const state = usePatientAppointmentsState();
   const { clinic, locale, formatDate, formatTime, t, email, name, patientPhone } = state;
 
@@ -45,6 +47,7 @@ function PatientAppointmentsContent() {
       bookedDate: booked.date,
       bookedTime: booked.time,
     });
+    beginNavigation(`/patient/overview?${params.toString()}`);
     router.push(`/patient/overview?${params.toString()}`);
   };
 

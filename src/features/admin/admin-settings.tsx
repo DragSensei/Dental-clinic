@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { Clock, LogOut } from "lucide-react";
+import { Clock, LogOut, Shield } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { useClinic } from "@/data/use-clinic";
 import { useI18n } from "@/i18n/locale-provider";
 import { PageTitle, Panel } from "@/features/admin/admin-ui";
@@ -19,6 +20,9 @@ export function AdminSettings({ clinic }: { clinic: ReturnType<typeof useClinic>
   const [savingWindow, setSavingWindow] = useState(false);
   const [windowSaved, setWindowSaved] = useState(false);
   const [windowError, setWindowError] = useState("");
+  const [savingInsurance, setSavingInsurance] = useState(false);
+  const [insuranceSaved, setInsuranceSaved] = useState(false);
+  const [insuranceError, setInsuranceError] = useState("");
 
   const displayedWindowHours = windowHoursInput ?? String(clinic.attendanceConfirmWindowHours);
 
@@ -40,6 +44,20 @@ export function AdminSettings({ clinic }: { clinic: ReturnType<typeof useClinic>
       setWindowError(t.admin.settings.attendanceWindowError);
     } finally {
       setSavingWindow(false);
+    }
+  };
+
+  const handleToggleInsurance = async (next: boolean) => {
+    setInsuranceError("");
+    setInsuranceSaved(false);
+    setSavingInsurance(true);
+    try {
+      await clinic.updateClinicSettings({ insuranceSectionEnabled: next });
+      setInsuranceSaved(true);
+    } catch {
+      setInsuranceError(t.admin.settings.insuranceSectionError);
+    } finally {
+      setSavingInsurance(false);
     }
   };
 
@@ -116,6 +134,72 @@ export function AdminSettings({ clinic }: { clinic: ReturnType<typeof useClinic>
                 <Alert role="status" aria-live="polite" className="border-brand-border bg-brand-subtle">
                   <AlertDescription className="text-sm font-medium text-foreground">
                     {t.admin.settings.attendanceWindowSaved}
+                  </AlertDescription>
+                </Alert>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </Panel>
+
+        <Panel>
+          <div className="flex items-center gap-2">
+            <Shield aria-hidden="true" className="size-5 text-primary" />
+            <h2 className="text-lg font-semibold">{t.admin.settings.insuranceSectionTitle}</h2>
+          </div>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+            {t.admin.settings.insuranceSectionDesc}
+          </p>
+          <div className="mt-5 flex items-center justify-between gap-4 rounded-xl border border-border bg-muted/30 p-4">
+            <div className="space-y-1">
+              <Label
+                htmlFor="clinic-insurance-section-enabled"
+                className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium"
+              >
+                {t.admin.settings.insuranceSectionLabel}
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                {clinic.insuranceSectionEnabled
+                  ? t.admin.settings.insuranceSectionEnabledHint
+                  : t.admin.settings.insuranceSectionDisabledHint}
+              </p>
+            </div>
+            <Switch
+              id="clinic-insurance-section-enabled"
+              checked={clinic.insuranceSectionEnabled}
+              disabled={savingInsurance}
+              onCheckedChange={(checked) => void handleToggleInsurance(checked)}
+              aria-label={t.admin.settings.insuranceSectionLabel}
+            />
+          </div>
+          <AnimatePresence initial={false}>
+            {insuranceError && (
+              <motion.div
+                key="insurance-error"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: "easeOut" }}
+                className="mt-4"
+              >
+                <Alert variant="destructive" className="border-destructive/30 bg-destructive/10">
+                  <AlertDescription className="text-sm font-medium text-destructive">
+                    {insuranceError}
+                  </AlertDescription>
+                </Alert>
+              </motion.div>
+            )}
+            {insuranceSaved && (
+              <motion.div
+                key="insurance-saved"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: "easeOut" }}
+                className="mt-4"
+              >
+                <Alert role="status" aria-live="polite" className="border-brand-border bg-brand-subtle">
+                  <AlertDescription className="text-sm font-medium text-foreground">
+                    {t.admin.settings.insuranceSectionSaved}
                   </AlertDescription>
                 </Alert>
               </motion.div>

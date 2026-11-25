@@ -21,7 +21,11 @@ export function DoctorHistory() {
       onRetry={reload}
       backHref="/doctor/schedule"
       backLabel={t.history.backToSchedule}
-      detailHrefFor={(appt) => `/doctor/patients/${encodeURIComponent(appt.email)}`}
+      detailHrefFor={(appt) => {
+        const patientId =
+          data?.patientIdsByEmail[appt.email.toLowerCase()] ?? `guest-${appt.id}`;
+        return `/doctor/patients?patientId=${encodeURIComponent(patientId)}`;
+      }}
       detailLabel={t.history.openChart}
     />
   );

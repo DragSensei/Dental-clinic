@@ -76,6 +76,7 @@ export type DoctorWorkingHour = {
 
 export type Doctor = {
   id: string;
+  userId?: string | null;
   name: string;
   specialty: string;
   bio: string;
@@ -178,6 +179,12 @@ export type PatientIntakeForm = {
   conditions: readonly string[];
   allergies: readonly string[];
   medications: string;
+  receptionistNotes?: string;
+  receptionConfirmed?: boolean;
+  receptionConfirmedAt?: string;
+  receptionConfirmedByName?: string;
+  lastUpdatedByRole?: "patient" | "receptionist" | "admin";
+  lastUpdatedByName?: string;
   consentSigned: boolean;
   signatureDataUrl?: string;
   signedByName?: string;
@@ -306,11 +313,13 @@ export type AccountStatus = "active" | "inactive";
 
 export type Account = {
   id: string;
+  doctorId?: string;
   name: string;
   email: string;
   phone: string;
   role: AccountRole;
   status: AccountStatus;
+  allowMedicalHistoryEdit?: boolean;
   specialty?: string;
   bio?: string;
   image?: string;

@@ -1,32 +1,44 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
   CheckCircle2,
-  FileCheck2,
+  ClipboardList,
+  FileText,
   HeartPulse,
-  Info,
   Lock,
+  MessageSquareText,
+  Phone,
   Pill,
   Save,
   Shield,
   ShieldAlert,
   Sparkles,
-  User,
 } from "lucide-react";
 import { useSession } from "@/data/use-session";
 import { useClinic } from "@/data/use-clinic";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import type { PatientIntakeForm } from "@/data/mock/catalog";
+import {
+  ALLERGIES_LIST,
+  MEDICAL_CONDITIONS,
+  NONE_REPORTED,
+  NO_KNOWN_ALLERGIES,
+} from "@/lib/intake-constants";
+import { PatientFilesManager } from "@/components/shared/patient-files-manager";
 import { cn } from "@/lib/utils";
 
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -35,40 +47,20 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
 
-const MEDICAL_CONDITIONS = [
-  "Diabetes",
-  "High Blood Pressure",
-  "Pregnancy",
-  "Heart Condition",
-  "Asthma",
-  "Bleeding Disorder",
-] as const;
-
-const ALLERGIES_LIST = [
-  "Penicillin / Antibiotics",
-  "Local Anesthetics (Lidocaine)",
-  "Latex",
-  "Aspirin / NSAIDs",
-  "Sulfa Drugs",
-] as const;
-
-// Placeholder values written by the "no changes" shortcut; stripped when the shortcut is turned off.
-const NONE_REPORTED = "None reported";
-const NO_KNOWN_ALLERGIES = "No known allergies";
-
-type IntakeStep = 1 | 2 | 3;
+type IntakeApiResponse = {
+  intakeForm: PatientIntakeForm | null;
+  canEdit: boolean;
+  allowMedicalHistoryEdit: boolean;
+  insuranceSectionEnabled: boolean;
+  error?: string;
+};
 
 export function PatientIntakeForms() {
   const { signedInEmail, name } = useSession();
   const clinic = useClinic();
   const { formatDate, t } = useI18n();
-
-  const stepLabels: { step: IntakeStep; label: string }[] = [
-    { step: 1, label: t.patient.intake.steps[0] },
-    { step: 2, label: t.patient.intake.steps[1] },
-    { step: 3, label: t.patient.intake.steps[2] },
-  ];
 
   const translateCondition = (cond: string) =>
     (t.patient.intake.conditionLabels as Record<string, string>)[cond] ||
@@ -86,103 +78,114 @@ export function PatientIntakeForms() {
     [clinic, patientEmail]
   );
 
-  // Form State
-  const [phone, setPhone] = useState(() => initialForm?.phone || "+20 10 1234 5678");
+  // Server-synced state
+  const [serverIntake, setServerIntake] = useState<PatientIntakeForm | null>(
+    () => (signedInEmail ? null : initialForm ?? null)
+  );
+  const [loadingIntake, setLoadingIntake] = useState(() => Boolean(signedInEmail));
+  const [canEdit, setCanEdit] = useState<boolean>(
+    () => (signedInEmail ? true : !(initialForm?.updatedAt || initialForm?.consentSigned))
+  );
+  const [allowMedicalHistoryEdit, setAllowMedicalHistoryEdit] = useState(false);
+  const [insuranceSectionEnabled, setInsuranceSectionEnabled] = useState(
+    () => clinic.insuranceSectionEnabled
+  );
+
+  // Form state
+  const [phone, setPhone] = useState(() => (signedInEmail ? "" : initialForm?.phone || ""));
   const [emergencyContact, setEmergencyContact] = useState(
-    () => initialForm?.emergencyContact || "Karim Ahmed (+20 10 9876 5432)"
+    () => (signedInEmail ? "" : initialForm?.emergencyContact || "")
   );
   const [noChangesVerified, setNoChangesVerified] = useState(
-    () => Boolean(initialForm?.noChangesVerified)
+    () => (signedInEmail ? false : Boolean(initialForm?.noChangesVerified))
   );
-  const [insuranceProvider, setInsuranceProvider] = useState("");
-  const [insuranceMemberId, setInsuranceMemberId] = useState("");
+  const [hasInsurance, setHasInsurance] = useState(
+    () => (signedInEmail ? false : Boolean(initialForm?.insuranceScaffold?.enabled))
+  );
+  const [insuranceProvider, setInsuranceProvider] = useState(
+    () => (signedInEmail ? "" : initialForm?.insuranceScaffold?.provider || "")
+  );
+  const [insuranceMemberId, setInsuranceMemberId] = useState(
+    () => (signedInEmail ? "" : initialForm?.insuranceScaffold?.memberId || "")
+  );
   const [selectedConditions, setSelectedConditions] = useState<string[]>(
-    () => [...(initialForm?.conditions || [])]
+    () => (signedInEmail ? [] : [...(initialForm?.conditions || [])])
   );
   const [selectedAllergies, setSelectedAllergies] = useState<string[]>(
-    () => [...(initialForm?.allergies || [])]
+    () => (signedInEmail ? [] : [...(initialForm?.allergies || [])])
   );
-  const [medications, setMedications] = useState(() => initialForm?.medications || "");
-  const [signedByName, setSignedByName] = useState(
-    () => initialForm?.signedByName || patientDisplayName
-  );
-  const [consentSigned, setConsentSigned] = useState(
-    () => Boolean(initialForm?.consentSigned)
-  );
-  const [updatedAt, setUpdatedAt] = useState<string | null>(
-    () => initialForm?.updatedAt || null
+  const [medications, setMedications] = useState(() =>
+    signedInEmail ? "" : initialForm?.medications || ""
   );
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  // Wizard State
-  const [step, setStep] = useState<IntakeStep>(1);
-  // A previously signed form unlocks every step so returning patients can jump straight to review.
-  const [furthestStep, setFurthestStep] = useState<IntakeStep>(() => (initialForm?.consentSigned ? 3 : 1));
-  const stepPrevRef = useRef<IntakeStep>(step);
+  const applyServerPayload = useCallback((data: IntakeApiResponse, hydrateFields: boolean) => {
+    setServerIntake(data.intakeForm);
+    setCanEdit(data.canEdit);
+    setAllowMedicalHistoryEdit(data.allowMedicalHistoryEdit);
+    setInsuranceSectionEnabled(data.insuranceSectionEnabled);
 
-  // Move focus to the new step heading and scroll it into view (skips the initial mount).
+    if (hydrateFields) {
+      const form = data.intakeForm;
+      setPhone(form?.phone || "");
+      setEmergencyContact(form?.emergencyContact || "");
+      setNoChangesVerified(Boolean(form?.noChangesVerified));
+      setHasInsurance(Boolean(form?.insuranceScaffold?.enabled));
+      setInsuranceProvider(form?.insuranceScaffold?.provider || "");
+      setInsuranceMemberId(form?.insuranceScaffold?.memberId || "");
+      setSelectedConditions([...(form?.conditions || [])]);
+      setSelectedAllergies([...(form?.allergies || [])]);
+      setMedications(form?.medications || "");
+    }
+  }, []);
+
+  const refreshIntake = useCallback(
+    async (hydrateFields: boolean) => {
+      if (!signedInEmail) return;
+      try {
+        const res = await fetch("/api/patient/intake", {
+          cache: "no-store",
+          credentials: "include",
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as IntakeApiResponse;
+        applyServerPayload(data, hydrateFields);
+      } catch {
+        // Keep fallback state if network request fails
+      } finally {
+        setLoadingIntake(false);
+      }
+    },
+    [signedInEmail, applyServerPayload]
+  );
+
   useEffect(() => {
-    if (stepPrevRef.current === step) return;
-    stepPrevRef.current = step;
-    const heading = document.getElementById(`intake-step-${step}-title`);
-    if (!heading) return;
-    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    heading.focus({ preventScroll: true });
-    heading.scrollIntoView({
-      behavior: prefersReducedMotion ? "auto" : "smooth",
-      block: "start",
-    });
-  }, [step]);
+    if (!signedInEmail) return;
+    let active = true;
+    fetch("/api/patient/intake", {
+      cache: "no-store",
+      credentials: "include",
+    })
+      .then(async (res) => {
+        if (!active || !res.ok) return;
+        const data = (await res.json()) as IntakeApiResponse;
+        if (!active) return;
+        applyServerPayload(data, true);
+      })
+      .catch(() => {
+        // Keep fallback state if network request fails
+      })
+      .finally(() => {
+        if (active) setLoadingIntake(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [signedInEmail, applyServerPayload]);
 
-  const phoneAndContactValid = Boolean(phone.trim() && emergencyContact.trim());
-  const medicalAnswered =
-    noChangesVerified ||
-    selectedConditions.length > 0 ||
-    selectedAllergies.length > 0 ||
-    Boolean(medications.trim());
-
-  // Dynamic progress calculation
-  const progressPercent = useMemo(() => {
-    let score = 0;
-    // Section 1: Phone & Emergency contact
-    if (phone.trim() && emergencyContact.trim()) {
-      score += 33;
-    }
-    // Section 2: Medical conditions & Allergies reviewed (even if none, interaction or verified)
-    if (noChangesVerified || selectedConditions.length > 0 || selectedAllergies.length > 0 || medications.trim()) {
-      score += 33;
-    }
-    // Section 3: Consent confirmation
-    if (consentSigned || signedByName.trim()) {
-      score += 34;
-    }
-    return Math.min(100, score);
-  }, [phone, emergencyContact, noChangesVerified, selectedConditions, selectedAllergies, medications, consentSigned, signedByName]);
-
-  const goToStep = (target: IntakeStep) => {
-    setValidationError(null);
-    setStep(target);
-  };
-
-  // Continue: validates the current step before advancing
-  const handleContinue = () => {
-    if (step === 1 && !phoneAndContactValid) {
-      setValidationError(t.patient.intake.step1RequiredError);
-      return;
-    }
-    if (step === 2 && !medicalAnswered) {
-      setValidationError(t.patient.intake.step2RequiredError);
-      return;
-    }
-    const next: IntakeStep = step === 1 ? 2 : 3;
-    setFurthestStep((prev) => (next > prev ? next : prev));
-    goToStep(next);
-  };
-
-  // Toggle condition
   const handleToggleCondition = (condition: string) => {
     setSelectedConditions((prev) =>
       prev.includes(condition) ? prev.filter((c) => c !== condition) : [...prev, condition]
@@ -190,7 +193,6 @@ export function PatientIntakeForms() {
     setSaveSuccess(false);
   };
 
-  // Toggle allergy
   const handleToggleAllergy = (allergy: string) => {
     setSelectedAllergies((prev) =>
       prev.includes(allergy) ? prev.filter((a) => a !== allergy) : [...prev, allergy]
@@ -198,7 +200,6 @@ export function PatientIntakeForms() {
     setSaveSuccess(false);
   };
 
-  // Quick toggle returning patient
   const handleNoChangesToggle = (checked: boolean) => {
     setNoChangesVerified(checked);
     if (checked) {
@@ -212,7 +213,6 @@ export function PatientIntakeForms() {
         setMedications(NONE_REPORTED);
       }
     } else {
-      // Drop placeholder values so the editable controls start clean.
       setSelectedConditions((prev) => prev.filter((c) => c !== NONE_REPORTED));
       setSelectedAllergies((prev) => prev.filter((a) => a !== NO_KNOWN_ALLERGIES));
       setMedications((prev) => (prev === NONE_REPORTED ? "" : prev));
@@ -220,39 +220,51 @@ export function PatientIntakeForms() {
     setSaveSuccess(false);
   };
 
-  // Submit Handler
-  const handleSave = async () => {
+  const handleSubmit = async () => {
     setValidationError(null);
-
-    if (!signedByName.trim()) {
-      setValidationError(t.patient.intake.legalNameRequiredError);
-      return;
-    }
-
+    setSaveSuccess(false);
     setIsSaving(true);
+
     try {
-      const now = new Date().toISOString();
-      const payload: PatientIntakeForm = {
-        patientEmail,
+      const payload = {
         phone: phone.trim(),
         emergencyContact: emergencyContact.trim(),
         noChangesVerified,
         insuranceScaffold: {
-          enabled: false,
+          enabled: insuranceSectionEnabled && hasInsurance,
           providerPlaceholder: insuranceProvider.trim() || "Direct Billing Scaffold (Optional)",
           memberIdPlaceholder: insuranceMemberId.trim() || "ID-00000",
+          provider: insuranceSectionEnabled && hasInsurance ? insuranceProvider.trim() : "",
+          memberId: insuranceSectionEnabled && hasInsurance ? insuranceMemberId.trim() : "",
         },
         conditions: selectedConditions.length > 0 ? selectedConditions : [NONE_REPORTED],
         allergies: selectedAllergies.length > 0 ? selectedAllergies : [NO_KNOWN_ALLERGIES],
         medications: medications.trim() || NONE_REPORTED,
         consentSigned: true,
-        signedByName: signedByName.trim(),
-        updatedAt: now,
+        signedByName: patientDisplayName,
       };
 
-      await clinic.savePatientIntakeForm(payload);
-      setConsentSigned(true);
-      setUpdatedAt(now);
+      const res = await fetch("/api/patient/intake", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(payload),
+      });
+
+      const data = (await res.json().catch(() => ({}))) as IntakeApiResponse;
+
+      if (res.status === 403 && data.error === "medical_history_locked") {
+        setCanEdit(false);
+        setValidationError(t.errors.medical_history_locked);
+        return;
+      }
+
+      if (!res.ok) {
+        setValidationError(t.patient.intake.saveFailedError);
+        return;
+      }
+
+      applyServerPayload(data, true);
       setSaveSuccess(true);
     } catch {
       setValidationError(t.patient.intake.saveFailedError);
@@ -261,56 +273,57 @@ export function PatientIntakeForms() {
     }
   };
 
-  const hasMedicalAlert = selectedAllergies.filter((a) => a !== NO_KNOWN_ALLERGIES).length > 0 ||
-    selectedConditions.filter((c) => c !== NONE_REPORTED).length > 0;
+  const hasSubmitted = Boolean(serverIntake);
+  const receptionConfirmed = Boolean(serverIntake?.receptionConfirmed);
+  const updatedAt = serverIntake?.updatedAt || null;
+  const receptionistNotes = serverIntake?.receptionistNotes?.trim() || "";
 
-  const validationAlert = (
-    <AnimatePresence initial={false}>
-      {validationError ? (
-        <motion.div
-          key="intake-validation-error"
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.16, ease: "easeOut" }}
-        >
-          <Alert variant="destructive">
-            <AlertTriangle className="size-4" />
-            <AlertTitle>{t.patient.intake.validationNotice}</AlertTitle>
-            <AlertDescription className="text-xs">{validationError}</AlertDescription>
-          </Alert>
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
-  );
+  const updatedByRoleLabel = useMemo(() => {
+    const role = serverIntake?.lastUpdatedByRole;
+    if (role === "receptionist") return t.patient.intake.updatedByReception;
+    if (role === "admin") return t.patient.intake.updatedByAdmin;
+    if (role === "patient") return t.patient.intake.updatedByPatient;
+    return null;
+  }, [
+    serverIntake?.lastUpdatedByRole,
+    t.patient.intake.updatedByAdmin,
+    t.patient.intake.updatedByPatient,
+    t.patient.intake.updatedByReception,
+  ]);
 
-  const backButton = (
-    <Button
-      type="button"
-      variant="outline"
-      size="lg"
-      onClick={() => goToStep((step - 1) as IntakeStep)}
-      className="min-h-11 gap-2 font-semibold"
-    >
-      <ArrowLeft className="size-4 rtl:rotate-180" />
-      {t.patient.intake.backBtn}
-    </Button>
-  );
+  const activeConditions = serverIntake?.conditions
+    ? [...serverIntake.conditions]
+    : selectedConditions;
+  const activeAllergies = serverIntake?.allergies
+    ? [...serverIntake.allergies]
+    : selectedAllergies;
 
-  const continueButton = (
-    <Button
-      type="button"
-      variant="accent"
-      size="lg"
-      onClick={handleContinue}
-      className="min-h-11 gap-2 font-semibold"
-    >
-      {t.patient.intake.continueBtn}
-      <ArrowRight className="size-4 rtl:rotate-180" />
-    </Button>
-  );
+  const hasMedicalAlert =
+    (canEdit ? selectedAllergies : activeAllergies).filter((a) => a !== NO_KNOWN_ALLERGIES)
+      .length > 0 ||
+    (canEdit ? selectedConditions : activeConditions).filter((c) => c !== NONE_REPORTED).length >
+      0;
 
-  const renderSummaryBadges = (items: string[], translate: (v: string) => string) => {
+  const levels = useMemo(() => {
+    if (insuranceSectionEnabled) {
+      return [
+        { id: "intake-level-insurance", label: t.patient.intake.levelInsurance },
+        { id: "intake-level-medical", label: `2. ${t.patient.intake.levelMedicalHistory}` },
+        { id: "intake-level-files", label: `3. ${t.patient.intake.levelFiles}` },
+      ];
+    }
+    return [
+      { id: "intake-level-medical", label: `1. ${t.patient.intake.levelMedicalHistory}` },
+      { id: "intake-level-files", label: `2. ${t.patient.intake.levelFiles}` },
+    ];
+  }, [
+    insuranceSectionEnabled,
+    t.patient.intake.levelFiles,
+    t.patient.intake.levelInsurance,
+    t.patient.intake.levelMedicalHistory,
+  ]);
+
+  const renderSummaryBadges = (items: readonly string[], translate: (v: string) => string) => {
     const visible = items.filter((item) => item !== NONE_REPORTED && item !== NO_KNOWN_ALLERGIES);
     if (items.length === 0 || visible.length === 0) {
       return <span className="text-muted-foreground">{items[0] ? translate(items[0]) : "—"}</span>;
@@ -325,14 +338,14 @@ export function PatientIntakeForms() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="w-full space-y-6">
-        {/* Header & Title */}
+        {/* Header & Status Badges */}
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
-          className="space-y-2"
+          className="space-y-3"
         >
-          <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
                 {t.patient.intake.title}
@@ -341,590 +354,732 @@ export function PatientIntakeForms() {
                 {t.patient.intake.subtitle}
               </p>
             </div>
-            {updatedAt && (
-              <Badge variant="outline" className="text-xs">
-                {t.patient.intake.updatedAt.replace(
-                  "{date}",
-                  formatDate(updatedAt.slice(0, 10), { month: "short", day: "numeric", year: "numeric" })
-                )}
-              </Badge>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {receptionConfirmed ? (
+                <Badge variant="success" className="gap-1.5 text-xs">
+                  <CheckCircle2 aria-hidden="true" className="size-3.5" />
+                  {t.patient.intake.receptionConfirmedBadge}
+                </Badge>
+              ) : hasSubmitted ? (
+                <Badge variant="secondary" className="text-xs">
+                  {t.patient.intake.receptionPendingBadge}
+                </Badge>
+              ) : null}
+
+              {updatedAt && (
+                <Badge variant="outline" className="text-xs">
+                  {t.patient.intake.updatedAt.replace(
+                    "{date}",
+                    formatDate(updatedAt.slice(0, 10), {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })
+                  )}
+                </Badge>
+              )}
+
+              {updatedByRoleLabel && (
+                <Badge variant="outline" className="text-xs">
+                  {interpolate(t.patient.intake.lastUpdatedByRole, { role: updatedByRoleLabel })}
+                </Badge>
+              )}
+            </div>
           </div>
+
+          {receptionConfirmed &&
+            serverIntake?.receptionConfirmedByName &&
+            serverIntake?.receptionConfirmedAt && (
+              <p className="text-xs text-muted-foreground">
+                {interpolate(t.patient.intake.confirmedByOn, {
+                  name: serverIntake.receptionConfirmedByName,
+                  date: formatDate(serverIntake.receptionConfirmedAt.slice(0, 10), {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  }),
+                })}
+              </p>
+            )}
         </motion.div>
 
-        {/* Progress Card */}
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start">
-        <div className="min-w-0 space-y-6">
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.22, delay: 0.04, ease: "easeOut" }}
-        >
-          <Card className="border-border bg-card shadow-xs">
-            <CardContent className="p-4 sm:p-6">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs sm:text-sm">
-                  <span className="font-semibold text-foreground">
-                    {t.patient.intake.progressHeader}
-                  </span>
-                  <span className="font-medium text-brand-primary">
-                    {interpolate(t.patient.intake.progressPercent, { percent: progressPercent })}
-                  </span>
+          <div className="min-w-0 space-y-6">
+            {Boolean(signedInEmail) && loadingIntake ? (
+              <div role="status" aria-busy="true" className="space-y-4">
+                <Skeleton className="h-16 w-full rounded-2xl border border-border" />
+                <Skeleton className="h-72 w-full rounded-2xl border border-border" />
+              </div>
+            ) : (
+            <>
+            {/* Level Overview Bar */}
+            <Card className="border-border bg-card shadow-xs">
+              <CardContent className="p-3 sm:p-4">
+                <ol
+                  className={cn(
+                    "m-0 grid list-none gap-2 p-0 text-center text-xs font-medium",
+                    levels.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-1 sm:grid-cols-2"
+                  )}
+                >
+                  {levels.map((lvl) => (
+                    <li key={lvl.id}>
+                      <a
+                        href={`#${lvl.id}`}
+                        className="flex min-h-11 items-center justify-center rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-foreground transition-colors hover:bg-muted"
+                      >
+                        {lvl.label}
+                      </a>
+                    </li>
+                  ))}
+                </ol>
+              </CardContent>
+            </Card>
+
+            {/* Save Confirmation Banner */}
+            <AnimatePresence initial={false}>
+              {saveSuccess && (
+                <motion.div
+                  key="intake-save-success"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                >
+                  <Alert
+                    role="status"
+                    aria-live="polite"
+                    className="border-border bg-brand-subtle text-foreground shadow-xs"
+                  >
+                    <CheckCircle2 className="size-5 text-brand-primary" />
+                    <AlertTitle className="font-semibold text-foreground">
+                      {t.patient.intake.submittedPendingTitle}
+                    </AlertTitle>
+                    <AlertDescription className="text-xs text-muted-foreground sm:text-sm">
+                      {t.patient.intake.submittedPendingDesc}
+                    </AlertDescription>
+                  </Alert>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Editability / Locked Status Banner */}
+            {canEdit ? (
+              <Alert className="border-border bg-brand-subtle/60 text-foreground">
+                <ClipboardList className="size-4 text-brand-primary" />
+                <AlertDescription className="text-xs leading-relaxed text-foreground sm:text-sm">
+                  {hasSubmitted && allowMedicalHistoryEdit
+                    ? t.patient.intake.adminUnlockedNotice
+                    : t.patient.intake.oneTimeFillNotice}
+                </AlertDescription>
+              </Alert>
+            ) : (
+              <Alert className="border-border bg-muted/50 text-foreground">
+                <Lock className="size-4 text-muted-foreground" />
+                <AlertTitle className="font-semibold">{t.patient.intake.lockedTitle}</AlertTitle>
+                <AlertDescription className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                  {t.patient.intake.lockedDesc}
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {/* Validation Error Alert */}
+            <AnimatePresence initial={false}>
+              {validationError ? (
+                <motion.div
+                  key="intake-validation-error"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.16, ease: "easeOut" }}
+                >
+                  <Alert variant="destructive">
+                    <AlertTriangle className="size-4" />
+                    <AlertTitle>{t.patient.intake.validationNotice}</AlertTitle>
+                    <AlertDescription className="text-xs">{validationError}</AlertDescription>
+                  </Alert>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+
+            {/* LEVEL 1 (optional): Insurance */}
+            {insuranceSectionEnabled && (
+              <Card id="intake-level-insurance" className="scroll-mt-24 border-border bg-card shadow-xs">
+                <CardHeader>
+                  <div className="flex items-center gap-2">
+                    <div className="flex size-8 items-center justify-center rounded-lg bg-brand-subtle text-brand-primary">
+                      <Shield className="size-4" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-base sm:text-lg">
+                        {t.patient.intake.levelInsurance}
+                      </CardTitle>
+                      <CardDescription className="text-xs sm:text-sm">
+                        {t.patient.intake.insurancePlaceholder}
+                      </CardDescription>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {canEdit ? (
+                    <>
+                      <div className="flex items-start justify-between gap-4 rounded-xl bg-muted/40 p-3 sm:p-4">
+                        <div className="space-y-1">
+                          <Label
+                            htmlFor="has-insurance-toggle"
+                            className="cursor-pointer text-xs font-medium leading-none sm:text-sm"
+                          >
+                            {t.patient.intake.hasInsuranceLabel}
+                          </Label>
+                          <p className="text-xs text-muted-foreground">
+                            {t.patient.intake.hasInsuranceHint}
+                          </p>
+                        </div>
+                        <Switch
+                          id="has-insurance-toggle"
+                          checked={hasInsurance}
+                          onCheckedChange={(checked) => {
+                            setHasInsurance(checked);
+                            setSaveSuccess(false);
+                          }}
+                          aria-label={t.patient.intake.hasInsuranceLabel}
+                        />
+                      </div>
+
+                      {hasInsurance && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div className="space-y-1.5">
+                            <Label htmlFor="insurance-provider" className="text-xs text-muted-foreground">
+                              {t.patient.intake.provider}
+                            </Label>
+                            <Input
+                              id="insurance-provider"
+                              value={insuranceProvider}
+                              onChange={(e) => {
+                                setInsuranceProvider(e.target.value);
+                                setSaveSuccess(false);
+                              }}
+                              placeholder={t.patient.intake.providerPlaceholder}
+                              className="bg-background text-xs sm:text-sm"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="insurance-member-id" className="text-xs text-muted-foreground">
+                              {t.patient.intake.memberId}
+                            </Label>
+                            <Input
+                              id="insurance-member-id"
+                              value={insuranceMemberId}
+                              onChange={(e) => {
+                                setInsuranceMemberId(e.target.value);
+                                setSaveSuccess(false);
+                              }}
+                              placeholder={t.patient.intake.memberIdPlaceholder}
+                              className="bg-background text-xs sm:text-sm"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="rounded-xl bg-muted/35 p-4 text-xs sm:text-sm">
+                      {serverIntake?.insuranceScaffold?.enabled &&
+                      (serverIntake.insuranceScaffold.provider ||
+                        serverIntake.insuranceScaffold.memberId) ? (
+                        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div>
+                            <dt className="text-muted-foreground">{t.patient.intake.provider}</dt>
+                            <dd className="mt-1 font-semibold text-foreground">
+                              {serverIntake.insuranceScaffold.provider || "—"}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-muted-foreground">{t.patient.intake.memberId}</dt>
+                            <dd className="mt-1 font-semibold tabular-nums text-foreground">
+                              {serverIntake.insuranceScaffold.memberId || "—"}
+                            </dd>
+                          </div>
+                        </dl>
+                      ) : (
+                        <p className="text-muted-foreground">{t.patient.intake.insuranceNotProvided}</p>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* LEVEL 2 (or 1): Medical History */}
+            <Card id="intake-level-medical" className="scroll-mt-24 border-border bg-card shadow-xs">
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <div className="flex size-8 items-center justify-center rounded-lg bg-brand-subtle text-brand-primary">
+                    <HeartPulse className="size-4" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-base sm:text-lg">
+                      {t.patient.intake.levelMedicalHistory}
+                    </CardTitle>
+                    <CardDescription className="text-xs sm:text-sm">
+                      {t.patient.intake.step2Desc}
+                    </CardDescription>
+                  </div>
                 </div>
-                <Progress
-                  aria-label={t.patient.intake.progressHeader}
-                  value={progressPercent}
-                  className="h-2.5 w-full bg-muted"
-                />
-                <ol className="m-0 grid list-none grid-cols-3 gap-2 p-0 pt-1 text-center text-xs text-muted-foreground">
-                  {stepLabels.map(({ step: n, label }) => {
-                    const isCurrent = n === step;
-                    const isDone = n < step;
-                    const isReachable = n <= furthestStep;
-                    const canNavigate = isReachable && !isCurrent;
-                    const stepClass = cn(
-                      "relative flex min-h-11 w-full items-center justify-center gap-1 overflow-hidden rounded-lg px-1 py-2 leading-tight",
-                      isCurrent && "font-semibold text-brand-primary",
-                      isDone && "font-medium text-foreground",
-                      canNavigate && "cursor-pointer transition-colors hover:bg-muted"
-                    );
-                    const content = (
-                      <>
-                        {isCurrent && (
-                          <motion.span
-                            layoutId="patient-intake-step-pill"
-                            transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                            className="pointer-events-none absolute inset-0 rounded-lg bg-primary/10 ring-1 ring-primary/25"
-                          />
-                        )}
-                        <span className="relative z-10 flex items-center gap-1">
-                          {isDone && <CheckCircle2 className="size-3.5 shrink-0 text-brand-primary" />}
-                          <span>{label}</span>
-                        </span>
-                      </>
-                    );
-                    return (
-                      <li key={n}>
-                        {canNavigate ? (
+              </CardHeader>
+
+              <CardContent className="space-y-6">
+                {/* Medical Alert Banner */}
+                {hasMedicalAlert && (
+                  <Alert className="border-border bg-destructive/10 text-foreground shadow-xs">
+                    <ShieldAlert className="size-5 text-destructive" />
+                    <AlertTitle className="font-semibold text-destructive">
+                      {t.patient.intake.medicalAlertTitle}
+                    </AlertTitle>
+                    <AlertDescription className="text-xs text-muted-foreground sm:text-sm">
+                      {t.patient.intake.medicalAlertPrefix}{" "}
+                      <strong className="text-foreground">
+                        {[
+                          ...(canEdit ? selectedAllergies : activeAllergies)
+                            .filter((a) => a !== NO_KNOWN_ALLERGIES)
+                            .map(translateAllergy),
+                          ...(canEdit ? selectedConditions : activeConditions)
+                            .filter((c) => c !== NONE_REPORTED)
+                            .map(translateCondition),
+                        ].join(", ")}
+                      </strong>
+                      .
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {canEdit ? (
+                  <>
+                    {/* No-changes shortcut */}
+                    <div className="flex items-start justify-between gap-4 rounded-xl bg-muted/40 p-3 sm:p-4">
+                      <div className="space-y-1">
+                        <Label
+                          htmlFor="no-changes-toggle"
+                          className="cursor-pointer text-xs font-medium leading-none sm:text-sm"
+                        >
+                          {t.patient.intake.noChanges}
+                        </Label>
+                        <p className="text-xs text-muted-foreground">
+                          {t.patient.intake.noChangesHint}
+                        </p>
+                      </div>
+                      <Switch
+                        id="no-changes-toggle"
+                        checked={noChangesVerified}
+                        onCheckedChange={handleNoChangesToggle}
+                        aria-label={t.patient.intake.noChanges}
+                      />
+                    </div>
+
+                    {noChangesVerified ? (
+                      <div className="space-y-4 rounded-xl bg-muted/40 p-4">
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="text-xs font-semibold text-foreground sm:text-sm">
+                            {t.patient.intake.currentSummaryTitle}
+                          </p>
                           <Button
                             type="button"
                             variant="ghost"
-                            onClick={() => goToStep(n)}
-                            className={cn(stepClass, "h-auto font-normal hover:bg-muted")}
+                            size="sm"
+                            onClick={() => handleNoChangesToggle(false)}
+                            className="min-h-11 font-medium"
                           >
-                            {content}
+                            {t.patient.intake.editBtn}
                           </Button>
-                        ) : (
-                          <span aria-current={isCurrent ? "step" : undefined} className={stepClass}>
-                            {content}
+                        </div>
+                        <dl className="grid gap-4 text-xs sm:text-sm">
+                          <div className="space-y-1.5">
+                            <dt className="font-medium text-muted-foreground">
+                              {t.patient.intake.medicalConditions}
+                            </dt>
+                            <dd className="flex flex-wrap gap-1.5 text-foreground">
+                              {renderSummaryBadges(selectedConditions, translateCondition)}
+                            </dd>
+                          </div>
+                          <div className="space-y-1.5">
+                            <dt className="font-medium text-muted-foreground">
+                              {t.patient.intake.allergies}
+                            </dt>
+                            <dd className="flex flex-wrap gap-1.5 text-foreground">
+                              {renderSummaryBadges(selectedAllergies, translateAllergy)}
+                            </dd>
+                          </div>
+                          <div className="space-y-1.5">
+                            <dt className="font-medium text-muted-foreground">
+                              {t.patient.intake.medications}
+                            </dt>
+                            <dd className="text-foreground">
+                              {medications === NONE_REPORTED
+                                ? t.patient.intake.noneReportedLabel
+                                : medications.trim() || "—"}
+                            </dd>
+                          </div>
+                        </dl>
+                      </div>
+                    ) : (
+                      <>
+                        {/* Conditions */}
+                        <div className="space-y-3">
+                          <span
+                            id="intake-conditions-label"
+                            className="block text-xs font-medium text-foreground sm:text-sm"
+                          >
+                            {t.patient.intake.medicalConditions}
                           </span>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ol>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
+                          <div
+                            role="group"
+                            aria-labelledby="intake-conditions-label"
+                            className="flex flex-wrap gap-2"
+                          >
+                            {MEDICAL_CONDITIONS.map((cond) => {
+                              const isSelected = selectedConditions.includes(cond);
+                              return (
+                                <Button
+                                  key={cond}
+                                  type="button"
+                                  variant={isSelected ? "default" : "outline"}
+                                  onClick={() => handleToggleCondition(cond)}
+                                  aria-pressed={isSelected}
+                                  className="min-h-11 min-w-11 gap-1.5 rounded-lg px-3 py-2 text-xs font-medium sm:text-sm"
+                                >
+                                  {isSelected ? (
+                                    <CheckCircle2 className="size-4 shrink-0" />
+                                  ) : (
+                                    <div className="size-4 shrink-0 rounded-full border border-current opacity-40" />
+                                  )}
+                                  <span>{translateCondition(cond)}</span>
+                                </Button>
+                              );
+                            })}
+                          </div>
+                        </div>
 
-        {/* Save Confirmation Banner */}
-        <AnimatePresence initial={false}>
-          {saveSuccess && (
-            <motion.div
-              key="intake-save-success"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-            >
-              <Alert className="border-border bg-brand-subtle text-foreground shadow-xs">
-                <CheckCircle2 className="size-5 text-brand-primary" />
-                <AlertTitle className="font-semibold text-foreground">
-                  {t.patient.intake.allCompleteTitle}
-                </AlertTitle>
-                <AlertDescription className="text-xs sm:text-sm text-muted-foreground">
-                  {t.patient.intake.allCompleteDesc}
-                </AlertDescription>
-              </Alert>
-            </motion.div>
-          )}
-        </AnimatePresence>
+                        <Separator />
 
-        <AnimatePresence mode="wait" initial={false}>
-          {/* Step 1: Contact & Insurance Scaffold */}
-          {step === 1 && (
-            <motion.div
-              key="intake-step-1"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-            >
-              <Card className="border-border bg-card shadow-xs">
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <div className="flex size-8 items-center justify-center rounded-lg bg-brand-subtle text-brand-primary">
-                <User className="size-4" />
-              </div>
-              <div>
-                <CardTitle
-                  id="intake-step-1-title"
-                  tabIndex={-1}
-                  className="scroll-mt-24 text-base sm:text-lg"
-                >
-                  {interpolate(t.patient.intake.step1Title, { label: t.patient.intake.personalInfo })}
-                </CardTitle>
-                <CardDescription className="text-xs sm:text-sm">
-                  {t.patient.intake.step1Desc}
-                </CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="patient-name">{t.patient.intake.fullNameLabel}</Label>
-                <Input
-                  id="patient-name"
-                  value={patientDisplayName}
-                  readOnly
-                  className="bg-muted text-muted-foreground cursor-not-allowed"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="patient-email">{t.patient.intake.emailLabel}</Label>
-                <Input
-                  id="patient-email"
-                  type="email"
-                  value={patientEmail}
-                  readOnly
-                  className="bg-muted text-muted-foreground cursor-not-allowed"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="patient-phone">{t.patient.intake.primaryPhoneLabel}</Label>
-                <Input
-                  id="patient-phone"
-                  value={phone}
-                  onChange={(e) => {
-                    setPhone(e.target.value);
-                    setSaveSuccess(false);
-                  }}
-                  placeholder="+20 10 1234 5678"
-                  className="bg-background"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="emergency-contact">
-                  {t.patient.intake.emergencyContact}
-                </Label>
-                <Input
-                  id="emergency-contact"
-                  value={emergencyContact}
-                  onChange={(e) => {
-                    setEmergencyContact(e.target.value);
-                    setSaveSuccess(false);
-                  }}
-                  placeholder={t.patient.intake.emergencyPlaceholder}
-                  className="bg-background"
-                />
-              </div>
-            </div>
+                        {/* Allergies */}
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              id="intake-allergies-label"
+                              className="block text-xs font-medium text-foreground sm:text-sm"
+                            >
+                              {t.patient.intake.allergies} {t.patient.intake.allergiesAlertNote}
+                            </span>
+                            <Badge variant="outline" className="text-xs text-destructive">
+                              {t.patient.intake.highPriorityBadge}
+                            </Badge>
+                          </div>
+                          <div
+                            role="group"
+                            aria-labelledby="intake-allergies-label"
+                            className="flex flex-wrap gap-2"
+                          >
+                            {ALLERGIES_LIST.map((allergy) => {
+                              const isSelected = selectedAllergies.includes(allergy);
+                              return (
+                                <Button
+                                  key={allergy}
+                                  type="button"
+                                  variant={isSelected ? "default" : "outline"}
+                                  onClick={() => handleToggleAllergy(allergy)}
+                                  aria-pressed={isSelected}
+                                  className={cn(
+                                    "min-h-11 min-w-11 gap-1.5 rounded-lg px-3 py-2 text-xs font-medium sm:text-sm",
+                                    isSelected &&
+                                      "border-destructive bg-destructive/15 text-destructive hover:bg-destructive/25"
+                                  )}
+                                >
+                                  {isSelected ? (
+                                    <ShieldAlert className="size-4 shrink-0" />
+                                  ) : (
+                                    <div className="size-4 shrink-0 rounded-full border border-current opacity-40" />
+                                  )}
+                                  <span>{translateAllergy(allergy)}</span>
+                                </Button>
+                              );
+                            })}
+                          </div>
+                        </div>
 
-            <Separator className="my-2" />
+                        <Separator />
 
-            {/* Insurance Scaffold */}
-            <div className="space-y-3 rounded-xl bg-brand-subtle/50 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Shield className="size-4 text-brand-primary" />
-                  <span className="text-sm font-semibold text-foreground">
-                    {t.patient.intake.insuranceNotice}
-                  </span>
-                </div>
-                <Badge variant="secondary" className="text-xs">
-                  {t.patient.intake.insuranceScaffoldBadge}
-                </Badge>
-              </div>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                {t.patient.intake.insurancePlaceholder}
-              </p>
-              <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="insurance-provider" className="text-xs text-muted-foreground">
-                    {t.patient.intake.provider}
-                  </Label>
-                  <Input
-                    id="insurance-provider"
-                    value={insuranceProvider}
-                    onChange={(e) => setInsuranceProvider(e.target.value)}
-                    placeholder={t.patient.intake.providerPlaceholder}
-                    className="bg-background text-xs"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="insurance-member-id" className="text-xs text-muted-foreground">
-                    {t.patient.intake.memberId}
-                  </Label>
-                  <Input
-                    id="insurance-member-id"
-                    value={insuranceMemberId}
-                    onChange={(e) => setInsuranceMemberId(e.target.value)}
-                    placeholder={t.patient.intake.memberIdPlaceholder}
-                    className="bg-background text-xs"
-                  />
-                </div>
-              </div>
-            </div>
+                        {/* Medications */}
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-1.5">
+                            <Pill className="size-4 text-brand-primary" />
+                            <Label
+                              htmlFor="medications-input"
+                              className="text-xs font-medium sm:text-sm"
+                            >
+                              {t.patient.intake.medications}
+                            </Label>
+                          </div>
+                          <Textarea
+                            id="medications-input"
+                            value={medications}
+                            onChange={(e) => {
+                              setMedications(e.target.value);
+                              setSaveSuccess(false);
+                            }}
+                            placeholder={t.patient.intake.medicationsPlaceholder}
+                            rows={3}
+                            className="resize-none bg-background text-xs sm:text-sm"
+                          />
+                        </div>
+                      </>
+                    )}
 
-            {validationAlert}
-          </CardContent>
-          <CardFooter className="flex items-center justify-between gap-3 border-t border-border pt-4">
-            <span />
-            {continueButton}
-          </CardFooter>
-        </Card>
-            </motion.div>
-          )}
+                    <Separator />
 
-          {/* Step 2: Medical History & Allergies */}
-          {step === 2 && (
-            <motion.div
-              key="intake-step-2"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-            >
-              <Card className="border-border bg-card shadow-xs">
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <div className="flex size-8 items-center justify-center rounded-lg bg-brand-subtle text-brand-primary">
-                <HeartPulse className="size-4" />
-              </div>
-              <div>
-                <CardTitle
-                  id="intake-step-2-title"
-                  tabIndex={-1}
-                  className="scroll-mt-24 text-base sm:text-lg"
-                >
-                  {interpolate(t.patient.intake.step2Title, {
-                    conditions: t.patient.intake.medicalConditions,
-                    allergies: t.patient.intake.allergies,
-                  })}
-                </CardTitle>
-                <CardDescription className="text-xs sm:text-sm">
-                  {t.patient.intake.step2Desc}
-                </CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            {/* No-changes shortcut */}
-            <div className="flex items-start justify-between gap-4 rounded-xl bg-muted/40 p-3 sm:p-4">
-              <div className="space-y-1">
-                <Label htmlFor="no-changes-toggle" className="text-xs sm:text-sm font-medium leading-none cursor-pointer">
-                  {t.patient.intake.noChanges}
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  {t.patient.intake.noChangesHint}
-                </p>
-              </div>
-              <Switch
-                id="no-changes-toggle"
-                checked={noChangesVerified}
-                onCheckedChange={handleNoChangesToggle}
-                aria-label={t.patient.intake.noChanges}
-              />
-            </div>
+                    {/* Optional Contact Details */}
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="patient-phone" className="text-xs font-medium sm:text-sm">
+                          {t.patient.intake.primaryPhoneLabel}
+                        </Label>
+                        <Input
+                          id="patient-phone"
+                          value={phone}
+                          onChange={(e) => {
+                            setPhone(e.target.value);
+                            setSaveSuccess(false);
+                          }}
+                          placeholder="+20 10 1234 5678"
+                          className="bg-background"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label
+                          htmlFor="emergency-contact"
+                          className="text-xs font-medium sm:text-sm"
+                        >
+                          {t.patient.intake.emergencyContact}
+                        </Label>
+                        <Input
+                          id="emergency-contact"
+                          value={emergencyContact}
+                          onChange={(e) => {
+                            setEmergencyContact(e.target.value);
+                            setSaveSuccess(false);
+                          }}
+                          placeholder={t.patient.intake.emergencyPlaceholder}
+                          className="bg-background"
+                        />
+                      </div>
+                    </div>
 
-            {/* Medical Alert Live Banner */}
-            {hasMedicalAlert && (
-              <Alert className="border-border bg-destructive/10 text-foreground shadow-xs">
-                <ShieldAlert className="size-5 text-destructive" />
-                <AlertTitle className="font-semibold text-destructive">
-                  {t.patient.intake.medicalAlertTitle}
-                </AlertTitle>
-                <AlertDescription className="text-xs sm:text-sm text-muted-foreground">
-                  {t.patient.intake.medicalAlertPrefix}{" "}
-                  <strong className="text-foreground">
-                    {[
-                      ...selectedAllergies.filter((a) => a !== NO_KNOWN_ALLERGIES).map(translateAllergy),
-                      ...selectedConditions.filter((c) => c !== NONE_REPORTED).map(translateCondition),
-                    ].join(", ")}
-                  </strong>
-                  .
-                </AlertDescription>
-              </Alert>
-            )}
+                    {receptionistNotes && (
+                      <div className="rounded-xl border border-brand-border bg-brand-subtle/40 p-4">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-foreground sm:text-sm">
+                          <MessageSquareText className="size-4 text-brand-primary" />
+                          <span>{t.patient.intake.receptionistNotesTitle}</span>
+                        </div>
+                        <p className="mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-foreground sm:text-sm">
+                          {receptionistNotes}
+                        </p>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  /* Read-Only Summary when locked */
+                  <div className="space-y-5">
+                    <dl className="grid gap-4 rounded-xl bg-muted/35 p-4 text-xs sm:text-sm">
+                      <div className="space-y-1.5">
+                        <dt className="font-medium text-muted-foreground">
+                          {t.patient.intake.medicalConditions}
+                        </dt>
+                        <dd className="flex flex-wrap gap-1.5 text-foreground">
+                          {renderSummaryBadges(activeConditions, translateCondition)}
+                        </dd>
+                      </div>
 
-            {noChangesVerified ? (
-              /* Read-only summary while the shortcut is on */
-              <div className="space-y-4 rounded-xl bg-muted/40 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-xs sm:text-sm font-semibold text-foreground">
-                    {t.patient.intake.currentSummaryTitle}
+                      <div className="space-y-1.5">
+                        <dt className="font-medium text-muted-foreground">
+                          {t.patient.intake.allergies}
+                        </dt>
+                        <dd className="flex flex-wrap gap-1.5 text-foreground">
+                          {renderSummaryBadges(activeAllergies, translateAllergy)}
+                        </dd>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <dt className="font-medium text-muted-foreground">
+                          {t.patient.intake.medications}
+                        </dt>
+                        <dd className="text-foreground">
+                          {serverIntake?.medications === NONE_REPORTED
+                            ? t.patient.intake.noneReportedLabel
+                            : serverIntake?.medications?.trim() || "—"}
+                        </dd>
+                      </div>
+
+                      <Separator />
+
+                      <div className="space-y-2">
+                        <dt className="flex items-center gap-1.5 font-medium text-muted-foreground">
+                          <Phone className="size-3.5" />
+                          <span>{t.patient.intake.contactOnFileTitle}</span>
+                        </dt>
+                        <dd className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <div>
+                            <span className="text-xs text-muted-foreground">
+                              {t.patient.intake.primaryPhoneLabel}:{" "}
+                            </span>
+                            <span className="font-medium tabular-nums text-foreground">
+                              {serverIntake?.phone || "—"}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-xs text-muted-foreground">
+                              {t.patient.intake.emergencyContact}:{" "}
+                            </span>
+                            <span className="font-medium text-foreground">
+                              {serverIntake?.emergencyContact || "—"}
+                            </span>
+                          </div>
+                        </dd>
+                      </div>
+                    </dl>
+
+                    {/* Prominent Notes from Reception Card */}
+                    <div className="rounded-xl border border-brand-border bg-brand-subtle/40 p-4">
+                      <div className="flex items-center gap-2">
+                        <MessageSquareText className="size-4 text-brand-primary" />
+                        <h3 className="text-sm font-semibold text-foreground">
+                          {t.patient.intake.receptionistNotesTitle}
+                        </h3>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {t.patient.intake.receptionistNotesDesc}
+                      </p>
+                      <p className="mt-3 whitespace-pre-wrap rounded-lg bg-background/80 p-3 text-xs leading-relaxed text-foreground sm:text-sm">
+                        {receptionistNotes || t.patient.intake.receptionistNotesEmpty}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+
+              {canEdit && (
+                <CardFooter className="flex flex-col items-stretch justify-between gap-3 border-t border-border pt-4 sm:flex-row sm:items-center">
+                  <p className="text-xs text-muted-foreground">
+                    {t.patient.intake.syncedWorkstationNote}
                   </p>
                   <Button
                     type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleNoChangesToggle(false)}
-                    className="min-h-11 font-medium"
+                    variant="accent"
+                    size="lg"
+                    onClick={() => void handleSubmit()}
+                    disabled={isSaving}
+                    className="min-h-11 w-full font-semibold sm:w-auto"
                   >
-                    {t.patient.intake.editBtn}
+                    {isSaving ? (
+                      <span className="flex items-center gap-2">
+                        <Sparkles className="size-4 animate-spin" />
+                        {t.patient.intake.savingBtn}
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-2">
+                        <Save className="size-4" />
+                        {t.patient.intake.submitMedicalHistoryBtn}
+                      </span>
+                    )}
                   </Button>
-                </div>
-                <dl className="grid gap-4 text-xs sm:text-sm">
-                  <div className="space-y-1.5">
-                    <dt className="font-medium text-muted-foreground">{t.patient.intake.medicalConditions}</dt>
-                    <dd className="flex flex-wrap gap-1.5 text-foreground">
-                      {renderSummaryBadges(selectedConditions, translateCondition)}
-                    </dd>
-                  </div>
-                  <div className="space-y-1.5">
-                    <dt className="font-medium text-muted-foreground">{t.patient.intake.allergies}</dt>
-                    <dd className="flex flex-wrap gap-1.5 text-foreground">
-                      {renderSummaryBadges(selectedAllergies, translateAllergy)}
-                    </dd>
-                  </div>
-                  <div className="space-y-1.5">
-                    <dt className="font-medium text-muted-foreground">{t.patient.intake.medications}</dt>
-                    <dd className="text-foreground">
-                      {medications === NONE_REPORTED ? t.patient.intake.noneReportedLabel : medications.trim() || "—"}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-            ) : (
-              <>
-                {/* Medical Conditions Multi-Select */}
-                <div className="space-y-3">
-                  <span id="intake-conditions-label" className="block text-xs sm:text-sm font-medium text-foreground">
-                    {t.patient.intake.medicalConditions}
-                  </span>
-                  <div role="group" aria-labelledby="intake-conditions-label" className="flex flex-wrap gap-2">
-                    {MEDICAL_CONDITIONS.map((cond) => {
-                      const isSelected = selectedConditions.includes(cond);
-                      return (
-                        <Button
-                          key={cond}
-                          type="button"
-                          variant={isSelected ? "default" : "outline"}
-                          onClick={() => handleToggleCondition(cond)}
-                          aria-pressed={isSelected}
-                          className="min-h-11 min-w-11 gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-medium"
-                        >
-                          {isSelected ? <CheckCircle2 className="size-4 shrink-0" /> : <div className="size-4 shrink-0 rounded-full border border-current opacity-40" />}
-                          <span>{translateCondition(cond)}</span>
-                        </Button>
-                      );
-                    })}
-                  </div>
-                </div>
+                </CardFooter>
+              )}
+            </Card>
 
-                <Separator className="my-2" />
+            {/* LEVEL 3 (or 2): Files & Related Files */}
+            <div id="intake-level-files" className="scroll-mt-24 space-y-3">
+              {!canEdit && (
+                <Alert className="border-border bg-brand-subtle/50 text-foreground">
+                  <FileText className="size-4 text-brand-primary" />
+                  <AlertDescription className="text-xs leading-relaxed text-foreground sm:text-sm">
+                    {t.patient.intake.lockedFilesUploadHint}
+                  </AlertDescription>
+                </Alert>
+              )}
 
-                {/* Allergies Multi-Select */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span id="intake-allergies-label" className="block text-xs sm:text-sm font-medium text-foreground">
-                      {t.patient.intake.allergies} {t.patient.intake.allergiesAlertNote}
-                    </span>
-                    <Badge variant="outline" className="text-[11px] text-destructive">
-                      {t.patient.intake.highPriorityBadge}
-                    </Badge>
-                  </div>
-                  <div role="group" aria-labelledby="intake-allergies-label" className="flex flex-wrap gap-2">
-                    {ALLERGIES_LIST.map((allergy) => {
-                      const isSelected = selectedAllergies.includes(allergy);
-                      return (
-                        <Button
-                          key={allergy}
-                          type="button"
-                          variant={isSelected ? "default" : "outline"}
-                          onClick={() => handleToggleAllergy(allergy)}
-                          aria-pressed={isSelected}
-                          className={cn(
-                            "min-h-11 min-w-11 gap-1.5 rounded-lg px-3 py-2 text-xs sm:text-sm font-medium",
-                            isSelected &&
-                              "border-destructive bg-destructive text-white hover:bg-destructive/90"
-                          )}
-                        >
-                          {isSelected ? <ShieldAlert className="size-4 shrink-0" /> : <div className="size-4 shrink-0 rounded-full border border-current opacity-40" />}
-                          <span>{translateAllergy(allergy)}</span>
-                        </Button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <Separator className="my-2" />
-
-                {/* Medications Textarea */}
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1.5">
-                    <Pill className="size-4 text-brand-primary" />
-                    <Label htmlFor="medications-input" className="text-xs sm:text-sm font-medium">
-                      {t.patient.intake.medications}
-                    </Label>
-                  </div>
-                  <Textarea
-                    id="medications-input"
-                    value={medications}
-                    onChange={(e) => {
-                      setMedications(e.target.value);
-                      setSaveSuccess(false);
-                    }}
-                    placeholder={t.patient.intake.medicationsPlaceholder}
-                    rows={3}
-                    className="resize-none bg-background text-xs sm:text-sm"
-                  />
-                </div>
-              </>
+              {signedInEmail && (
+                <PatientFilesManager
+                  patientEmail={signedInEmail}
+                  canUpload
+                  canDelete
+                  defaultCategory="medical_history"
+                  title={t.patient.intake.filesSectionTitle}
+                  description={t.patient.intake.filesSectionDesc}
+                  onFilesChanged={() => {
+                    void refreshIntake(false);
+                  }}
+                />
+              )}
+            </div>
+            </>
             )}
+          </div>
 
-            {validationAlert}
-          </CardContent>
-          <CardFooter className="flex items-center justify-between gap-3 border-t border-border pt-4">
-            {backButton}
-            {continueButton}
-          </CardFooter>
-        </Card>
-            </motion.div>
-          )}
-
-          {/* Step 3: Digital e-Consent & Signature */}
-          {step === 3 && (
-            <motion.div
-              key="intake-step-3"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-            >
-              <Card className="border-border bg-card shadow-xs">
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <div className="flex size-8 items-center justify-center rounded-lg bg-brand-subtle text-brand-primary">
-                <Lock className="size-4" />
-              </div>
-              <div>
-                <CardTitle
-                  id="intake-step-3-title"
-                  tabIndex={-1}
-                  className="scroll-mt-24 text-base sm:text-lg"
-                >
-                  {interpolate(t.patient.intake.step3Title, { label: t.patient.intake.consentTitle })}
-                </CardTitle>
-                <CardDescription className="text-xs sm:text-sm">
-                  {t.patient.intake.step3Desc}
+          {/* Right Summary Rail on Desktop */}
+          <aside className="space-y-4 xl:sticky xl:top-20">
+            <Card className="border-border bg-card shadow-xs">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base font-bold">{t.patient.intake.title}</CardTitle>
+                <CardDescription className="text-xs">
+                  {t.patient.intake.contactOnFileTitle}
                 </CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            {/* Plain language consent box */}
-            <div className="space-y-2 rounded-xl bg-muted/40 p-4 text-xs sm:text-sm leading-relaxed text-muted-foreground">
-              <div className="flex items-center gap-2 font-semibold text-foreground">
-                <FileCheck2 className="size-4 text-brand-primary" />
-                <span>{t.patient.intake.agreementBoxTitle}</span>
-              </div>
-              <p>{t.patient.intake.consentBody}</p>
-              <p className="text-[11px] text-muted-foreground">
-                {t.patient.intake.consentAcknowledge}
-              </p>
-            </div>
-
-            {/* Legal name input */}
-            <div className="space-y-2">
-              <Label htmlFor="legal-name" className="text-xs sm:text-sm font-medium">
-                {t.patient.intake.signedBy} *
-              </Label>
-              <Input
-                id="legal-name"
-                value={signedByName}
-                onChange={(e) => {
-                  setSignedByName(e.target.value);
-                  setSaveSuccess(false);
-                }}
-                placeholder="e.g. Mariam Ahmed"
-                className="max-w-md bg-background"
-              />
-            </div>
-
-            {validationAlert}
-          </CardContent>
-          <CardFooter className="flex flex-col items-stretch sm:flex-row sm:items-center sm:justify-between gap-4 border-t border-border pt-4">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Info className="size-4 text-brand-primary shrink-0" />
-              <span>{t.patient.intake.syncedWorkstationNote}</span>
-            </div>
-            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
-              {backButton}
-              <Button
-                type="button"
-                variant="accent"
-                size="lg"
-                onClick={handleSave}
-                disabled={isSaving}
-                className="min-h-11 w-full sm:w-auto font-semibold"
-              >
-                {isSaving ? (
-                  <span className="flex items-center gap-2">
-                    <Sparkles className="size-4 animate-spin" />
-                    {t.patient.intake.savingBtn}
+              </CardHeader>
+              <CardContent className="space-y-3 pb-6 text-xs">
+                <div className="flex flex-col gap-1.5 rounded-xl bg-muted/40 px-3.5 py-2.5">
+                  <span className="text-muted-foreground">
+                    {t.patient.intake.receptionConfirmedBadge}
                   </span>
-                ) : (
-                  <span className="flex items-center gap-2">
-                    <Save className="size-4" />
-                    {t.patient.intake.save}
-                  </span>
-                )}
-              </Button>
-            </div>
-          </CardFooter>
-        </Card>
-            </motion.div>
-          )}
-        </AnimatePresence>
-        </div>
+                  {receptionConfirmed ? (
+                    <Badge variant="success" className="w-fit gap-1">
+                      <CheckCircle2 aria-hidden="true" className="size-3" />
+                      {t.patient.intake.receptionConfirmedBadge}
+                    </Badge>
+                  ) : (
+                    <Badge variant="secondary" className="w-fit">
+                      {t.patient.intake.receptionPendingBadge}
+                    </Badge>
+                  )}
+                </div>
 
-        {/* Right Summary Rail on Desktop */}
-        <aside className="space-y-4 xl:sticky xl:top-20">
-          <Card className="border-border bg-card shadow-xs">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-bold">{t.patient.intake.progressHeader}</CardTitle>
-              <CardDescription className="text-xs">
-                {interpolate(t.patient.intake.progressPercent, { percent: progressPercent })}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs">
-              <div className="flex flex-col gap-1 rounded-xl bg-muted/40 px-3.5 py-2.5">
-                <span className="text-muted-foreground">{t.patient.intake.primaryPhoneLabel}</span>
-                <span className="font-semibold text-foreground tabular-nums break-words">
-                  {phone || "—"}
-                </span>
-              </div>
-              <div className="flex flex-col gap-1 rounded-xl bg-muted/40 px-3.5 py-2.5">
-                <span className="text-muted-foreground">{t.patient.intake.emergencyContact}</span>
-                <span className="font-semibold text-foreground break-words">
-                  {emergencyContact || "—"}
-                </span>
-              </div>
-              <div className="flex flex-col gap-1.5 rounded-xl bg-muted/40 px-3.5 py-2.5">
-                <span className="text-muted-foreground">{t.patient.intake.steps[2]}</span>
-                <Badge
-                  variant={consentSigned ? "success" : "secondary"}
-                  className="h-auto w-fit max-w-full whitespace-normal py-1 text-start text-[11px] leading-snug"
-                >
-                  {consentSigned ? t.patient.overview.formsDoneTitle : t.patient.overview.formsPendingTitle}
-                </Badge>
-              </div>
-            </CardContent>
-          </Card>
-        </aside>
+                <div className="flex flex-col gap-1 rounded-xl bg-muted/40 px-3.5 py-2.5">
+                  <span className="text-muted-foreground">
+                    {updatedAt
+                      ? t.patient.intake.updatedAt.replace(
+                          "{date}",
+                          formatDate(updatedAt.slice(0, 10), {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                          })
+                        )
+                      : t.patient.intake.updatedAt.replace("{date}", "—")}
+                  </span>
+                  <span className="font-semibold text-foreground">
+                    {updatedByRoleLabel
+                      ? interpolate(t.patient.intake.lastUpdatedByRole, {
+                          role: updatedByRoleLabel,
+                        })
+                      : "—"}
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-1 rounded-xl bg-muted/40 px-3.5 py-2.5">
+                  <span className="text-muted-foreground">
+                    {t.patient.intake.receptionistNotesTitle}
+                  </span>
+                  <span className="line-clamp-3 font-medium text-foreground">
+                    {receptionistNotes || t.patient.intake.receptionistNotesEmpty}
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
+          </aside>
         </div>
       </div>
     </MotionConfig>

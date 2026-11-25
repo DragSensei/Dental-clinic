@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { motion } from "motion/react";
 import {
   ArrowRight,
   Ban,
@@ -16,7 +17,9 @@ import {
   X,
 } from "lucide-react";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
+import { DASHBOARD_EASE, DashboardMotionRoot } from "@/components/shared/dashboard-motion";
 import { HistoryLink } from "@/components/shared/history-link";
+import { PaginationBar } from "@/components/shared/pagination-bar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -48,25 +51,48 @@ import {
   fetchReceptionistAppointments,
   fetchReceptionistBilling,
   fetchReceptionistPatients,
+  getCachedReceptionistAppointments,
+  getCachedReceptionistBilling,
+  getCachedReceptionistPatients,
   type ReceptionistPatientRecord,
 } from "./receptionist-shared";
+
+const BILLING_PAGE_SIZE = 6;
 
 function ReceptionistBillingContent() {
   const searchParams = useSearchParams();
   const initialEmailParam = searchParams.get("email") ?? "";
+  const initialPatientIdParam = searchParams.get("patientId") ?? "";
 
   const { locale, formatDate, t } = useI18n();
   const copy = t.receptionist;
   const clinic = useClinic();
 
-  const [invoices, setInvoices] = useState<PatientInvoice[]>([]);
-  const [patientNamesByEmail, setPatientNamesByEmail] = useState<Record<string, string>>({});
-  const [patients, setPatients] = useState<ReceptionistPatientRecord[]>([]);
-  const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [invoices, setInvoices] = useState<PatientInvoice[]>(
+    () => getCachedReceptionistBilling()?.invoices ?? []
+  );
+  const [patientNamesByEmail, setPatientNamesByEmail] = useState<Record<string, string>>(
+    () => getCachedReceptionistBilling()?.patientNamesByEmail ?? {}
+  );
+  const [patients, setPatients] = useState<ReceptionistPatientRecord[]>(
+    () => getCachedReceptionistPatients() ?? []
+  );
+  const [appointments, setAppointments] = useState<Appointment[]>(
+    () => getCachedReceptionistAppointments()?.appointments ?? []
+  );
+  const [loading, setLoading] = useState(
+    () =>
+      !(
+        getCachedReceptionistBilling() &&
+        getCachedReceptionistPatients() &&
+        getCachedReceptionistAppointments()
+      )
+  );
   const [errorMsg, setErrorMsg] = useState("");
 
   const [emailFilter, setEmailFilter] = useState(initialEmailParam);
+  const [patientIdFilter, setPatientIdFilter] = useState(initialPatientIdParam);
+  const [billingPage, setBillingPage] = useState(1);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [payTarget, setPayTarget] = useState<PatientInvoice | null>(null);
@@ -77,9 +103,9 @@ function ReceptionistBillingContent() {
     setErrorMsg("");
     try {
       const [billingData, patientsList, apptsData] = await Promise.all([
-        fetchReceptionistBilling(),
-        fetchReceptionistPatients(),
-        fetchReceptionistAppointments(),
+        fetchReceptionistBilling(undefined, { force: true }),
+        fetchReceptionistPatients(undefined, { force: true }),
+        fetchReceptionistAppointments({ force: true }),
       ]);
       setInvoices(billingData.invoices);
       setPatientNamesByEmail(billingData.patientNamesByEmail);
@@ -126,9 +152,28 @@ function ReceptionistBillingContent() {
     [clinic.doctors]
   );
 
+  const matchedPatientEmail = useMemo(() => {
+    if (!patientIdFilter) return "";
+    return (
+      patients.find((p) => (p.patientId || p.id) === patientIdFilter)?.email ?? ""
+    );
+  }, [patientIdFilter, patients]);
+
+  const effectiveFilter = emailFilter.trim() ? emailFilter : matchedPatientEmail;
+
   const filteredInvoices = useMemo(
-    () => filterActiveBillingInvoices(invoices, emailFilter),
-    [invoices, emailFilter]
+    () => filterActiveBillingInvoices(invoices, effectiveFilter),
+    [invoices, effectiveFilter]
+  );
+
+  const totalBillingPages = Math.max(
+    1,
+    Math.ceil(filteredInvoices.length / BILLING_PAGE_SIZE)
+  );
+  const safeBillingPage = Math.min(billingPage, totalBillingPages);
+  const visibleInvoices = filteredInvoices.slice(
+    (safeBillingPage - 1) * BILLING_PAGE_SIZE,
+    safeBillingPage * BILLING_PAGE_SIZE
   );
 
   const kpis = useMemo(() => {
@@ -156,6 +201,7 @@ function ReceptionistBillingContent() {
   };
 
   return (
+    <DashboardMotionRoot>
     <div className="w-full space-y-6">
       <header className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -184,8 +230,14 @@ function ReceptionistBillingContent() {
       </header>
 
       {/* KPI Strip */}
-      <section aria-label={copy.billingTitle} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="rounded-2xl border border-border bg-card shadow-xs">
+      <motion.section
+        aria-label={copy.billingTitle}
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.24, ease: DASHBOARD_EASE }}
+        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        <Card className="rounded-2xl border border-border bg-card shadow-xs transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md">
           <CardContent className="p-4">
             <p className="text-xs font-medium text-muted-foreground">{copy.kpiTotalInvoices}</p>
             <p className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
@@ -193,7 +245,7 @@ function ReceptionistBillingContent() {
             </p>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl border border-border bg-card shadow-xs">
+        <Card className="rounded-2xl border border-border bg-card shadow-xs transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md">
           <CardContent className="p-4">
             <p className="text-xs font-medium text-muted-foreground">{copy.kpiOutstandingEgp}</p>
             <p className="mt-1.5 text-2xl font-semibold tabular-nums text-destructive">
@@ -201,7 +253,7 @@ function ReceptionistBillingContent() {
             </p>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl border border-border bg-card shadow-xs">
+        <Card className="rounded-2xl border border-border bg-card shadow-xs transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md">
           <CardContent className="p-4">
             <p className="text-xs font-medium text-muted-foreground">{copy.kpiCollectedEgp}</p>
             <p className="mt-1.5 text-2xl font-semibold tabular-nums text-brand-primary">
@@ -209,7 +261,7 @@ function ReceptionistBillingContent() {
             </p>
           </CardContent>
         </Card>
-        <Card className="rounded-2xl border border-border bg-card shadow-xs">
+        <Card className="rounded-2xl border border-border bg-card shadow-xs transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md">
           <CardContent className="p-4">
             <p className="text-xs font-medium text-muted-foreground">{copy.kpiVoidCount}</p>
             <p className="mt-1.5 text-2xl font-semibold tabular-nums text-muted-foreground">
@@ -217,7 +269,7 @@ function ReceptionistBillingContent() {
             </p>
           </CardContent>
         </Card>
-      </section>
+      </motion.section>
 
       {/* Filter Bar */}
       <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
@@ -232,18 +284,26 @@ function ReceptionistBillingContent() {
             />
             <Input
               id="billing-email-filter"
-              value={emailFilter}
-              onChange={(e) => setEmailFilter(e.target.value)}
+              value={emailFilter || matchedPatientEmail}
+              onChange={(e) => {
+                setPatientIdFilter("");
+                setBillingPage(1);
+                setEmailFilter(e.target.value);
+              }}
               placeholder={copy.filterEmailPlaceholder}
               className="min-h-11 ps-9 pe-11"
             />
-            {emailFilter && (
+            {(emailFilter || patientIdFilter) && (
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
                 aria-label={copy.clearFilterBtn}
-                onClick={() => setEmailFilter("")}
+                onClick={() => {
+                  setPatientIdFilter("");
+                  setBillingPage(1);
+                  setEmailFilter("");
+                }}
                 className="absolute end-1 top-1/2 min-h-11 min-w-11 -translate-y-1/2 rounded-lg text-muted-foreground"
               >
                 <X aria-hidden="true" className="size-4" />
@@ -275,8 +335,8 @@ function ReceptionistBillingContent() {
           <p className="text-sm text-muted-foreground">{copy.billingEmpty}</p>
         </Card>
       ) : (
-        <div className="space-y-4">
-          {filteredInvoices.map((inv) => {
+        <div key={safeBillingPage} className="space-y-4 tab-panel-enter">
+          {visibleInvoices.map((inv, index) => {
             const doc = doctorMap.get(inv.doctorId);
             const docName = doc ? localizedDoctor(doc, locale).name : inv.doctorId;
             const patientName =
@@ -285,9 +345,18 @@ function ReceptionistBillingContent() {
             const isPaid = inv.status === "paid";
 
             return (
-              <Card
+              <motion.div
                 key={inv.id}
-                className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.22,
+                  delay: Math.min(index, 6) * 0.03,
+                  ease: DASHBOARD_EASE,
+                }}
+              >
+              <Card
+                className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-primary/35 hover:shadow-md"
               >
                 <CardHeader className="border-b border-border bg-muted/30 pb-4">
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -492,8 +561,15 @@ function ReceptionistBillingContent() {
                   )}
                 </CardContent>
               </Card>
+              </motion.div>
             );
           })}
+          <PaginationBar
+            page={safeBillingPage}
+            totalItems={filteredInvoices.length}
+            pageSize={BILLING_PAGE_SIZE}
+            onPageChange={setBillingPage}
+          />
         </div>
       )}
 
@@ -502,7 +578,7 @@ function ReceptionistBillingContent() {
         onOpenChange={setCreateOpen}
         patients={patients}
         appointments={appointments}
-        initialPatientEmail={emailFilter || initialEmailParam}
+        initialPatientEmail={effectiveFilter || initialEmailParam}
         onCreated={(created) => {
           setInvoices((prev) => [created, ...prev]);
           void loadBilling();
@@ -533,6 +609,7 @@ function ReceptionistBillingContent() {
         }}
       />
     </div>
+    </DashboardMotionRoot>
   );
 }
 

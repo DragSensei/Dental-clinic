@@ -1,8 +1,24 @@
+import { hashPassword } from "better-auth/crypto";
 import prisma from "@/lib/prisma";
 import { DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS } from "@/lib/clinic-time";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 import { ClinicError } from "@/lib/clinic-errors";
 import { minutes } from "@/server/clinic-db/shared";
+import { deleteImageFromR2, extractConfiguredR2Key } from "@/server/r2";
+
+async function cleanupUnreferencedR2Image(imageUrl: string | null | undefined) {
+  if (!imageUrl) return;
+  const key = extractConfiguredR2Key(imageUrl);
+  if (!key) return;
+  const [doctorRefs, serviceRefs, userRefs] = await Promise.all([
+    prisma.doctor.count({ where: { image: imageUrl } }),
+    prisma.service.count({ where: { image: imageUrl } }),
+    prisma.user.count({ where: { image: imageUrl } }),
+  ]);
+  if (doctorRefs + serviceRefs + userRefs === 0) {
+    await deleteImageFromR2(key);
+  }
+}
 
 // 1. Health check
 export async function checkDatabaseHealth() {
@@ -54,26 +70,46 @@ export async function updateClinicWorkingHours(
   );
 }
 
-export async function getClinicSettings(): Promise<{ attendanceConfirmWindowHours: number }> {
+export async function getClinicSettings(): Promise<{
+  attendanceConfirmWindowHours: number;
+  insuranceSectionEnabled: boolean;
+}> {
   const row = await prisma.clinicSettings.findUnique({ where: { id: "default" } });
   return {
     attendanceConfirmWindowHours:
       row?.attendanceConfirmWindowHours ?? DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS,
+    insuranceSectionEnabled: row?.insuranceSectionEnabled ?? true,
   };
 }
 
 export async function updateClinicSettings(input: {
+  attendanceConfirmWindowHours?: number;
+  insuranceSectionEnabled?: boolean;
+}): Promise<{
   attendanceConfirmWindowHours: number;
-}): Promise<{ attendanceConfirmWindowHours: number }> {
+  insuranceSectionEnabled: boolean;
+}> {
   const row = await prisma.clinicSettings.upsert({
     where: { id: "default" },
-    update: { attendanceConfirmWindowHours: input.attendanceConfirmWindowHours },
+    update: {
+      ...(input.attendanceConfirmWindowHours !== undefined
+        ? { attendanceConfirmWindowHours: input.attendanceConfirmWindowHours }
+        : {}),
+      ...(input.insuranceSectionEnabled !== undefined
+        ? { insuranceSectionEnabled: input.insuranceSectionEnabled }
+        : {}),
+    },
     create: {
       id: "default",
-      attendanceConfirmWindowHours: input.attendanceConfirmWindowHours,
+      attendanceConfirmWindowHours:
+        input.attendanceConfirmWindowHours ?? DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS,
+      insuranceSectionEnabled: input.insuranceSectionEnabled ?? true,
     },
   });
-  return { attendanceConfirmWindowHours: row.attendanceConfirmWindowHours };
+  return {
+    attendanceConfirmWindowHours: row.attendanceConfirmWindowHours,
+    insuranceSectionEnabled: row.insuranceSectionEnabled,
+  };
 }
 
 export async function getServices() {
@@ -275,7 +311,9 @@ export async function updateService(
       ? input.aftercare
       : existing.aftercare;
 
-  return await prisma.service.update({
+  const nextImage = input.image?.trim() || existing.image;
+
+  const updated = await prisma.service.update({
     where: { id },
     data: {
       title: nextTitle,
@@ -285,7 +323,7 @@ export async function updateService(
       defaultLocale: nextLocale,
       durationMinutes: nextDuration,
       category: input.category?.trim() || existing.category,
-      image: input.image?.trim() || existing.image,
+      image: nextImage,
       overview: nextOverview,
       overviewAr: nextOverviewAr,
       procedure: nextProcedure,
@@ -296,6 +334,14 @@ export async function updateService(
       aftercareAr: nextAftercareAr,
     },
   });
+
+  if (existing.image && existing.image !== nextImage) {
+    await cleanupUnreferencedR2Image(existing.image).catch((err) => {
+      console.error("[R2] cleanup after service update failed:", err);
+    });
+  }
+
+  return updated;
 }
 
 export async function getDoctors() {
@@ -373,49 +419,131 @@ export async function updateDoctor(
   const pickNullableField = (incoming: string | null | undefined, current: string | null) =>
     incoming !== undefined ? incoming?.trim() || null : current;
 
-  return await prisma.$transaction(async (tx) => {
+  const nextImage = pickNullableField(input.image, existing.image);
+
+  const updated = await prisma.$transaction(async (tx) => {
     await tx.doctorService.deleteMany({ where: { doctorId: id } });
     if (nextServiceIds.length > 0) {
       await tx.doctorService.createMany({
         data: nextServiceIds.map((serviceId) => ({ doctorId: id, serviceId })),
       });
     }
+    const nextName = (input.name ?? existing.name).trim();
+    const nextStatus = input.status || existing.status;
+    if (
+      existing.userId &&
+      (input.name !== undefined || input.status !== undefined || input.image !== undefined)
+    ) {
+      await tx.user.update({
+        where: { id: existing.userId },
+        data: {
+          ...(input.name !== undefined ? { name: nextName } : {}),
+          ...(input.status !== undefined ? { status: nextStatus } : {}),
+          ...(input.image !== undefined ? { image: nextImage } : {}),
+        },
+      });
+    }
     return await tx.doctor.update({
       where: { id },
       data: {
-        name: (input.name ?? existing.name).trim(),
+        name: nextName,
         specialty: (input.specialty ?? existing.specialty).trim(),
         bio: (input.bio ?? existing.bio).trim(),
-        image: pickNullableField(input.image, existing.image),
+        image: nextImage,
         credentials: pickNullableField(input.credentials, existing.credentials),
         experienceBadge: pickNullableField(input.experienceBadge, existing.experienceBadge),
         experienceSummary: pickNullableField(input.experienceSummary, existing.experienceSummary),
         languages: pickNullableField(input.languages, existing.languages),
         comfortFocus: pickNullableField(input.comfortFocus, existing.comfortFocus),
-        status: input.status || existing.status,
+        status: nextStatus,
       },
       include: { services: true, workingHours: true },
     });
   });
+
+  if (existing.image && existing.image !== nextImage) {
+    await cleanupUnreferencedR2Image(existing.image).catch((err) => {
+      console.error("[R2] cleanup after doctor update failed:", err);
+    });
+  }
+
+  return updated;
 }
 
 // 8. Accounts & Users
 export async function getAccounts() {
-  const users = await prisma.user.findMany({
+  return await prisma.user.findMany({
     include: { doctorProfile: { include: { services: true } } },
     take: 200,
     orderBy: { createdAt: "desc" },
   });
-  return users.map((u) => ({
-    id: u.id,
-    name: u.name,
-    email: u.email,
-    phone: u.phone || "",
-    role: u.role,
-    status: u.status,
-    specialty: u.doctorProfile?.specialty,
-    bio: u.doctorProfile?.bio,
-    serviceIds: u.doctorProfile?.services.map((s) => s.serviceId) || [],
-    createdAt: u.createdAt.toISOString().slice(0, 10),
-  }));
+}
+
+export async function updateAccount(
+  id: string,
+  input: {
+    name?: string;
+    phone?: string | null;
+    status?: string;
+    password?: string;
+    allowMedicalHistoryEdit?: boolean;
+  }
+) {
+  const existing = await prisma.user.findUnique({
+    where: { id },
+    include: { doctorProfile: true },
+  });
+  if (!existing) throw new ClinicError("not_found");
+
+  const nextName = input.name !== undefined ? input.name.trim() : existing.name;
+  const nextPhone = input.phone !== undefined ? input.phone?.trim() || null : existing.phone;
+  const nextStatus = input.status ?? existing.status;
+
+  const hashedPassword = input.password ? await hashPassword(input.password) : null;
+
+  return await prisma.$transaction(async (tx) => {
+    if (existing.doctorProfile && (input.name !== undefined || input.status !== undefined)) {
+      await tx.doctor.update({
+        where: { id: existing.doctorProfile.id },
+        data: {
+          ...(input.name !== undefined ? { name: nextName } : {}),
+          ...(input.status !== undefined ? { status: nextStatus } : {}),
+        },
+      });
+    }
+
+    if (hashedPassword) {
+      const credAccount = await tx.account.findFirst({
+        where: { userId: id, providerId: "credential" },
+      });
+      if (credAccount) {
+        await tx.account.update({
+          where: { id: credAccount.id },
+          data: { password: hashedPassword },
+        });
+      } else {
+        await tx.account.create({
+          data: {
+            userId: id,
+            accountId: id,
+            providerId: "credential",
+            password: hashedPassword,
+          },
+        });
+      }
+    }
+
+    return await tx.user.update({
+      where: { id },
+      data: {
+        name: nextName,
+        phone: nextPhone,
+        status: nextStatus,
+        ...(input.allowMedicalHistoryEdit !== undefined
+          ? { allowMedicalHistoryEdit: input.allowMedicalHistoryEdit }
+          : {}),
+      },
+      include: { doctorProfile: { include: { services: true } } },
+    });
+  });
 }

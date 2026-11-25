@@ -33,6 +33,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       appointments: data.appointments.map(toAppointmentDTO),
       alertsByEmail: data.alertsByEmail,
+      patientIdsByEmail: data.patientIdsByEmail,
     });
   } catch (err) {
     return toErrorResponse(err);

@@ -134,6 +134,14 @@ export const auth = betterAuth({
       "/get-session": false,
     },
   },
+  session: {
+    // Bound cookie cache to 60s so client transitions avoid extra PostgreSQL roundtrips
+    // while keeping revocation/ban lag tightly bounded.
+    cookieCache: {
+      enabled: true,
+      maxAge: 60,
+    },
+  },
   socialProviders,
   database: prismaAdapter(prisma, {
     provider: "postgresql",

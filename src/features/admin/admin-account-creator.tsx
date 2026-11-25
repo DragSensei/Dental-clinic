@@ -169,7 +169,7 @@ export function AccountCreator() {
         }
       />
 
-      <Panel className="max-w-3xl">
+      <Panel>
         <AnimatePresence mode="wait" initial={false}>
           {saved ? (
             <motion.div
@@ -349,6 +349,9 @@ export function AccountCreator() {
                     <DoctorProfileFields
                       compact
                       value={doctorProfileFields}
+                      previewName={name}
+                      previewSpecialty={specialty}
+                      previewBio={bio}
                       onChange={setDoctorProfileFields}
                     />
 

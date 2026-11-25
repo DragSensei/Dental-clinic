@@ -14,6 +14,7 @@ export {
   getDoctors,
   updateDoctor,
   getAccounts,
+  updateAccount,
 } from "@/server/clinic-db/catalog";
 
 export {
@@ -33,6 +34,8 @@ export {
 
 export {
   getPatientIntakeForm,
+  getPatientIntakeAccess,
+  markPatientIntakePendingOnFileUpload,
   upsertPatientIntakeForm,
   getTreatmentPlan,
   approveTreatmentPlan,
@@ -52,9 +55,19 @@ export {
 export {
   getReceptionistAppointments,
   getReceptionistAppointmentById,
+  getReceptionistPatientIntake,
+  upsertReceptionistPatientIntake,
   getReceptionistPatients,
   getReceptionistBillingData,
   getReceptionistInvoiceById,
   createReceptionistInvoice,
   updateReceptionistInvoice,
 } from "@/server/clinic-db/receptionist";
+
+export {
+  listPatientFiles,
+  getPatientFileById,
+  createPatientFileRecord,
+  deletePatientFileRecord,
+  type PatientFileDTO,
+} from "@/server/clinic-db/patient-files";

@@ -11,6 +11,7 @@ import {
   Star,
   PhoneCall,
 } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { useClinic } from "@/data/use-clinic";
 import { useI18n } from "@/i18n/locale-provider";
 
@@ -171,7 +172,11 @@ export function LandingHero() {
             <div className="hidden lg:flex mt-6 flex-wrap items-center gap-4">
               <Link
                 href="/book"
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-xs transition-all duration-150 hover:brightness-105 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                prefetch
+                className={buttonVariants({
+                  variant: "brand",
+                  className: "min-h-11 gap-2 rounded-full px-6 text-sm font-semibold shadow-xs",
+                })}
               >
                 <span>{t.landing.hero.bookAppointment}</span>
                 <ArrowRight aria-hidden="true" className="size-4 rtl:-scale-x-100" />
@@ -241,7 +246,11 @@ export function LandingHero() {
             <div className="flex lg:hidden mt-3 sm:mt-4 w-full max-w-md items-center gap-2.5">
               <Link
                 href="/book"
-                className="flex-1 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs transition-all duration-150 hover:brightness-105 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                prefetch
+                className={buttonVariants({
+                  variant: "brand",
+                  className: "flex-1 min-h-11 gap-1.5 rounded-full px-4 text-xs sm:text-sm font-semibold shadow-xs",
+                })}
               >
                 <span>{t.landing.hero.bookAppointment}</span>
                 <ArrowRight aria-hidden="true" className="size-3.5 rtl:-scale-x-100" />

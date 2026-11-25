@@ -5,6 +5,7 @@ import { notFound, usePathname, useRouter } from "next/navigation";
 import { useSession } from "@/data/use-session";
 import { hydrateAppointments, hydratePatientData } from "@/data/clinic-repository";
 import { useI18n } from "@/i18n/locale-provider";
+import { PortalMainContent } from "@/components/shared/portal-navigation-context";
 import { PatientSidebarContext } from "./patient-sidebar-context";
 
 export function PatientLayoutShell({
@@ -88,15 +89,9 @@ export function PatientLayoutShell({
         </Suspense>
 
         <main className="min-h-[70vh] min-w-0 px-4 pt-8 pb-24 sm:px-6 sm:pt-10 md:py-10 lg:px-8">
-          <Suspense
-            fallback={
-              <p role="status" className="rounded-xl bg-muted p-4 text-sm text-muted-foreground animate-pulse">
-                {t.system.loading}...
-              </p>
-            }
-          >
+          <PortalMainContent loadingLabel={t.system.loading}>
             {children}
-          </Suspense>
+          </PortalMainContent>
         </main>
       </div>
     </PatientSidebarContext.Provider>

@@ -2,14 +2,16 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronDown, FileText, ImageIcon } from "lucide-react";
+import { Check, ChevronDown, FileText } from "lucide-react";
 import {
   SERVICE_CATEGORIES,
   SERVICE_IMAGE_PRESETS,
   type ServiceLanguageMode,
 } from "@/data/mock/catalog";
+import { getServiceCategoryLabel } from "@/data/mock/localized-copy";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
+import { ImageUploadCropper } from "@/components/shared/image-upload-cropper";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AppCombobox } from "@/components/ui/combobox";
@@ -32,11 +34,15 @@ export function ServiceMetadataSection({
   category,
   duration,
   image,
+  previewTitle,
+  previewDescription,
   onPatchDraft,
 }: {
   category: string;
   duration: string;
   image: string;
+  previewTitle?: string;
+  previewDescription?: string;
   onPatchDraft: (patch: Partial<ServiceDraft>) => void;
 }) {
   const { locale, t } = useI18n();
@@ -44,6 +50,13 @@ export function ServiceMetadataSection({
     value: cat.value,
     label: locale === "ar" ? cat.ar : cat.en,
   }));
+  const parsedDuration = Number(duration);
+  const resolvedDuration =
+    Number.isInteger(parsedDuration) &&
+    parsedDuration >= MIN_SERVICE_DURATION &&
+    parsedDuration <= MAX_SERVICE_DURATION
+      ? parsedDuration
+      : 45;
 
   return (
     <Panel>
@@ -104,64 +117,63 @@ export function ServiceMetadataSection({
         </div>
       </div>
 
-      <div className="mt-6 border-t border-border pt-6">
-        <div className="flex items-center gap-2 text-sm font-medium">
-          <ImageIcon aria-hidden="true" className="size-4 text-brand-primary" />
-          <span>{t.admin.services.coverImageLabel}</span>
-        </div>
+      <div className="mt-6 space-y-4 border-t border-border pt-6">
+        <ImageUploadCropper
+          value={image}
+          onChange={(nextUrl) => onPatchDraft({ image: nextUrl })}
+          folder="services"
+          aspect={16 / 10}
+          maxDimension={960}
+          maxBytes={250 * 1024}
+          label={t.admin.services.coverImageLabel}
+          hint={t.admin.services.coverUploadHint}
+          emptyLabel={t.admin.services.noPhotoSelected}
+          previewVariant="service"
+          previewName={previewTitle}
+          previewSpecialty={getServiceCategoryLabel(category, locale)}
+          previewBio={previewDescription}
+          previewBadge={interpolate(t.admin.services.minutes, { count: resolvedDuration })}
+        />
 
-        <div className="mt-3 grid gap-4">
-          <div className="grid gap-1.5">
-            <Label htmlFor="service-image-url" className="text-xs font-normal text-muted-foreground">
-              {t.admin.services.imageUrlLabel}
-            </Label>
-            <Input
-              id="service-image-url"
-              type="url"
-              value={image}
-              onChange={(e) => onPatchDraft({ image: e.target.value })}
-              placeholder={t.admin.services.imageUrlPlaceholder}
-            />
-          </div>
-
-          <div>
-            <p className="mb-2.5 text-xs font-medium text-muted-foreground">
-              {t.admin.services.imagePresetsLabel}
-            </p>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-              {SERVICE_IMAGE_PRESETS.map((preset) => {
-                const selected = image.trim() === preset.url;
-                return (
-                  <button
-                    key={preset.url}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => onPatchDraft({ image: preset.url })}
-                    className={`group relative min-h-11 overflow-hidden rounded-xl border text-start transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-                      selected
-                        ? "border-primary ring-2 ring-ring"
-                        : "border-border hover:border-brand-primary/50"
-                    }`}
-                  >
-                    <div className="aspect-[16/10] w-full overflow-hidden bg-muted">
-                      <img
-                        src={preset.url}
-                        alt={locale === "ar" ? preset.labelAr : preset.labelEn}
-                        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-                      />
-                    </div>
-                    <span className="block truncate px-2 py-1.5 text-xs font-medium text-foreground">
-                      {locale === "ar" ? preset.labelAr : preset.labelEn}
+        <div>
+          <p className="mb-2.5 text-xs font-medium text-muted-foreground">
+            {t.admin.services.imagePresetsLabel}
+          </p>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+            {SERVICE_IMAGE_PRESETS.map((preset) => {
+              const selected = image.trim() === preset.url;
+              return (
+                <button
+                  key={preset.url}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => onPatchDraft({ image: preset.url })}
+                  className={`group relative min-h-11 overflow-hidden rounded-xl border text-start transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+                    selected
+                      ? "border-primary ring-2 ring-ring"
+                      : "border-border hover:border-brand-primary/50"
+                  }`}
+                >
+                  <div className="aspect-16/10 w-full overflow-hidden bg-muted">
+                    <img
+                      src={preset.url}
+                      alt={locale === "ar" ? preset.labelAr : preset.labelEn}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                    />
+                  </div>
+                  <span className="block truncate px-2 py-1.5 text-xs font-medium text-foreground">
+                    {locale === "ar" ? preset.labelAr : preset.labelEn}
+                  </span>
+                  {selected && (
+                    <span className="absolute top-1.5 end-1.5 grid size-5 place-items-center rounded-full bg-action text-action-foreground shadow-xs">
+                      <Check aria-hidden="true" className="size-3" />
                     </span>
-                    {selected && (
-                      <span className="absolute top-1.5 end-1.5 grid size-5 place-items-center rounded-full bg-action text-action-foreground shadow-xs">
-                        <Check aria-hidden="true" className="size-3" />
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

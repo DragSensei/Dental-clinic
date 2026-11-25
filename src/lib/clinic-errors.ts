@@ -23,6 +23,8 @@ export type ClinicErrorCode =
   | "not_found"
   | "already_approved"
   | "invalid_reference"
+  | "medical_history_locked"
+  | "cannot_deactivate_self"
   | "request_failed"
   | "rate_limited";
 

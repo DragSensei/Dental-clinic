@@ -1,10 +1,44 @@
 import prisma from "@/lib/prisma";
 import { ClinicError } from "@/lib/clinic-errors";
+import { getClinicSettings } from "@/server/clinic-db/catalog";
 
 // 5. Patient Portal: Digital Intake & e-Consent
 export async function getPatientIntakeForm(email: string) {
   return await prisma.patientIntakeForm.findUnique({
     where: { patientEmail: email.toLowerCase() },
+  });
+}
+
+export async function getPatientIntakeAccess(email: string) {
+  const patientEmail = email.trim().toLowerCase();
+  const [intakeForm, userRow, settings] = await Promise.all([
+    prisma.patientIntakeForm.findUnique({ where: { patientEmail } }),
+    prisma.user.findUnique({
+      where: { email: patientEmail },
+      select: { allowMedicalHistoryEdit: true },
+    }),
+    getClinicSettings(),
+  ]);
+  const allowMedicalHistoryEdit = Boolean(userRow?.allowMedicalHistoryEdit);
+  const canEdit = !intakeForm || allowMedicalHistoryEdit;
+  return {
+    intakeForm,
+    allowMedicalHistoryEdit,
+    canEdit,
+    insuranceSectionEnabled: settings.insuranceSectionEnabled,
+  };
+}
+
+export async function markPatientIntakePendingOnFileUpload(email: string) {
+  const patientEmail = email.trim().toLowerCase();
+  if (!patientEmail) return;
+  await prisma.patientIntakeForm.updateMany({
+    where: { patientEmail, receptionConfirmed: true },
+    data: {
+      receptionConfirmed: false,
+      receptionConfirmedAt: null,
+      receptionConfirmedByName: null,
+    },
   });
 }
 
@@ -23,14 +57,32 @@ export async function upsertPatientIntakeForm(
     consentSigned?: boolean;
     signatureDataUrl?: string;
     signedByName?: string;
-  }
+  },
+  actor?: { role: "patient" | "receptionist" | "admin"; name?: string }
 ) {
-  const patientEmail = email.toLowerCase();
-  return await prisma.patientIntakeForm.upsert({
-    where: { patientEmail },
-    update: {
-      phone: input.phone,
-      emergencyContact: input.emergencyContact,
+  const patientEmail = email.trim().toLowerCase();
+  return await prisma.$transaction(async (tx) => {
+    const [existing, patientUser] = await Promise.all([
+      tx.patientIntakeForm.findUnique({ where: { patientEmail } }),
+      tx.user.findUnique({
+        where: { email: patientEmail },
+        select: { id: true, phone: true, allowMedicalHistoryEdit: true },
+      }),
+    ]);
+
+    const isPatientActor = !actor || actor.role === "patient";
+    if (isPatientActor && existing && !patientUser?.allowMedicalHistoryEdit) {
+      throw new ClinicError("medical_history_locked");
+    }
+
+    const resolvedPhone =
+      input.phone.trim() || existing?.phone || patientUser?.phone || "";
+    const resolvedEmergency =
+      input.emergencyContact.trim() || existing?.emergencyContact || "";
+
+    const baseData = {
+      phone: resolvedPhone,
+      emergencyContact: resolvedEmergency,
       noChangesVerified: input.noChangesVerified ?? false,
       insuranceEnabled: input.insuranceEnabled ?? false,
       insuranceProvider: input.insuranceProvider,
@@ -42,23 +94,21 @@ export async function upsertPatientIntakeForm(
       signatureDataUrl: input.signatureDataUrl,
       signedByName: input.signedByName,
       signedAt: input.consentSigned ? new Date() : undefined,
-    },
-    create: {
-      patientEmail,
-      phone: input.phone,
-      emergencyContact: input.emergencyContact,
-      noChangesVerified: input.noChangesVerified ?? false,
-      insuranceEnabled: input.insuranceEnabled ?? false,
-      insuranceProvider: input.insuranceProvider,
-      insuranceMemberId: input.insuranceMemberId,
-      conditions: input.conditions,
-      allergies: input.allergies,
-      medications: input.medications,
-      consentSigned: input.consentSigned ?? false,
-      signatureDataUrl: input.signatureDataUrl,
-      signedByName: input.signedByName,
-      signedAt: input.consentSigned ? new Date() : undefined,
-    },
+      receptionConfirmed: false,
+      receptionConfirmedAt: null,
+      receptionConfirmedByName: null,
+      lastUpdatedByRole: actor?.role ?? "patient",
+      lastUpdatedByName: actor?.name?.trim() || null,
+    };
+
+    return await tx.patientIntakeForm.upsert({
+      where: { patientEmail },
+      update: baseData,
+      create: {
+        patientEmail,
+        ...baseData,
+      },
+    });
   });
 }
 

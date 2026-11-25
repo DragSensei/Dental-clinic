@@ -13,7 +13,6 @@ import {
   ExternalLink,
   Search,
   Sparkles,
-  Stethoscope,
   X,
 } from "lucide-react";
 import type { Doctor, Service } from "@/data/mock/catalog";
@@ -29,6 +28,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PageTitle, Panel } from "@/features/admin/admin-ui";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
+import { DoctorExpandableCard } from "@/components/shared/doctor-expandable-card";
 import {
   DoctorProfileFields,
   type DoctorProfileFieldsValue,
@@ -36,14 +36,6 @@ import {
 
 const WEEKDAY_NAMES_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 const WEEKDAY_NAMES_AR = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"] as const;
-
-function getInitials(name: string): string {
-  const cleaned = name.replace(/^(dr\.?|د\.?)\s+/i, "").trim();
-  const parts = cleaned.split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "DR";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
 
 export function DoctorForm({
   doctor,
@@ -121,9 +113,19 @@ export function DoctorForm({
   }
 
   const weekdayNames = locale === "ar" ? WEEKDAY_NAMES_AR : WEEKDAY_NAMES_EN;
-  const previewName = name.trim() || localizedCurrent.name;
-  const previewSpecialty = specialty.trim() || localizedCurrent.specialty;
-  const previewBio = bio.trim() || localizedCurrent.bio;
+  const previewDoctor: Doctor = {
+    ...doctor,
+    name: name.trim() || localizedCurrent.name,
+    specialty: specialty.trim() || localizedCurrent.specialty,
+    bio: bio.trim() || localizedCurrent.bio,
+    image: profileFields.image.trim() || undefined,
+    credentials: profileFields.credentials.trim() || undefined,
+    experienceBadge: profileFields.experienceBadge.trim() || undefined,
+    experienceSummary: profileFields.experienceSummary.trim() || undefined,
+    languages: profileFields.languages.trim() || undefined,
+    comfortFocus: profileFields.comfortFocus.trim() || undefined,
+    serviceIds,
+  };
 
   return (
     <MotionConfig reducedMotion="user">
@@ -237,6 +239,9 @@ export function DoctorForm({
             <div className="mt-5">
               <DoctorProfileFields
                 value={profileFields}
+                previewName={previewDoctor.name}
+                previewSpecialty={previewDoctor.specialty}
+                previewBio={previewDoctor.bio}
                 onChange={(next) => {
                   setProfileFields(next);
                   setSaved(false);
@@ -465,83 +470,16 @@ export function DoctorForm({
               {t.admin.doctors.previewSubtitle}
             </p>
 
-            <div className="mt-4 rounded-2xl border border-brand-border bg-background p-5 shadow-xs">
-              <div className="flex items-center gap-3.5">
-                {profileFields.image.trim() ? (
-                  <img
-                    src={profileFields.image.trim()}
-                    alt={previewName}
-                    className="size-14 shrink-0 rounded-2xl object-cover object-top ring-1 ring-brand-primary/20"
-                  />
-                ) : (
-                  <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-brand-subtle text-base font-bold text-brand-primary ring-1 ring-brand-primary/20">
-                    {getInitials(previewName)}
-                  </span>
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-brand-link">
-                      <Stethoscope aria-hidden="true" className="size-3 shrink-0" />
-                      <span className="truncate">{previewSpecialty}</span>
-                    </span>
-                    {profileFields.experienceBadge.trim() && (
-                      <span className="inline-flex items-center rounded-full border border-brand-border px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                        {profileFields.experienceBadge.trim()}
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="mt-1.5 truncate text-lg font-bold tracking-tight text-foreground">
-                    {previewName}
-                  </h3>
-                </div>
-              </div>
-
-              <p className="mt-4 text-sm leading-6 text-muted-foreground">
-                {previewBio}
-              </p>
-
-              {(profileFields.credentials.trim() || profileFields.languages.trim()) && (
-                <div className="mt-3 space-y-1 text-xs text-muted-foreground">
-                  {profileFields.credentials.trim() && <p>{profileFields.credentials.trim()}</p>}
-                  {profileFields.languages.trim() && <p>{profileFields.languages.trim()}</p>}
-                </div>
-              )}
-
-              <div className="mt-4 border-t border-border/70 pt-3.5">
-                <p className="text-xs font-medium text-muted-foreground">
-                  {t.admin.doctors.services} ({assignedServices.length})
-                </p>
-                {assignedServices.length > 0 ? (
-                  <motion.div layout className="mt-2.5 flex flex-wrap gap-1.5">
-                    <AnimatePresence mode="popLayout">
-                      {assignedServices.map((service) => {
-                        const copy = localizedService(service, locale);
-                        return (
-                          <motion.span
-                            key={service.id}
-                            layout
-                            initial={{ opacity: 0, scale: 0.88 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.85 }}
-                            transition={{ duration: 0.16 }}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground"
-                          >
-                            <span>{copy.title}</span>
-                            <span className="text-xs text-muted-foreground tabular-nums">
-                              {service.durationMinutes}m
-                            </span>
-                          </motion.span>
-                        );
-                      })}
-                    </AnimatePresence>
-                  </motion.div>
-                ) : (
-                  <p className="mt-2 rounded-xl bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-                    {t.admin.doctors.noServicesAssigned}
-                  </p>
-                )}
-              </div>
+            <div className="mt-4">
+              <DoctorExpandableCard
+                doctor={previewDoctor}
+                offeredServices={assignedServices}
+                previewOnly
+              />
             </div>
+            <p className="mt-2.5 text-center text-xs text-muted-foreground">
+              {t.admin.services.previewClickHint}
+            </p>
           </Panel>
 
           <Panel>

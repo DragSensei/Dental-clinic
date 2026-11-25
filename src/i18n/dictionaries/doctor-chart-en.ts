@@ -6,7 +6,7 @@ export const doctorChartEn = {
   saving: "Saving…",
   saved: "Clinical chart updated.",
   approvalResetWarning:
-    "Saving changes to phases or fees will reset the patient's digital approval so they can re-review and sign.",
+    "Saving changes to treatment phases will reset the patient's digital approval so they can re-review and sign.",
   approvalResetNotice:
     "Patient approval was reset to proposed because phases were updated.",
   phaseInvoicedError:
@@ -23,7 +23,8 @@ export const doctorChartEn = {
   backToSchedule: "Back to Schedule",
   loading: "Loading patient clinical chart…",
   loadErrorTitle: "Unable to open patient chart",
-  notFoundError: "No patient chart or appointment record was found for this email.",
+  notFoundError: "No patient chart or appointment record was found for this patient.",
+  missingPatientError: "No patient was selected. Choose a patient from your queue or schedule.",
   forbiddenError:
     "You can only access clinical charts for patients who have an appointment with you.",
   genericLoadError: "Could not load the patient's clinical chart. Please try again.",
@@ -66,7 +67,7 @@ export const doctorChartEn = {
   saveTeethFailed: "Failed to save tooth chart updates.",
   treatmentPlanTitle: "Phased Treatment Plan Editor",
   treatmentPlanSubtitle:
-    "Organize phased clinical care, assign clinic services, and provide transparent cost estimates.",
+    "Organize phased clinical care and assign clinic services and target teeth.",
   planStatusProposed: "Proposed",
   planStatusApproved: "Patient Approved",
   approvedByMeta: "Signed by {name} on {date}",
@@ -105,6 +106,29 @@ export const doctorChartEn = {
     "Please fill in a title, description, service, duration (15–180 min), and valid non-negative EGP fees for every phase.",
   maxPhasesReached: "Maximum of 20 phases per treatment plan reached.",
   savePlanFailed: "Failed to save treatment plan.",
+  tabIntake: "Intake & Medical History",
+  tabChart: "Dental Chart",
+  tabPlan: "Treatment Plan",
+  tabCare: "Visit Care & Rx",
+  tabFiles: "Scans & PDFs",
+  visitStartedNotice: "Visit started and marked in progress.",
+  visitCompletedNotice: "Visit marked as completed.",
+  visitStatusUpdateFailed: "Could not update visit status. Please try again.",
+  patientFilesBtn: "Patient Files",
+  backToChart: "Back to Patient Chart",
+  filesPageTitle: "Patient Files & Diagnostic Scans",
+  filesPageSubtitle: "Review uploaded medical history PDFs, radiographs, and clinical documents for {name}.",
+  collapseAllPhases: "Collapse All",
+  expandAllPhases: "Expand All",
+  collapseToReorderHint: "Collapse all phases to reorder",
+  expandPhaseAria: "Expand phase details",
+  collapsePhaseAria: "Collapse phase details",
+  pickToothBtn: "Choose Tooth Visually",
+  toothPickerTitle: "Select Tooth for Treatment Phase",
+  toothPickerSubtitle: "Pick an individual tooth from the patient's 32-tooth FDI chart or select General / Full Arch.",
+  toothPickerGeneralBtn: "General / Full Arch (No Specific Tooth)",
+  phaseValidationClinicalError:
+    "Please fill in a title, description, clinic service, and duration (15–180 min) for every phase.",
 };
 
 export type DoctorChartDict = typeof doctorChartEn;

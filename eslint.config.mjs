@@ -94,15 +94,27 @@ const eslintConfig = defineConfig([
         "error",
         {
           selector:
-            "JSXAttribute[name.name='className'] Literal[value=/\\bmax-w-(?:4xl|5xl|6xl|7xl|screen-xl|screen-2xl)\\b/]",
+            "JSXAttribute[name.name='className'] Literal[value=/\\bmax-w-(?:3xl|4xl|5xl|6xl|7xl|screen-xl|screen-2xl)\\b/]",
           message:
-            "Dashboard views must use full width (`w-full`) inside `<main>` instead of container `max-w-{4xl..7xl}` caps that leave right-side whitespace.",
+            "Dashboard views must use full width (`w-full`) inside `<main>` instead of container `max-w-{3xl..7xl}` caps that leave right-side whitespace.",
         },
         {
           selector:
-            "JSXAttribute[name.name='className'] TemplateElement[value.raw=/\\bmax-w-(?:4xl|5xl|6xl|7xl|screen-xl|screen-2xl)\\b/]",
+            "JSXAttribute[name.name='className'] TemplateElement[value.raw=/\\bmax-w-(?:3xl|4xl|5xl|6xl|7xl|screen-xl|screen-2xl)\\b/]",
           message:
-            "Dashboard views must use full width (`w-full`) inside `<main>` instead of container `max-w-{4xl..7xl}` caps that leave right-side whitespace.",
+            "Dashboard views must use full width (`w-full`) inside `<main>` instead of container `max-w-{3xl..7xl}` caps that leave right-side whitespace.",
+        },
+        {
+          selector:
+            "JSXOpeningElement[name.name=/^(?:Panel|Card|Skeleton)$/] JSXAttribute[name.name='className'] Literal[value=/\\bmax-w-(?:lg|xl|2xl|3xl|4xl|5xl|6xl|7xl)\\b/]",
+          message:
+            "Dashboard Panel/Card/Skeleton containers must fill available width instead of capping with `max-w-{lg..7xl}`.",
+        },
+        {
+          selector:
+            "JSXOpeningElement[name.name=/^(?:Panel|Card|Skeleton)$/] JSXAttribute[name.name='className'] TemplateElement[value.raw=/\\bmax-w-(?:lg|xl|2xl|3xl|4xl|5xl|6xl|7xl)\\b/]",
+          message:
+            "Dashboard Panel/Card/Skeleton containers must fill available width instead of capping with `max-w-{lg..7xl}`.",
         },
       ],
     },

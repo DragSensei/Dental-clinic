@@ -77,8 +77,8 @@
   /* DESIGN.md Section 3: Calm Luxury (OKLCH) */
   --background: oklch(0.985 0.008 230);
   --foreground: oklch(0.25 0.04 250);
-  --primary: oklch(0.74 0.11 230);
-  --primary-foreground: oklch(0.22 0.05 250);
+  --primary: oklch(0.25 0.04 250);
+  --primary-foreground: oklch(0.985 0.008 230);
   --secondary: oklch(0.94 0.03 230);
   --secondary-foreground: oklch(0.25 0.04 250);
   --accent: oklch(0.90 0.035 80);
@@ -95,9 +95,9 @@
   --brand-subtle: oklch(0.94 0.03 230);
   --brand-border: oklch(0.90 0.015 230);
   --brand-link: oklch(0.47 0.12 235);
-  --action: oklch(0.74 0.11 230);
-  --action-foreground: oklch(0.22 0.05 250);
-  --action-hover: oklch(0.68 0.12 230);
+  --action: oklch(0.25 0.04 250);
+  --action-foreground: oklch(0.985 0.008 230);
+  --action-hover: oklch(0.20 0.04 250);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.25 0.04 250);
   --popover: oklch(1 0 0);
@@ -112,8 +112,8 @@
 
   --sidebar: oklch(0.985 0.008 230);
   --sidebar-foreground: oklch(0.25 0.04 250);
-  --sidebar-primary: oklch(0.74 0.11 230);
-  --sidebar-primary-foreground: oklch(0.22 0.05 250);
+  --sidebar-primary: oklch(0.25 0.04 250);
+  --sidebar-primary-foreground: oklch(0.985 0.008 230);
   --sidebar-accent: oklch(0.94 0.03 230);
   --sidebar-accent-foreground: oklch(0.25 0.04 250);
   --sidebar-border: oklch(0.90 0.015 230);
@@ -254,6 +254,8 @@
   .surface { border: 1px solid var(--border); border-radius: 1rem; background: var(--card); }
   .route-enter { animation: route-enter 260ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
   @keyframes route-enter { from { opacity: 0; transform: translateY(.5rem); } to { opacity: 1; } }
+  .tab-panel-enter { animation: tab-panel-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+  @keyframes tab-panel-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
   .booking-step-enter { animation: booking-step-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both; }
   @keyframes booking-step-enter { from { opacity: 0; transform: translateX(1.75rem); } to { opacity: 1; transform: translateX(0); } }
   .site-nav-link::after { position: absolute; inset-inline: .75rem; bottom: .35rem; height: 2px; content: ""; border-radius: 9999px; background: var(--brand-primary); transform: scaleX(0); transform-origin: left; transition: transform 180ms cubic-bezier(0.2, 0.7, 0.2, 1); }
@@ -386,6 +388,7 @@
   .skeleton-glow::after { animation: none !important; display: none !important; }
   .nav-dropdown-enter { animation: none !important; }
   .route-enter { animation: none !important; }
+  .tab-panel-enter { animation: none !important; }
   .booking-step-enter { animation: none !important; }
   .site-nav-link-0, .site-nav-link-1, .site-nav-link-2, .site-nav-link-3, .site-nav-link-4 { animation: none !important; }
   .site-nav-link::after { transition: none !important; }

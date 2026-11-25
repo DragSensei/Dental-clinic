@@ -1,11 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { motion } from "motion/react";
 import {
   CalendarCheck2,
   CalendarPlus,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
+  FolderOpen,
   Mail,
   Phone,
   RefreshCw,
@@ -16,12 +20,13 @@ import {
   type ClinicAlertSummary,
 } from "@/components/shared/clinic-big-calendar";
 import { DashboardCalendarSection } from "@/components/shared/dashboard-calendar-section";
+import { DASHBOARD_EASE, DashboardMotionRoot } from "@/components/shared/dashboard-motion";
 import { HistoryLink } from "@/components/shared/history-link";
 import { ScheduleCheckupDialog } from "@/components/shared/schedule-checkup-dialog";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Appointment } from "@/data/mock/catalog";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
@@ -35,8 +40,10 @@ import {
 } from "./receptionist-booking-dialog";
 import {
   fetchReceptionistAppointments,
+  getCachedReceptionistAppointments,
   ReceptionistConfirmationBadge,
   ReceptionistMedicalAlertSummary,
+  ReceptionistMedicalHistoryBadge,
   ReceptionistPhoneLink,
   ReceptionistStatusBadge,
   ReceptionistVisitActions,
@@ -49,9 +56,16 @@ export function ReceptionistSchedule() {
   const copy = t.receptionist;
   const clinic = useClinic();
 
-  const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [alertsByEmail, setAlertsByEmail] = useState<Record<string, ClinicAlertSummary>>({});
-  const [loading, setLoading] = useState(true);
+  const [appointments, setAppointments] = useState<Appointment[]>(
+    () => getCachedReceptionistAppointments()?.appointments ?? []
+  );
+  const [alertsByEmail, setAlertsByEmail] = useState<Record<string, ClinicAlertSummary>>(
+    () => getCachedReceptionistAppointments()?.alertsByEmail ?? {}
+  );
+  const [patientIdsByEmail, setPatientIdsByEmail] = useState<Record<string, string>>(
+    () => getCachedReceptionistAppointments()?.patientIdsByEmail ?? {}
+  );
+  const [loading, setLoading] = useState(() => !getCachedReceptionistAppointments());
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
@@ -67,9 +81,10 @@ export function ReceptionistSchedule() {
     setLoading(true);
     setErrorMsg("");
     try {
-      const data = await fetchReceptionistAppointments();
+      const data = await fetchReceptionistAppointments({ force: true });
       setAppointments(data.appointments);
       setAlertsByEmail(data.alertsByEmail);
+      setPatientIdsByEmail(data.patientIdsByEmail);
     } catch (err) {
       const key = errorKeyFrom(err, "submit_failed");
       setErrorMsg(t.errors[key] || copy.loadFailed);
@@ -85,6 +100,7 @@ export function ReceptionistSchedule() {
         if (!active) return;
         setAppointments(data.appointments);
         setAlertsByEmail(data.alertsByEmail);
+        setPatientIdsByEmail(data.patientIdsByEmail);
         setErrorMsg("");
       })
       .catch((err) => {
@@ -208,9 +224,18 @@ export function ReceptionistSchedule() {
   const selectedAlert = selectedAppt
     ? alertsByEmail[selectedAppt.email.toLowerCase()]
     : undefined;
+  const selectedPatientId = selectedAppt
+    ? patientIdsByEmail[selectedAppt.email.toLowerCase()] ?? `guest-${selectedAppt.id}`
+    : "";
 
   return (
-    <div className="w-full space-y-6">
+    <DashboardMotionRoot>
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, ease: DASHBOARD_EASE }}
+      className="w-full space-y-6"
+    >
       <header className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="eyebrow">{copy.portalTitle}</p>
@@ -312,6 +337,7 @@ export function ReceptionistSchedule() {
                   <ReceptionistConfirmationBadge
                     attendanceConfirmed={appt.attendanceConfirmed}
                   />
+                  <ReceptionistMedicalHistoryBadge alert={selectedAlert} />
                   {appt.calendarSynced && (
                     <Badge variant="secondary" className="text-xs">
                       <CheckCircle2 aria-hidden="true" className="size-3" />
@@ -407,6 +433,32 @@ export function ReceptionistSchedule() {
                       ? copy.syncedToGoogle
                       : copy.syncToGoogle}
                   </Button>
+
+                  <Link
+                    href={`/receptionist/appointments/${encodeURIComponent(appt.id)}`}
+                    prefetch
+                    className={buttonVariants({
+                      variant: "accent",
+                      size: "sm",
+                      className: "min-h-11 rounded-xl px-3.5 text-xs font-semibold",
+                    })}
+                  >
+                    <ClipboardCheck aria-hidden="true" className="me-1.5 size-4" />
+                    <span>{copy.reviewMedicalHistoryBtn}</span>
+                  </Link>
+
+                  <Link
+                    href={`/receptionist/patients/files?patientId=${encodeURIComponent(selectedPatientId)}`}
+                    prefetch
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                      className: "min-h-11 rounded-xl px-3.5 text-xs font-semibold",
+                    })}
+                  >
+                    <FolderOpen aria-hidden="true" className="me-1.5 size-4" />
+                    <span>{copy.openFilesBtn}</span>
+                  </Link>
                 </div>
               </div>
             </div>
@@ -479,7 +531,8 @@ export function ReceptionistSchedule() {
           setSuccessMsg(copy.rescheduleSuccess);
         }}
       />
-    </div>
+    </motion.div>
+    </DashboardMotionRoot>
   );
 }
 

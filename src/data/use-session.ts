@@ -60,6 +60,7 @@ export function useSession() {
         : null
     : null;
   const name = isActive ? (user?.name as string) || null : null;
+  const image = isActive && typeof user?.image === "string" && user.image.trim() ? user.image : null;
   const dashboardRoute = getDashboardRoute(role);
 
   return {
@@ -67,6 +68,7 @@ export function useSession() {
     email,
     role,
     name,
+    image,
     isPending,
     isLoggedIn: Boolean(email),
     dashboardRoute,

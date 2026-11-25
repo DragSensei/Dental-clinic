@@ -75,13 +75,20 @@ export async function POST(request: NextRequest) {
     if (parsed.role === "doctor") {
       try {
         await prisma.$transaction(async (tx) => {
+          const cleanImage = parsed.image?.trim() || null;
+          if (cleanImage) {
+            await tx.user.update({
+              where: { id: user.id },
+              data: { image: cleanImage },
+            });
+          }
           const doctor = await tx.doctor.create({
             data: {
               userId: user.id,
               name: parsed.name,
               specialty: parsed.specialty || "General Dentistry",
               bio: parsed.bio || "",
-              image: parsed.image?.trim() || null,
+              image: cleanImage,
               credentials: parsed.credentials?.trim() || null,
               experienceBadge: parsed.experienceBadge?.trim() || null,
               experienceSummary: parsed.experienceSummary?.trim() || null,

@@ -13,6 +13,13 @@ export type ClinicAlertSummary = {
   conditions?: readonly string[];
   allergies?: readonly string[];
   medications?: string;
+  receptionConfirmed?: boolean;
+  receptionConfirmedAt?: string;
+  receptionConfirmedByName?: string;
+  updatedAt?: string;
+  lastUpdatedByRole?: string;
+  lastUpdatedByName?: string;
+  receptionistNotes?: string;
 };
 
 export type CalendarGoogleStatus = "loading" | "connected" | "disconnected" | "error";

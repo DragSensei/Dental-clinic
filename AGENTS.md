@@ -15,3 +15,6 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Destructive action confirmations (void, cancel, delete, remove) must use `HoldButton` (`variant="destructive"`) from `@/components/ui/hold-button`, never `<Button variant="destructive">` (enforced by `tests/unit/destructive-hold-button.test.mjs`).
 - Public booking collects only patient name and contact details. Staff can manage schedules. Do not add further patient data, payments, or access rules without an explicit product decision.
 - Production database, appointment lifecycle, clinic hours, durations, and staff authentication remain undefined. The 2026-10-20 website evolution explicitly authorizes isolated in-memory booking and admin simulations with visible demo status. This does not authorize production writes or real staff operations. Collect only name and contact details; do not persist contacts in browser storage.
+- Keep all dashboards smoothly animated (`MotionConfig reducedMotion="user"`, smooth accordion/tab/card/list transitions) while respecting `prefers-reduced-motion`.
+- Paginate tables, patient queues, and directories where applicable (auto-reset on filter/sort changes; hide pagination controls when `<= 1` page).
+- Never expose patient email or domain in URLs; select patients via opaque `?patientId=` query parameters resolved and authorized server-side.

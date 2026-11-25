@@ -1,11 +1,32 @@
 "use client";
+/* eslint-disable @next/next/no-img-element */
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
+import { useRouter } from "next/navigation";
 import { MotionConfig, motion } from "motion/react";
-import { LogOut, PanelLeftClose, PanelLeftOpen, User, type LucideIcon } from "lucide-react";
+import { Loader2, LogOut, PanelLeftClose, PanelLeftOpen, User, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { usePortalNavigation } from "@/components/shared/portal-navigation-context";
+import { useSession } from "@/data/use-session";
 import { DashboardBottomNav } from "./dashboard-bottom-nav";
 import type { BottomNavItem } from "@/components/ui/bottom-nav-bar";
+
+function SidebarPendingSpinner({ forcePending }: { forcePending: boolean }) {
+  const { pending } = useLinkStatus();
+  const visible = forcePending || pending;
+  return (
+    <span
+      aria-hidden="true"
+      className={`ms-auto relative z-10 inline-flex size-4 shrink-0 items-center justify-center transition-opacity duration-150 ${
+        visible ? "opacity-100" : "opacity-0"
+      }`}
+    >
+      {visible ? (
+        <Loader2 className="size-3.5 animate-spin text-primary motion-reduce:animate-none" />
+      ) : null}
+    </span>
+  );
+}
 
 export type DashboardNavItem = {
   key: string;
@@ -27,6 +48,7 @@ export type DashboardSidebarProps = {
   collapseTitle: string;
   signedInEmail?: string | null;
   userDisplayName?: string | null;
+  userImage?: string | null;
   roleLabel: string;
   signOutLabel: string;
   onSignOut?: () => void;
@@ -44,16 +66,30 @@ export function DashboardSidebar({
   collapseTitle,
   signedInEmail,
   userDisplayName,
+  userImage,
   roleLabel,
   signOutLabel,
   onSignOut,
 }: DashboardSidebarProps) {
-  const mobileItems: BottomNavItem[] = items.map((item) => ({
+  const router = useRouter();
+  const { isPendingHref } = usePortalNavigation();
+  const { image: sessionImage } = useSession();
+  const resolvedUserImage = userImage !== undefined ? userImage : sessionImage;
+  const hasPendingSidebarItem = items.some((item) => isPendingHref(item.href));
+  const resolvedItems = items.map((item) => {
+    const isPending = isPendingHref(item.href);
+    return {
+      ...item,
+      isPending,
+      visualActive: isPending || (item.active && !hasPendingSidebarItem),
+    };
+  });
+  const mobileItems: BottomNavItem[] = resolvedItems.map((item) => ({
     key: item.href,
     label: item.label,
     icon: item.icon,
     href: item.href,
-    active: item.active,
+    active: item.visualActive,
   }));
 
   const userInitial = userDisplayName
@@ -109,23 +145,31 @@ export function DashboardSidebar({
             aria-label={navAriaLabel}
             className={`min-h-0 flex-1 overflow-y-auto py-2 ${collapsed ? "space-y-3" : "space-y-1.5"}`}
           >
-            {items.map((item) => (
+            {resolvedItems.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch
+                onMouseEnter={() => {
+                  if (!item.active) router.prefetch(item.href);
+                }}
+                onFocus={() => {
+                  if (!item.active) router.prefetch(item.href);
+                }}
                 aria-current={item.active ? "page" : undefined}
+                aria-busy={item.isPending || undefined}
                 title={collapsed ? item.label : undefined}
                 className={`group relative flex min-h-11 items-center overflow-hidden text-sm font-medium transition-[color,background-color] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
                   collapsed
                     ? "h-11 w-11 justify-center gap-0 px-0 mx-auto rounded-xl"
                     : "w-full gap-3 px-3 py-2.5 rounded-xl"
                 } ${
-                  item.active
+                  item.visualActive
                     ? "text-foreground font-semibold"
                     : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
                 }`}
               >
-                {item.active ? (
+                {item.visualActive ? (
                   <motion.span
                     layoutId={`sidebar-active-pill-${navAriaLabel}`}
                     transition={{ type: "spring", stiffness: 420, damping: 34 }}
@@ -134,7 +178,7 @@ export function DashboardSidebar({
                 ) : null}
                 <span
                   className={`relative z-10 grid size-9 shrink-0 place-items-center rounded-lg transition-[background-color,color,transform] duration-300 ease-out group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100 ${
-                    item.active
+                    item.visualActive
                       ? "bg-primary text-primary-foreground"
                       : "text-muted-foreground group-hover:text-foreground"
                   }`}
@@ -148,6 +192,7 @@ export function DashboardSidebar({
                 >
                   {item.label}
                 </span>
+                {!collapsed ? <SidebarPendingSpinner forcePending={item.isPending} /> : null}
               </Link>
             ))}
           </nav>
@@ -156,11 +201,17 @@ export function DashboardSidebar({
             {collapsed ? (
               <div className="flex flex-col items-center gap-2">
                 <div
-                  className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/15 text-brand-link font-semibold text-sm"
+                  className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-primary/15 text-brand-link font-semibold text-sm"
                   title={signedInEmail ?? undefined}
                   aria-label={signedInEmail ?? undefined}
                 >
-                  {signedInEmail || userDisplayName ? (
+                  {resolvedUserImage ? (
+                    <img
+                      src={resolvedUserImage}
+                      alt={userDisplayName ?? signedInEmail ?? "Profile"}
+                      className="size-full object-cover object-top"
+                    />
+                  ) : signedInEmail || userDisplayName ? (
                     userInitial
                   ) : (
                     <User aria-hidden="true" className="size-5" />
@@ -187,10 +238,16 @@ export function DashboardSidebar({
             ) : (
               <div className="flex items-center gap-3 rounded-2xl border border-border/70 bg-muted/40 p-2.5">
                 <div
-                  className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-brand-link font-semibold text-sm"
+                  className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-primary/15 text-brand-link font-semibold text-sm"
                   aria-hidden="true"
                 >
-                  {signedInEmail || userDisplayName ? (
+                  {resolvedUserImage ? (
+                    <img
+                      src={resolvedUserImage}
+                      alt=""
+                      className="size-full object-cover object-top"
+                    />
+                  ) : signedInEmail || userDisplayName ? (
                     userInitial
                   ) : (
                     <User className="size-4" />

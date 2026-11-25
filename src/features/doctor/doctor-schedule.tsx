@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { motion } from "motion/react";
 import {
   ArrowRight,
   CalendarPlus,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import { syncAppointmentToGoogle } from "@/components/shared/clinic-big-calendar";
 import { DashboardCalendarSection } from "@/components/shared/dashboard-calendar-section";
+import { DashboardMotionRoot, DASHBOARD_EASE } from "@/components/shared/dashboard-motion";
 import { HistoryLink } from "@/components/shared/history-link";
 import { ScheduleCheckupDialog } from "@/components/shared/schedule-checkup-dialog";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
@@ -95,9 +97,18 @@ export function DoctorSchedule() {
   const selectedAlert = selectedAppt
     ? data?.alertsByEmail[selectedAppt.email.toLowerCase()]
     : undefined;
+  const selectedPatientId = selectedAppt
+    ? data?.patientIdsByEmail[selectedAppt.email.toLowerCase()] ?? `guest-${selectedAppt.id}`
+    : "";
 
   return (
-    <div className="w-full space-y-6">
+    <DashboardMotionRoot>
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, ease: DASHBOARD_EASE }}
+      className="w-full space-y-6"
+    >
       <header className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="eyebrow">{copy.portalTitle}</p>
@@ -268,7 +279,8 @@ export function DoctorSchedule() {
                   </Button>
 
                   <Link
-                    href={`/doctor/patients/${encodeURIComponent(appt.email)}`}
+                    href={`/doctor/patients?patientId=${encodeURIComponent(selectedPatientId)}`}
+                    prefetch
                     className={buttonVariants({
                       variant: "accent",
                       size: "sm",
@@ -306,7 +318,8 @@ export function DoctorSchedule() {
           }}
         />
       )}
-    </div>
+    </motion.div>
+    </DashboardMotionRoot>
   );
 }
 

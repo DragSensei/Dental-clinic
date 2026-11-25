@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { motion } from "motion/react";
 import {
   Calendar,
   Check,
@@ -14,6 +15,7 @@ import {
   Stethoscope,
   Trash2,
 } from "lucide-react";
+import { DASHBOARD_EASE } from "@/components/shared/dashboard-motion";
 import {
   type Appointment,
   type Service,
@@ -36,7 +38,7 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 
 export type DoctorCareSectionProps = {
-  patientEmail: string;
+  patientId: string;
   appointments: readonly Appointment[];
   careSummaries: readonly VisitCareSummary[];
   services: readonly Service[];
@@ -79,7 +81,7 @@ function isTimeString(value: string): boolean {
 }
 
 export function DoctorCareSection({
-  patientEmail,
+  patientId,
   appointments,
   careSummaries,
   services,
@@ -287,7 +289,7 @@ export function DoctorCareSection({
     setIsSubmitting(true);
     try {
       const response = await fetch(
-        `/api/doctor/patients/${encodeURIComponent(patientEmail)}/care`,
+        `/api/doctor/patients/care?patientId=${encodeURIComponent(patientId)}`,
         {
           method: "POST",
           credentials: "include",
@@ -323,7 +325,12 @@ export function DoctorCareSection({
   };
 
   return (
-    <div className="space-y-6">
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22, ease: DASHBOARD_EASE }}
+      className="space-y-6"
+    >
       <Card className="border-border bg-card shadow-xs">
         <CardHeader className="border-b border-border pb-4">
           <div className="flex items-start gap-3">
@@ -337,7 +344,7 @@ export function DoctorCareSection({
           </div>
         </CardHeader>
 
-        <CardContent className="pt-6">
+        <CardContent>
           {eligibleAppointments.length === 0 ? (
             <Alert className="rounded-xl border-border bg-muted/40 p-4">
               <Info className="size-5 text-brand-primary" aria-hidden="true" />
@@ -802,6 +809,6 @@ export function DoctorCareSection({
           </div>
         )}
       </div>
-    </div>
+    </motion.div>
   );
 }

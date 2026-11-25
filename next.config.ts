@@ -8,9 +8,13 @@ const nextConfig: NextConfig = {
     "*.dental-preview-1.synapsystech.com",
   ],
   cacheComponents: true,
-  partialPrefetching: true,
+  partialPrefetching: false,
   experimental: {
     agentUpgrade: "security",
+    staleTimes: {
+      dynamic: 30,
+      static: 180,
+    },
   },
   turbopack: {
     rules: {

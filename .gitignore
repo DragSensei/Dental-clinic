@@ -45,6 +45,7 @@ next-env.d.ts
 
 # generated
 /src/generated/
+/.local-uploads/
 
 # keep the documented env template
 !.env.example

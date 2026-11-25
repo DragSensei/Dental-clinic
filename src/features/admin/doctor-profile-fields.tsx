@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { DOCTOR_IMAGE_PRESETS } from "@/data/mock/catalog";
+import { ImageUploadCropper } from "@/components/shared/image-upload-cropper";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,10 +34,16 @@ export function DoctorProfileFields({
   value,
   onChange,
   compact = false,
+  previewName,
+  previewSpecialty,
+  previewBio,
 }: {
   value: DoctorProfileFieldsValue;
   onChange: (next: DoctorProfileFieldsValue) => void;
   compact?: boolean;
+  previewName?: string;
+  previewSpecialty?: string;
+  previewBio?: string;
 }) {
   const { locale, t } = useI18n();
   const labels = t.admin.doctors;
@@ -51,6 +58,21 @@ export function DoctorProfileFields({
         <h3 className="text-sm font-semibold text-foreground">{labels.profileFieldsHeading}</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">{labels.profileFieldsHint}</p>
       </div>
+
+      <ImageUploadCropper
+        value={value.image}
+        onChange={(nextUrl) => patch("image", nextUrl)}
+        folder="doctors"
+        aspect={1}
+        maxDimension={800}
+        maxBytes={250 * 1024}
+        label={labels.portraitUrl}
+        hint={labels.portraitUploadHint}
+        previewName={previewName}
+        previewSpecialty={previewSpecialty}
+        previewBio={previewBio}
+        previewBadge={value.experienceBadge}
+      />
 
       <div className="space-y-2">
         <span className="block text-xs font-medium text-muted-foreground">
@@ -85,17 +107,6 @@ export function DoctorProfileFields({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="grid min-w-0 gap-1.5">
-          <Label htmlFor="doctor-portrait-url">{labels.portraitUrl}</Label>
-          <Input
-            id="doctor-portrait-url"
-            maxLength={1000}
-            value={value.image}
-            onChange={(e) => patch("image", e.target.value)}
-            placeholder="/images/demo/doctor.jpg"
-          />
-        </div>
-
-        <div className="grid min-w-0 gap-1.5">
           <Label htmlFor="doctor-experience-badge">{labels.experienceBadge}</Label>
           <Input
             id="doctor-experience-badge"
@@ -103,6 +114,17 @@ export function DoctorProfileFields({
             value={value.experienceBadge}
             onChange={(e) => patch("experienceBadge", e.target.value)}
             placeholder="10 yrs exp"
+          />
+        </div>
+
+        <div className="grid min-w-0 gap-1.5">
+          <Label htmlFor="doctor-languages">{labels.languages}</Label>
+          <Input
+            id="doctor-languages"
+            maxLength={200}
+            value={value.languages}
+            onChange={(e) => patch("languages", e.target.value)}
+            placeholder="Arabic, English"
           />
         </div>
       </div>
@@ -129,17 +151,6 @@ export function DoctorProfileFields({
             placeholder="10 years experience · Implant specialist"
           />
         </div>
-      </div>
-
-      <div className="grid min-w-0 gap-1.5">
-        <Label htmlFor="doctor-languages">{labels.languages}</Label>
-        <Input
-          id="doctor-languages"
-          maxLength={200}
-          value={value.languages}
-          onChange={(e) => patch("languages", e.target.value)}
-          placeholder="Arabic, English"
-        />
       </div>
 
       <div className="grid min-w-0 gap-1.5">

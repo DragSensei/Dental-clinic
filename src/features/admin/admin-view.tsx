@@ -47,7 +47,18 @@ export function AdminView({ view, id }: { view: View; id?: string }) {
     case "accounts": return <Accounts/>;
     case "account-create": return <AccountCreator/>;
     case "doctors": return <Accounts initialRole="doctor"/>;
-    case "doctor": return <DoctorEditor id={id ?? ""} doctors={doctors} services={services} save={(doctor) => clinic.updateDoctor(doctor)}/>;
+    case "doctor":
+      return (
+        <DoctorEditor
+          id={id ?? ""}
+          doctors={doctors}
+          accounts={clinic.accounts}
+          services={services}
+          save={(doctor) => clinic.updateDoctor(doctor)}
+          saveAccount={(accountId, input) => clinic.updateAccount(accountId, input)}
+          hydrateAccounts={clinic.hydrateAccounts}
+        />
+      );
     case "services": return <Services services={services} doctors={doctors}/>;
     case "service-create": return <ServiceCreator save={(service) => clinic.createService(service)}/>;
     case "service": return <ServiceEditor id={id ?? ""} services={services} doctors={doctors} save={(service) => clinic.updateService(service)}/>;
@@ -82,7 +93,7 @@ export function DoctorFallback() {
         <Skeleton className="h-9 w-64" />
         <Skeleton className="h-4 w-80 max-w-full" />
       </div>
-      <Skeleton className="h-[28rem] max-w-2xl rounded-2xl border border-border" />
+      <Skeleton className="h-[28rem] rounded-2xl border border-border" />
     </div>
   );
 }
@@ -96,7 +107,7 @@ export function ServiceFallback() {
         <Skeleton className="h-9 w-64" />
         <Skeleton className="h-4 w-80 max-w-full" />
       </div>
-      <Skeleton className="h-72 max-w-2xl rounded-2xl border border-border" />
+      <Skeleton className="h-72 rounded-2xl border border-border" />
     </div>
   );
 }

@@ -2,7 +2,7 @@ import prisma from "@/lib/prisma";
 import { assertDoctorPatientRelation } from "@/lib/authz";
 import { ClinicError, ClinicForbiddenError } from "@/lib/clinic-errors";
 import { fdiToothLabels } from "@/data/mock/catalog";
-import { loadPatientAlertsByEmail } from "@/server/clinic-db/shared";
+import { loadPatientAlertsByEmail, loadPatientIdsByEmail } from "@/server/clinic-db/shared";
 import { getTreatmentPlan } from "@/server/clinic-db/patient-portal";
 
 // 10. Doctor Clinical & Schedule Workflows
@@ -39,7 +39,21 @@ export async function getDoctorOverviewData(
     orderBy: [{ date: "asc" }, { time: "asc" }],
   });
 
-  const alertsByEmail = await loadPatientAlertsByEmail(appointments.map((a) => a.email));
+  const guestFallbackMap = new Map<string, string>();
+  for (const appt of appointments) {
+    const emailKey = appt.email.trim().toLowerCase();
+    if (emailKey && !guestFallbackMap.has(emailKey)) {
+      guestFallbackMap.set(emailKey, appt.id);
+    }
+  }
+
+  const [alertsByEmail, patientIdsByEmail] = await Promise.all([
+    loadPatientAlertsByEmail(appointments.map((a) => a.email)),
+    loadPatientIdsByEmail(
+      appointments.map((a) => a.email),
+      guestFallbackMap
+    ),
+  ]);
 
   return {
     doctor,
@@ -51,6 +65,7 @@ export async function getDoctorOverviewData(
     })),
     appointments,
     alertsByEmail,
+    patientIdsByEmail,
   };
 }
 
@@ -84,6 +99,8 @@ export async function getDoctorPatientChart(doctorId: string, patientEmail: stri
   const latestAppointment = appointments[0];
   const patient = {
     id: patientUser?.id,
+    patientId:
+      patientUser?.id ?? (latestAppointment ? `guest-${latestAppointment.id}` : undefined),
     email: normalizedEmail,
     name: patientUser?.name ?? latestAppointment?.patientName ?? normalizedEmail,
     phone: patientUser?.phone ?? intakeForm?.phone ?? latestAppointment?.phone ?? "",

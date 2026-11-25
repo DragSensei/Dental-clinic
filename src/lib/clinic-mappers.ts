@@ -185,6 +185,7 @@ export function fromServiceInput(body: {
 
 export function toDoctorDTO(row: {
   id: string;
+  userId?: string | null;
   name: string;
   specialty: string;
   bio: string;
@@ -212,6 +213,7 @@ export function toDoctorDTO(row: {
 
   return {
     id: row.id,
+    ...(row.userId ? { userId: row.userId } : {}),
     name: row.name,
     specialty: row.specialty,
     bio: row.bio,
@@ -251,11 +253,23 @@ export function toIntakeDTO(row: {
   conditions: string[];
   allergies: string[];
   medications?: string | null;
+  receptionistNotes?: string | null;
+  receptionConfirmed?: boolean | null;
+  receptionConfirmedAt?: Date | string | null;
+  receptionConfirmedByName?: string | null;
+  lastUpdatedByRole?: string | null;
+  lastUpdatedByName?: string | null;
   consentSigned: boolean;
   signatureDataUrl?: string | null;
   signedByName?: string | null;
   updatedAt?: Date | string | null;
 }): PatientIntakeForm {
+  const lastUpdatedByRole =
+    row.lastUpdatedByRole === "patient" ||
+    row.lastUpdatedByRole === "receptionist" ||
+    row.lastUpdatedByRole === "admin"
+      ? row.lastUpdatedByRole
+      : undefined;
   return {
     patientEmail: row.patientEmail,
     phone: row.phone,
@@ -271,6 +285,16 @@ export function toIntakeDTO(row: {
     conditions: row.conditions ?? [],
     allergies: row.allergies ?? [],
     medications: row.medications ?? "",
+    ...(row.receptionistNotes ? { receptionistNotes: row.receptionistNotes } : {}),
+    receptionConfirmed: Boolean(row.receptionConfirmed),
+    ...(row.receptionConfirmedAt
+      ? { receptionConfirmedAt: toIsoOrUndefined(row.receptionConfirmedAt) }
+      : {}),
+    ...(row.receptionConfirmedByName
+      ? { receptionConfirmedByName: row.receptionConfirmedByName }
+      : {}),
+    ...(lastUpdatedByRole ? { lastUpdatedByRole } : {}),
+    ...(row.lastUpdatedByName ? { lastUpdatedByName: row.lastUpdatedByName } : {}),
     consentSigned: row.consentSigned,
     signatureDataUrl: row.signatureDataUrl ?? undefined,
     signedByName: row.signedByName ?? undefined,
@@ -566,8 +590,10 @@ export function toAccountDTO(user: {
   phone?: string | null;
   role: string;
   status: string;
+  allowMedicalHistoryEdit?: boolean | null;
   createdAt: Date | string;
   doctorProfile?: {
+    id?: string;
     specialty?: string | null;
     bio?: string | null;
     image?: string | null;
@@ -581,11 +607,15 @@ export function toAccountDTO(user: {
 }): Account {
   return {
     id: user.id,
+    ...(user.doctorProfile?.id ? { doctorId: user.doctorProfile.id } : {}),
     name: user.name,
     email: user.email,
     phone: user.phone ?? "",
     role: user.role as Account["role"],
     status: user.status as Account["status"],
+    ...(user.allowMedicalHistoryEdit !== undefined && user.allowMedicalHistoryEdit !== null
+      ? { allowMedicalHistoryEdit: Boolean(user.allowMedicalHistoryEdit) }
+      : {}),
     specialty: user.doctorProfile?.specialty ?? undefined,
     bio: user.doctorProfile?.bio ?? undefined,
     ...(user.doctorProfile?.image ? { image: user.doctorProfile.image } : {}),

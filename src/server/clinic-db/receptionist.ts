@@ -2,7 +2,12 @@ import prisma from "@/lib/prisma";
 import { clinicInstant } from "@/lib/clinic-time";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 import { ClinicError } from "@/lib/clinic-errors";
-import { loadPatientAlertsByEmail } from "@/server/clinic-db/shared";
+import { getClinicSettings } from "@/server/clinic-db/catalog";
+import {
+  loadPatientAlertsByEmail,
+  loadPatientIdsByEmail,
+  resolvePatientEmailFromId,
+} from "@/server/clinic-db/shared";
 
 // 11. Receptionist Front-Desk & Billing Workflows
 export async function getReceptionistAppointments(filter?: {
@@ -32,9 +37,23 @@ export async function getReceptionistAppointments(filter?: {
     orderBy: [{ date: "asc" }, { time: "asc" }],
   });
 
-  const alertsByEmail = await loadPatientAlertsByEmail(appointments.map((a) => a.email));
+  const guestFallbackMap = new Map<string, string>();
+  for (const appt of appointments) {
+    const emailKey = appt.email.trim().toLowerCase();
+    if (emailKey && !guestFallbackMap.has(emailKey)) {
+      guestFallbackMap.set(emailKey, appt.id);
+    }
+  }
 
-  return { appointments, alertsByEmail };
+  const [alertsByEmail, patientIdsByEmail] = await Promise.all([
+    loadPatientAlertsByEmail(appointments.map((a) => a.email)),
+    loadPatientIdsByEmail(
+      appointments.map((a) => a.email),
+      guestFallbackMap
+    ),
+  ]);
+
+  return { appointments, alertsByEmail, patientIdsByEmail };
 }
 
 export async function getReceptionistAppointmentById(appointmentId: string) {
@@ -46,21 +65,221 @@ export async function getReceptionistAppointmentById(appointmentId: string) {
     throw new ClinicError("appointment_not_found");
   }
 
-  const [alertsByEmail, invoices] = await Promise.all([
-    loadPatientAlertsByEmail([appointment.email]),
-    prisma.patientInvoice.findMany({
-      where: { appointmentId },
-      include: { doctor: true, items: true },
-      take: 20,
-      orderBy: [{ issuedDate: "desc" }, { createdAt: "desc" }],
-    }),
-  ]);
+  const normalizedEmail = appointment.email.trim().toLowerCase();
+  const [alertsByEmail, patientIdsByEmail, invoices, intakeForm, patientUser, settings] =
+    await Promise.all([
+      loadPatientAlertsByEmail([appointment.email]),
+      loadPatientIdsByEmail(
+        [appointment.email],
+        new Map([[normalizedEmail, appointment.id]])
+      ),
+      prisma.patientInvoice.findMany({
+        where: { appointmentId },
+        include: { doctor: true, items: true },
+        take: 20,
+        orderBy: [{ issuedDate: "desc" }, { createdAt: "desc" }],
+      }),
+      prisma.patientIntakeForm.findUnique({
+        where: { patientEmail: normalizedEmail },
+      }),
+      prisma.user.findUnique({
+        where: { email: normalizedEmail },
+        select: { id: true },
+      }),
+      getClinicSettings(),
+    ]);
 
   return {
     appointment,
-    alert: alertsByEmail[appointment.email.trim().toLowerCase()],
+    alert: alertsByEmail[normalizedEmail],
+    patientId: patientIdsByEmail[normalizedEmail] ?? `guest-${appointment.id}`,
     invoices,
+    intakeForm,
+    hasAccount: Boolean(patientUser),
+    insuranceSectionEnabled: settings.insuranceSectionEnabled,
   };
+}
+
+export async function getReceptionistPatientIntake(target: {
+  patientId?: string;
+  appointmentId?: string;
+}) {
+  let patientEmail = "";
+  let apptMeta: { id: string; patientName: string; phone: string } | null = null;
+
+  if (target.appointmentId) {
+    const appt = await prisma.appointment.findUnique({
+      where: { id: target.appointmentId },
+      select: { id: true, email: true, patientName: true, phone: true },
+    });
+    if (!appt) {
+      throw new ClinicError("appointment_not_found");
+    }
+    patientEmail = appt.email.trim().toLowerCase();
+    apptMeta = { id: appt.id, patientName: appt.patientName, phone: appt.phone };
+  } else if (target.patientId) {
+    patientEmail = await resolvePatientEmailFromId(target.patientId);
+    if (target.patientId.startsWith("guest-")) {
+      const apptId = target.patientId.slice(6);
+      const appt = await prisma.appointment.findUnique({
+        where: { id: apptId },
+        select: { id: true, patientName: true, phone: true },
+      });
+      if (appt) {
+        apptMeta = { id: appt.id, patientName: appt.patientName, phone: appt.phone };
+      }
+    }
+  } else {
+    throw new ClinicError("invalid_reference");
+  }
+
+  const [patientUser, intakeForm, settings] = await Promise.all([
+    prisma.user.findUnique({
+      where: { email: patientEmail },
+      select: { id: true, name: true, phone: true, allowMedicalHistoryEdit: true },
+    }),
+    prisma.patientIntakeForm.findUnique({
+      where: { patientEmail },
+    }),
+    getClinicSettings(),
+  ]);
+
+  const resolvedPatientId =
+    patientUser?.id ??
+    target.patientId ??
+    (apptMeta ? `guest-${apptMeta.id}` : "");
+
+  return {
+    patientId: resolvedPatientId,
+    patientName: patientUser?.name ?? apptMeta?.patientName ?? patientEmail,
+    patientPhone: patientUser?.phone ?? apptMeta?.phone ?? "",
+    hasAccount: Boolean(patientUser),
+    allowMedicalHistoryEdit: Boolean(patientUser?.allowMedicalHistoryEdit),
+    insuranceSectionEnabled: settings.insuranceSectionEnabled,
+    intakeForm,
+  };
+}
+
+export async function upsertReceptionistPatientIntake(input: {
+  patientId?: string;
+  appointmentId?: string;
+  phone?: string;
+  emergencyContact?: string;
+  noChangesVerified?: boolean;
+  insuranceEnabled?: boolean;
+  insuranceProvider?: string;
+  insuranceMemberId?: string;
+  conditions: string[];
+  allergies: string[];
+  medications?: string;
+  receptionistNotes?: string;
+  confirmStatus: "pending" | "confirmed";
+  actorRole: "receptionist" | "admin";
+  actorName: string;
+}) {
+  let patientEmail = "";
+  if (input.appointmentId) {
+    const appt = await prisma.appointment.findUnique({
+      where: { id: input.appointmentId },
+      select: { email: true },
+    });
+    if (!appt) {
+      throw new ClinicError("appointment_not_found");
+    }
+    patientEmail = appt.email.trim().toLowerCase();
+  } else if (input.patientId) {
+    patientEmail = await resolvePatientEmailFromId(input.patientId);
+  } else {
+    throw new ClinicError("invalid_reference");
+  }
+
+  return await prisma.$transaction(async (tx) => {
+    const [patientUser, existing, settingsRow] = await Promise.all([
+      tx.user.findUnique({
+        where: { email: patientEmail },
+        select: { id: true, phone: true },
+      }),
+      tx.patientIntakeForm.findUnique({
+        where: { patientEmail },
+      }),
+      tx.clinicSettings.findUnique({
+        where: { id: "default" },
+        select: { insuranceSectionEnabled: true },
+      }),
+    ]);
+
+    if (!patientUser) {
+      throw new ClinicError("invalid_reference");
+    }
+
+    const insuranceSectionEnabled = settingsRow?.insuranceSectionEnabled ?? true;
+    const isConfirmed = input.confirmStatus === "confirmed";
+    const resolvedPhone =
+      input.phone?.trim() || existing?.phone || patientUser.phone || "";
+    const resolvedEmergency =
+      input.emergencyContact?.trim() || existing?.emergencyContact || "";
+
+    const insuranceUpdate = insuranceSectionEnabled
+      ? {
+          insuranceEnabled: Boolean(
+            input.insuranceEnabled ?? existing?.insuranceEnabled ?? false
+          ),
+          insuranceProvider:
+            (input.insuranceEnabled ?? existing?.insuranceEnabled)
+              ? input.insuranceProvider?.trim() || null
+              : null,
+          insuranceMemberId:
+            (input.insuranceEnabled ?? existing?.insuranceEnabled)
+              ? input.insuranceMemberId?.trim() || null
+              : null,
+        }
+      : {};
+
+    const insuranceCreate = insuranceSectionEnabled
+      ? {
+          insuranceEnabled: Boolean(input.insuranceEnabled ?? false),
+          insuranceProvider: input.insuranceEnabled
+            ? input.insuranceProvider?.trim() || null
+            : null,
+          insuranceMemberId: input.insuranceEnabled
+            ? input.insuranceMemberId?.trim() || null
+            : null,
+        }
+      : {
+          insuranceEnabled: false,
+          insuranceProvider: null,
+          insuranceMemberId: null,
+        };
+
+    const sharedFields = {
+      phone: resolvedPhone,
+      emergencyContact: resolvedEmergency,
+      noChangesVerified: input.noChangesVerified ?? false,
+      conditions: input.conditions,
+      allergies: input.allergies,
+      medications: input.medications?.trim() || "",
+      receptionistNotes: input.receptionistNotes?.trim() || null,
+      receptionConfirmed: isConfirmed,
+      receptionConfirmedAt: isConfirmed ? new Date() : null,
+      receptionConfirmedByName: isConfirmed ? input.actorName : null,
+      lastUpdatedByRole: input.actorRole,
+      lastUpdatedByName: input.actorName,
+    };
+
+    return await tx.patientIntakeForm.upsert({
+      where: { patientEmail },
+      update: {
+        ...sharedFields,
+        ...insuranceUpdate,
+      },
+      create: {
+        patientEmail,
+        ...sharedFields,
+        ...insuranceCreate,
+        consentSigned: false,
+      },
+    });
+  });
 }
 
 export async function getReceptionistPatients(query?: string) {
@@ -94,7 +313,7 @@ export async function getReceptionistPatients(query?: string) {
             ],
           }
         : undefined,
-      select: { email: true, patientName: true, phone: true },
+      select: { id: true, email: true, patientName: true, phone: true },
       take: 200,
       orderBy: [{ date: "desc" }, { time: "desc" }],
     }),
@@ -102,13 +321,14 @@ export async function getReceptionistPatients(query?: string) {
 
   const directoryMap = new Map<
     string,
-    { id?: string; email: string; name: string; phone: string; hasAccount: boolean }
+    { id?: string; patientId: string; email: string; name: string; phone: string; hasAccount: boolean }
   >();
 
   for (const user of users) {
     const email = user.email.trim().toLowerCase();
     directoryMap.set(email, {
       id: user.id,
+      patientId: user.id,
       email,
       name: user.name,
       phone: user.phone ?? "",
@@ -120,6 +340,7 @@ export async function getReceptionistPatients(query?: string) {
     const email = appt.email.trim().toLowerCase();
     if (!directoryMap.has(email)) {
       directoryMap.set(email, {
+        patientId: `guest-${appt.id}`,
         email,
         name: appt.patientName,
         phone: appt.phone,
