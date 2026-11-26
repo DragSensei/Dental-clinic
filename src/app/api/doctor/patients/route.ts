@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { HttpError, requireDoctorRecord, requireRole } from "@/lib/authz";
+import { requireDoctorRecord, requireRole } from "@/lib/authz";
 import { getDoctorPatientChart } from "@/lib/clinic-db";
 import {
   toAppointmentDTO,
@@ -7,7 +7,8 @@ import {
   toIntakeDTO,
   toTreatmentPlanDTO,
 } from "@/lib/clinic-mappers";
-import { toErrorResponse } from "@/lib/http";
+import { patientIdQuerySchema } from "@/lib/clinic-schemas";
+import { getSearchParams, toErrorResponse } from "@/lib/http";
 import { resolvePatientEmailFromId } from "@/server/clinic-db/shared";
 
 export async function GET(request: NextRequest) {
@@ -15,14 +16,12 @@ export async function GET(request: NextRequest) {
     // Require doctor role and profile before loading patient chart.
     const user = await requireRole(request, ["doctor"]);
     const doctor = await requireDoctorRecord(user);
-    const searchParams =
-      request.nextUrl?.searchParams ?? new URL(request.url).searchParams;
-    const rawPatientId = searchParams.get("patientId")?.trim() ?? "";
-    if (!rawPatientId) {
-      throw new HttpError(400, "invalid_input");
-    }
+    const searchParams = getSearchParams(request);
+    const { patientId } = patientIdQuerySchema.parse({
+      patientId: searchParams.get("patientId") ?? "",
+    });
 
-    const patientEmail = await resolvePatientEmailFromId(rawPatientId);
+    const patientEmail = await resolvePatientEmailFromId(patientId);
     const chart = await getDoctorPatientChart(doctor.id, patientEmail);
 
     return NextResponse.json({

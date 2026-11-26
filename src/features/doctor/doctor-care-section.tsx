@@ -25,6 +25,8 @@ import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
+import { ClinicError } from "@/lib/clinic-errors";
+import { apiJson } from "@/lib/client-api";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -288,12 +290,10 @@ export function DoctorCareSection({
 
     setIsSubmitting(true);
     try {
-      const response = await fetch(
+      await apiJson(
         `/api/doctor/patients/care?patientId=${encodeURIComponent(patientId)}`,
         {
           method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             appointmentId: effectiveAppointmentId,
             whatWasDone: trimmedWhatWasDone,
@@ -303,22 +303,15 @@ export function DoctorCareSection({
         }
       );
 
-      const payload = (await response.json().catch(() => ({}))) as {
-        error?: string;
-      };
-
-      if (!response.ok) {
-        setErrorMessage(resolveApiError(payload.error));
-        return;
-      }
-
       setWhatWasDone("");
       setInstructionRows([]);
       setPrescriptionRows([]);
       await onSaved();
       setSavedNotice(true);
-    } catch {
-      setErrorMessage(t.doctor.care.saveError);
+    } catch (err) {
+      setErrorMessage(
+        resolveApiError(err instanceof ClinicError ? err.code : undefined)
+      );
     } finally {
       setIsSubmitting(false);
     }

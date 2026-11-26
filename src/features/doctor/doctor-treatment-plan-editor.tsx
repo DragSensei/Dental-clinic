@@ -12,12 +12,14 @@ import {
   ChevronUp,
   ChevronsDownUp,
   ChevronsUpDown,
-  CircleX,
   Clock,
   Plus,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
+import { apiJson } from "@/lib/client-api";
+import { ClinicError } from "@/lib/clinic-errors";
+import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { DASHBOARD_EASE } from "@/components/shared/dashboard-motion";
 import {
   fdiToothLabels,
@@ -355,33 +357,16 @@ function DoctorTreatmentPlanForm({
     setSuccessMessage(null);
 
     try {
-      const res = await fetch(
+      const body = await apiJson<{
+        treatmentPlan?: TreatmentPlan;
+        approvalReset?: boolean;
+      }>(
         `/api/doctor/patients/treatment-plan?patientId=${encodeURIComponent(patientId)}`,
         {
           method: "PUT",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ phases: validatedPhases }),
         }
       );
-
-      const body = (await res.json().catch(() => ({}))) as {
-        treatmentPlan?: TreatmentPlan;
-        approvalReset?: boolean;
-        error?: string;
-      };
-
-      if (!res.ok) {
-        if (res.status === 409 && body.error === "phase_invoiced") {
-          setErrorMessage(t.doctor.chart.phaseInvoicedError);
-        } else if (body.error && body.error in t.errors) {
-          setErrorMessage(t.errors[body.error as keyof typeof t.errors]);
-        } else {
-          setErrorMessage(t.doctor.chart.savePlanFailed);
-        }
-        setConfirmOpen(false);
-        return;
-      }
 
       if (body.treatmentPlan) {
         onSaved(body.treatmentPlan);
@@ -390,8 +375,18 @@ function DoctorTreatmentPlanForm({
       setSuccessMessage(
         body.approvalReset ? t.doctor.chart.approvalResetNotice : t.doctor.chart.saved
       );
-    } catch {
-      setErrorMessage(t.doctor.chart.savePlanFailed);
+    } catch (err) {
+      if (err instanceof ClinicError) {
+        if (err.code === "phase_invoiced") {
+          setErrorMessage(t.doctor.chart.phaseInvoicedError);
+        } else if (err.code in t.errors) {
+          setErrorMessage(t.errors[err.code as keyof typeof t.errors]);
+        } else {
+          setErrorMessage(t.doctor.chart.savePlanFailed);
+        }
+      } else {
+        setErrorMessage(t.doctor.chart.savePlanFailed);
+      }
       setConfirmOpen(false);
     } finally {
       setIsSaving(false);
@@ -533,8 +528,9 @@ function DoctorTreatmentPlanForm({
                       isExpanded && "border-b border-border/70 pb-3"
                     )}
                   >
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
                       aria-expanded={isExpanded}
                       aria-label={
                         isExpanded
@@ -542,7 +538,7 @@ function DoctorTreatmentPlanForm({
                           : t.doctor.chart.expandPhaseAria
                       }
                       onClick={() => togglePhaseExpanded(phase.clientKey)}
-                      className="flex min-h-11 flex-1 flex-wrap items-center gap-2 rounded-lg px-1.5 py-1 text-start outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background cursor-pointer"
+                      className="flex h-auto min-h-11 min-w-0 flex-1 flex-wrap items-center justify-start gap-2 rounded-lg px-1.5 py-1 text-start font-normal whitespace-normal hover:bg-muted/40"
                     >
                       <Badge variant="info" className="text-xs font-semibold">
                         {interpolate(t.doctor.chart.phaseNumberTitle, { order: phase.order })}
@@ -599,7 +595,7 @@ function DoctorTreatmentPlanForm({
                           className="ms-auto size-4 shrink-0 text-muted-foreground"
                         />
                       )}
-                    </button>
+                    </Button>
 
                     <div className="flex flex-wrap items-center gap-1.5">
                       {canReorder ? (
@@ -836,13 +832,12 @@ function DoctorTreatmentPlanForm({
         </div>
 
         {errorMessage && (
-          <Alert variant="destructive">
-            <CircleX aria-hidden="true" className="size-4" />
-            <AlertTitle>{t.doctor.chart.loadErrorTitle}</AlertTitle>
-            <AlertDescription className="text-xs sm:text-sm">
-              {errorMessage}
-            </AlertDescription>
-          </Alert>
+          <AlertErrorWithEverything
+            title={t.doctor.chart.loadErrorTitle}
+            description={errorMessage}
+            dismissLabel={t.doctor.chart.dismiss}
+            onDismiss={() => setErrorMessage(null)}
+          />
         )}
 
         {successMessage && (

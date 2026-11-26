@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireDoctorRecord, requireRole } from "@/lib/authz";
 import { transitionAppointmentStatus } from "@/lib/clinic-db";
 import { toAppointmentDTO } from "@/lib/clinic-mappers";
-import { doctorStatusTransitionSchema } from "@/lib/clinic-schemas";
+import { doctorStatusTransitionSchema, idParamSchema } from "@/lib/clinic-schemas";
 import { readJsonBody, toErrorResponse } from "@/lib/http";
 
 export async function PATCH(
@@ -12,7 +12,8 @@ export async function PATCH(
   try {
     const user = await requireRole(request, ["doctor"]);
     const doctor = await requireDoctorRecord(user);
-    const { id } = await context.params;
+    const { id: rawId } = await context.params;
+    const id = idParamSchema.parse(rawId);
     const body = await readJsonBody(request);
     const parsed = doctorStatusTransitionSchema.parse(body);
 
