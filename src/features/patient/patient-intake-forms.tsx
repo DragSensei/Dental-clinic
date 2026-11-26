@@ -29,6 +29,8 @@ import {
   NO_KNOWN_ALLERGIES,
 } from "@/lib/intake-constants";
 import { PatientFilesManager } from "@/components/shared/patient-files-manager";
+import { apiJson } from "@/lib/client-api";
+import { ClinicError } from "@/lib/clinic-errors";
 import { cn } from "@/lib/utils";
 
 import {
@@ -146,12 +148,9 @@ export function PatientIntakeForms() {
     async (hydrateFields: boolean) => {
       if (!signedInEmail) return;
       try {
-        const res = await fetch("/api/patient/intake", {
+        const data = await apiJson<IntakeApiResponse>("/api/patient/intake", {
           cache: "no-store",
-          credentials: "include",
         });
-        if (!res.ok) return;
-        const data = (await res.json()) as IntakeApiResponse;
         applyServerPayload(data, hydrateFields);
       } catch {
         // Keep fallback state if network request fails
@@ -165,13 +164,10 @@ export function PatientIntakeForms() {
   useEffect(() => {
     if (!signedInEmail) return;
     let active = true;
-    fetch("/api/patient/intake", {
+    apiJson<IntakeApiResponse>("/api/patient/intake", {
       cache: "no-store",
-      credentials: "include",
     })
-      .then(async (res) => {
-        if (!active || !res.ok) return;
-        const data = (await res.json()) as IntakeApiResponse;
+      .then((data) => {
         if (!active) return;
         applyServerPayload(data, true);
       })
@@ -244,30 +240,20 @@ export function PatientIntakeForms() {
         signedByName: patientDisplayName,
       };
 
-      const res = await fetch("/api/patient/intake", {
+      const data = await apiJson<IntakeApiResponse>("/api/patient/intake", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify(payload),
       });
 
-      const data = (await res.json().catch(() => ({}))) as IntakeApiResponse;
-
-      if (res.status === 403 && data.error === "medical_history_locked") {
-        setCanEdit(false);
-        setValidationError(t.errors.medical_history_locked);
-        return;
-      }
-
-      if (!res.ok) {
-        setValidationError(t.patient.intake.saveFailedError);
-        return;
-      }
-
       applyServerPayload(data, true);
       setSaveSuccess(true);
-    } catch {
-      setValidationError(t.patient.intake.saveFailedError);
+    } catch (err) {
+      if (err instanceof ClinicError && err.code === "medical_history_locked") {
+        setCanEdit(false);
+        setValidationError(t.errors.medical_history_locked);
+      } else {
+        setValidationError(t.patient.intake.saveFailedError);
+      }
     } finally {
       setIsSaving(false);
     }

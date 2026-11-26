@@ -1,14 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTreatmentPlan, approveTreatmentPlan } from "@/lib/clinic-db";
 import { requireSession, resolvePatientEmail, isStaff, HttpError } from "@/lib/authz";
-import { readJsonBody, SIGNATURE_MAX_BODY_BYTES, toErrorResponse } from "@/lib/http";
+import {
+  getSearchParams,
+  readJsonBody,
+  SIGNATURE_MAX_BODY_BYTES,
+  toErrorResponse,
+} from "@/lib/http";
 import { approveTreatmentPlanSchema } from "@/lib/clinic-schemas";
 import { toTreatmentPlanDTO } from "@/lib/clinic-mappers";
 
 export async function GET(request: Request | NextRequest) {
   try {
     const user = await requireSession(request);
-    const { searchParams } = new URL(request.url);
+    const searchParams = getSearchParams(request);
     const email = resolvePatientEmail(user, searchParams.get("email"));
 
     const treatmentPlan = await getTreatmentPlan(email);

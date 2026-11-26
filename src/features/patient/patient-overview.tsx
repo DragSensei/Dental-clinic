@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Clock,
   ArrowRight,
-  AlertTriangle,
   Stethoscope,
   CreditCard,
   FileCheck2,
@@ -19,17 +18,18 @@ import {
   ShieldCheck,
   ChevronRight,
   ExternalLink,
-  Ban,
 } from "lucide-react";
 import { useSession } from "@/data/use-session";
 import { hydrateAppointments, hydratePatientData } from "@/data/clinic-repository";
 import { useClinic } from "@/data/use-clinic";
-import { interpolate } from "@/i18n/format";
+import { formatEgp, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { findNextActivePatientAppointment } from "@/lib/clinic-view-filters";
 import { ClinicError } from "@/data/clinic-repository";
+import { apiJson } from "@/lib/client-api";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
+import { CancelAppointmentDialog } from "@/components/shared/cancel-appointment-dialog";
 import { HistoryLink } from "@/components/shared/history-link";
 import { PatientGoogleCalendarBanner } from "./patient-google-banner";
 
@@ -40,16 +40,6 @@ import { Progress } from "@/components/ui/progress";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { HoldButton } from "@/components/ui/hold-button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 
 const BOOKING_TOAST_DURATION_MS = 6000;
 
@@ -180,10 +170,12 @@ function PatientOverviewContent() {
     setCalendarError("");
     setSyncingCalendar(true);
     try {
-      const res = await fetch("/api/google/calendar", {
+      const data = await apiJson<{
+        synced?: boolean;
+        eventId?: string | null;
+        templateUrl?: string;
+      }>("/api/google/calendar", {
         method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           appointmentId: nextAppointment.id,
           title: `Dental Care - ${serviceTitle}`,
@@ -194,15 +186,6 @@ function PatientOverviewContent() {
           doctorName: doctor?.name,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as {
-        synced?: boolean;
-        eventId?: string | null;
-        templateUrl?: string;
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(data.error || "google_sync_failed");
-      }
       if (data.synced) {
         await clinic.markAppointmentCalendarSynced(
           nextAppointment.id,
@@ -398,7 +381,7 @@ function PatientOverviewContent() {
             <div className="min-w-0">
               <p className="text-xs font-medium text-muted-foreground">{t.patient.overview.balanceDue}</p>
               <p className="truncate text-sm font-bold text-foreground tabular-nums">
-                {totalBalanceDue.toLocaleString()} {t.patient.overview.currencyEgp}
+                {formatEgp(totalBalanceDue, locale, t.patient.overview.currencyEgp)}
               </p>
             </div>
           </div>
@@ -960,7 +943,7 @@ function PatientOverviewContent() {
             <div className="text-end">
               <p className="text-xs text-muted-foreground">{t.patient.overview.balanceDue}</p>
               <p className="text-xl font-extrabold text-foreground font-mono">
-                {totalBalanceDue.toLocaleString()} {t.patient.overview.currencyEgp}
+                {formatEgp(totalBalanceDue, locale, t.patient.overview.currencyEgp)}
               </p>
             </div>
             {totalBalanceDue > 0 && (
@@ -1021,7 +1004,7 @@ function PatientOverviewContent() {
 
                   <div className="flex items-center gap-4">
                     <div className="text-sm font-semibold tabular-nums text-foreground">
-                      {inv.totalFeeEgp.toLocaleString()} {t.patient.overview.currencyEgp}
+                      {formatEgp(inv.totalFeeEgp, locale, t.patient.overview.currencyEgp)}
                     </div>
                     <Link
                       href={`/patient/billing`}
@@ -1041,80 +1024,35 @@ function PatientOverviewContent() {
       </div>
 
       {/* 24-Hour Policy Lock Warning / Cancellation Dialog */}
-      <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
-        <DialogContent className="rounded-3xl sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-lg font-bold">
-              {cancelPolicyBlocked ? (
-                <>
-                  <Ban className="size-5 text-destructive" />
-                  {t.patient.overview.cancelLockedTitle}
-                </>
-              ) : (
-                <>
-                  <AlertTriangle className="size-5 text-destructive" />
-                  {t.patient.overview.cancelConfirmTitle}
-                </>
-              )}
-            </DialogTitle>
-            <DialogDescription className="text-sm pt-2">
-              {cancelPolicyBlocked ? (
-                <span>
-                  {interpolate(t.patient.overview.cancelLockedDesc, { hours: remainingHoursNotice })}
-                </span>
-              ) : (
-                <span>
-                  {interpolate(t.patient.overview.cancelConfirmDesc, {
-                    service: serviceTitle,
-                    date: nextAppointment?.date ?? "",
-                  })}
-                </span>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-
-          {cancelPolicyBlocked && (
-            <div className="rounded-2xl bg-destructive/10 p-3.5 text-xs text-destructive font-medium">
-              {t.patient.overview.clinicDeskNotice}
-            </div>
-          )}
-
-          {!cancelPolicyBlocked && (
-            <Alert variant="destructive" className="border-destructive/30 bg-destructive/10 text-destructive my-1">
-              <AlertTriangle className="size-4 text-destructive" />
-              <AlertTitle className="text-xs font-semibold">
-                {t.patient.overview.cancelWarningTitle}
-              </AlertTitle>
-              <AlertDescription className="text-xs text-destructive/90 mt-1 leading-relaxed">
-                {t.patient.overview.cancelWarningDesc}
-              </AlertDescription>
-            </Alert>
-          )}
-
-          <DialogFooter className="gap-2 sm:gap-0 pt-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setCancelDialogOpen(false)}
-              className="min-h-11 rounded-xl text-xs"
-            >
-              {t.patient.overview.keepAppointment}
-            </Button>
-            {!cancelPolicyBlocked && (
-              <HoldButton
-                variant="destructive"
-                holdDuration={1500}
-                holdingLabel={t.patient.overview.keepHoldingCancel}
-                completeLabel={t.patient.overview.appointmentCancelled}
-                onHoldComplete={handleConfirmCancel}
-                className="min-h-11 rounded-xl text-xs font-semibold"
-              >
-                {t.patient.overview.holdToCancel}
-              </HoldButton>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <CancelAppointmentDialog
+        open={cancelDialogOpen}
+        onOpenChange={setCancelDialogOpen}
+        title={
+          cancelPolicyBlocked
+            ? t.patient.overview.cancelLockedTitle
+            : t.patient.overview.cancelConfirmTitle
+        }
+        description={
+          cancelPolicyBlocked
+            ? interpolate(t.patient.overview.cancelLockedDesc, {
+                hours: remainingHoursNotice,
+              })
+            : interpolate(t.patient.overview.cancelConfirmDesc, {
+                service: serviceTitle,
+                date: nextAppointment?.date ?? "",
+              })
+        }
+        blockedNotice={
+          cancelPolicyBlocked ? t.patient.overview.clinicDeskNotice : undefined
+        }
+        warningTitle={t.patient.overview.cancelWarningTitle}
+        warningDescription={t.patient.overview.cancelWarningDesc}
+        keepLabel={t.patient.overview.keepAppointment}
+        holdLabel={t.patient.overview.holdToCancel}
+        holdingLabel={t.patient.overview.keepHoldingCancel}
+        completeLabel={t.patient.overview.appointmentCancelled}
+        onHoldComplete={handleConfirmCancel}
+      />
     </div>
     </MotionConfig>
   );
