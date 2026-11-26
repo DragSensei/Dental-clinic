@@ -5,12 +5,13 @@ import { motion } from "motion/react";
 import { getAppointmentStatusBadgeClass } from "@/components/shared/clinic-big-calendar";
 import { Badge } from "@/components/ui/badge";
 import type { Appointment } from "@/data/mock/catalog";
+import { formatShortDate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 
 // Returns a short UTC date formatter for the active language.
 export function useDateLabel() {
-  const { formatDate } = useI18n();
-  return (date: string) => formatDate(date, { month: "short", day: "numeric", year: "numeric" });
+  const { locale } = useI18n();
+  return (date: string) => formatShortDate(date, locale);
 }
 
 export function PageTitle({ title, description, action }: { title: string; description: string; action?: ReactNode }) {

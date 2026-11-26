@@ -263,12 +263,13 @@ export function ServiceClinicalSection({
 
   return (
     <Panel>
-      <button
+      <Button
         type="button"
+        variant="ghost"
         aria-expanded={open}
         aria-controls="service-clinical-details"
         onClick={onToggleOpen}
-        className="flex min-h-11 w-full items-center justify-between gap-4 rounded-lg text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="flex h-auto min-h-11 w-full items-center justify-between gap-4 rounded-lg px-0 py-1 text-start font-normal whitespace-normal hover:bg-transparent aria-expanded:bg-transparent"
       >
         <div className="flex items-start gap-3">
           <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl bg-brand-subtle text-brand-primary">
@@ -294,7 +295,7 @@ export function ServiceClinicalSection({
             }`}
           />
         </div>
-      </button>
+      </Button>
 
       <AnimatePresence initial={false}>
         {open && (

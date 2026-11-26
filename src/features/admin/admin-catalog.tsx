@@ -7,8 +7,8 @@ import type { Account, AccountStatus, Doctor, Service } from "@/data/mock/catalo
 import { getServiceCategoryLabel, localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ArrowRight, Clock3, Plus, Search, Stethoscope, X } from "lucide-react";
+import { SearchInput } from "@/components/shared/search-input";
+import { ArrowRight, Clock3, Plus, Stethoscope } from "lucide-react";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { PageTitle, Panel } from "@/features/admin/admin-ui";
@@ -193,32 +193,15 @@ export function Services({ services, doctors = [] }: { services: readonly Servic
         transition={{ duration: 0.22, ease: "easeOut" }}
         className="mb-6 grid gap-4"
       >
-        <div className="relative max-w-md">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t.admin.services.searchPlaceholder}
-            aria-label={t.admin.services.searchPlaceholder}
-            className="ps-10 pe-11"
-          />
-          {query && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Clear search"
-              onClick={() => setQuery("")}
-              className="absolute end-1 top-1/2 -translate-y-1/2 rounded-full text-muted-foreground hover:text-foreground"
-            >
-              <X aria-hidden="true" className="size-4" />
-            </Button>
-          )}
-        </div>
+        <SearchInput
+          type="search"
+          value={query}
+          onValueChange={setQuery}
+          clearLabel={locale === "ar" ? "مسح البحث" : "Clear search"}
+          placeholder={t.admin.services.searchPlaceholder}
+          aria-label={t.admin.services.searchPlaceholder}
+          containerClassName="max-w-md"
+        />
 
         <div className="flex flex-wrap gap-2">
           {categories.map((cat) => {

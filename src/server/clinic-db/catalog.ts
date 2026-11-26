@@ -3,19 +3,14 @@ import prisma from "@/lib/prisma";
 import { DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS } from "@/lib/clinic-time";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 import { ClinicError } from "@/lib/clinic-errors";
-import { minutes } from "@/server/clinic-db/shared";
+import { countR2ImageReferences, findAccountByUserId, minutes, provisionDoctorProfileTx } from "@/server/clinic-db/shared";
 import { deleteImageFromR2, extractConfiguredR2Key } from "@/server/r2";
 
 async function cleanupUnreferencedR2Image(imageUrl: string | null | undefined) {
   if (!imageUrl) return;
   const key = extractConfiguredR2Key(imageUrl);
   if (!key) return;
-  const [doctorRefs, serviceRefs, userRefs] = await Promise.all([
-    prisma.doctor.count({ where: { image: imageUrl } }),
-    prisma.service.count({ where: { image: imageUrl } }),
-    prisma.user.count({ where: { image: imageUrl } }),
-  ]);
-  if (doctorRefs + serviceRefs + userRefs === 0) {
+  if ((await countR2ImageReferences(imageUrl)) === 0) {
     await deleteImageFromR2(key);
   }
 }
@@ -198,145 +193,166 @@ export async function updateService(
     aftercareAr?: string | null;
   }
 ) {
-  const existing = await prisma.service.findUnique({ where: { id } });
-  if (!existing) throw new ClinicError("service_not_found");
+  const { updated, previousImage, nextImage } = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`service:${id}`}))`;
 
-  const nextLocale =
-    input.defaultLocale ??
-    (existing.defaultLocale === "en" || existing.defaultLocale === "ar" ? existing.defaultLocale : "bilingual");
+    const existing = await tx.service.findUnique({ where: { id } });
+    if (!existing) throw new ClinicError("service_not_found");
 
-  const resolvedTitleAr =
-    nextLocale === "en"
-      ? null
-      : input.titleAr !== undefined
-      ? input.titleAr?.trim() || null
-      : existing.titleAr;
-  const resolvedDescriptionAr =
-    nextLocale === "en"
-      ? null
-      : input.descriptionAr !== undefined
-      ? input.descriptionAr?.trim() || null
-      : existing.descriptionAr;
+    const nextLocale =
+      input.defaultLocale ??
+      (existing.defaultLocale === "en" || existing.defaultLocale === "ar" ? existing.defaultLocale : "bilingual");
 
-  const nextTitle =
-    nextLocale === "ar"
-      ? (resolvedTitleAr || input.title || existing.title).trim()
-      : (input.title ?? existing.title).trim();
-  const nextDescription =
-    nextLocale === "ar"
-      ? (resolvedDescriptionAr || input.description || existing.description).trim()
-      : (input.description ?? existing.description).trim();
+    const resolvedTitleAr =
+      nextLocale === "en"
+        ? null
+        : input.titleAr !== undefined
+        ? input.titleAr?.trim() || null
+        : existing.titleAr;
+    const resolvedDescriptionAr =
+      nextLocale === "en"
+        ? null
+        : input.descriptionAr !== undefined
+        ? input.descriptionAr?.trim() || null
+        : existing.descriptionAr;
 
-  const nextDuration = input.durationMinutes ?? existing.durationMinutes;
-  if (
-    !nextTitle ||
-    !nextDescription ||
-    (nextLocale === "ar" && (!resolvedTitleAr || !resolvedDescriptionAr)) ||
-    !Number.isInteger(nextDuration) ||
-    nextDuration < 15 ||
-    nextDuration > 180
-  ) {
-    throw new ClinicError("invalid_service");
-  }
+    const nextTitle =
+      nextLocale === "ar"
+        ? (resolvedTitleAr || input.title || existing.title).trim()
+        : (input.title ?? existing.title).trim();
+    const nextDescription =
+      nextLocale === "ar"
+        ? (resolvedDescriptionAr || input.description || existing.description).trim()
+        : (input.description ?? existing.description).trim();
 
-  // Duration overlap check with existing active appointments
-  if (existing.durationMinutes !== nextDuration) {
-    const affected = await prisma.appointment.findMany({
-      where: { serviceId: id, status: { in: [...ACTIVE_APPOINTMENT_STATUSES] } },
-      include: { service: true },
-      take: 100,
-    });
-    if (affected.length > 0) {
-      const doctorIds = [...new Set(affected.map((a) => a.doctorId))];
-      const dates = [...new Set(affected.map((a) => a.date))];
-      const allDoctorAppointments = await prisma.appointment.findMany({
-        where: {
-          doctorId: { in: doctorIds },
-          date: { in: dates },
-          status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
-        },
-        include: { service: true },
-        take: 500,
+    const nextDuration = input.durationMinutes ?? existing.durationMinutes;
+    if (
+      !nextTitle ||
+      !nextDescription ||
+      (nextLocale === "ar" && (!resolvedTitleAr || !resolvedDescriptionAr)) ||
+      !Number.isInteger(nextDuration) ||
+      nextDuration < 15 ||
+      nextDuration > 180
+    ) {
+      throw new ClinicError("invalid_service");
+    }
+
+    // Duration overlap check with existing active appointments inside the locked transaction
+    if (existing.durationMinutes !== nextDuration) {
+      const affectedInitial = await tx.appointment.findMany({
+        where: { serviceId: id, status: { in: [...ACTIVE_APPOINTMENT_STATUSES] } },
+        select: { doctorId: true, date: true },
+        take: 100,
       });
 
-      for (const app of affected) {
-        const start = minutes(app.time);
-        const end = start + nextDuration;
-        const otherApps = allDoctorAppointments.filter(
-          (o) => o.id !== app.id && o.doctorId === app.doctorId && o.date === app.date
-        );
-        const conflict = otherApps.some((other) => {
-          const otherStart = minutes(other.time);
-          const otherDuration =
-            other.serviceId === id ? nextDuration : other.durationMinutes || other.service.durationMinutes;
-          const otherEnd = otherStart + otherDuration;
-          return start < otherEnd && otherStart < end;
+      if (affectedInitial.length > 0) {
+        const lockKeys = Array.from(
+          new Set(affectedInitial.map((a) => `${a.doctorId}:${a.date}`))
+        ).sort();
+        for (const key of lockKeys) {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+        }
+
+        const affected = await tx.appointment.findMany({
+          where: { serviceId: id, status: { in: [...ACTIVE_APPOINTMENT_STATUSES] } },
+          include: { service: true },
+          take: 100,
         });
-        if (conflict) throw new ClinicError("duration_overlap");
+        if (affected.length > 0) {
+          const doctorIds = [...new Set(affected.map((a) => a.doctorId))];
+          const dates = [...new Set(affected.map((a) => a.date))];
+          const allDoctorAppointments = await tx.appointment.findMany({
+            where: {
+              doctorId: { in: doctorIds },
+              date: { in: dates },
+              status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
+            },
+            include: { service: true },
+            take: 500,
+          });
+
+          for (const app of affected) {
+            const start = minutes(app.time);
+            const end = start + nextDuration;
+            const otherApps = allDoctorAppointments.filter(
+              (o) => o.id !== app.id && o.doctorId === app.doctorId && o.date === app.date
+            );
+            const conflict = otherApps.some((other) => {
+              const otherStart = minutes(other.time);
+              const otherDuration =
+                other.serviceId === id ? nextDuration : other.durationMinutes || other.service.durationMinutes;
+              const otherEnd = otherStart + otherDuration;
+              return start < otherEnd && otherStart < end;
+            });
+            if (conflict) throw new ClinicError("duration_overlap");
+          }
+        }
       }
     }
-  }
 
-  const nextOverviewAr =
-    nextLocale === "en" ? null : input.overviewAr !== undefined ? input.overviewAr : existing.overviewAr;
-  const nextProcedureAr =
-    nextLocale === "en" ? null : input.procedureAr !== undefined ? input.procedureAr : existing.procedureAr;
-  const nextBenefitsAr =
-    nextLocale === "en" ? null : input.benefitsAr !== undefined ? input.benefitsAr : existing.benefitsAr;
-  const nextAftercareAr =
-    nextLocale === "en" ? null : input.aftercareAr !== undefined ? input.aftercareAr : existing.aftercareAr;
+    const nextOverviewAr =
+      nextLocale === "en" ? null : input.overviewAr !== undefined ? input.overviewAr : existing.overviewAr;
+    const nextProcedureAr =
+      nextLocale === "en" ? null : input.procedureAr !== undefined ? input.procedureAr : existing.procedureAr;
+    const nextBenefitsAr =
+      nextLocale === "en" ? null : input.benefitsAr !== undefined ? input.benefitsAr : existing.benefitsAr;
+    const nextAftercareAr =
+      nextLocale === "en" ? null : input.aftercareAr !== undefined ? input.aftercareAr : existing.aftercareAr;
 
-  const nextOverview =
-    nextLocale === "ar"
-      ? nextOverviewAr ?? null
-      : input.overview !== undefined
-      ? input.overview
-      : existing.overview;
-  const nextProcedure =
-    nextLocale === "ar"
-      ? nextProcedureAr ?? null
-      : input.procedure !== undefined
-      ? input.procedure
-      : existing.procedure;
-  const nextBenefits =
-    nextLocale === "ar"
-      ? nextBenefitsAr ?? null
-      : input.benefits !== undefined
-      ? input.benefits
-      : existing.benefits;
-  const nextAftercare =
-    nextLocale === "ar"
-      ? nextAftercareAr ?? null
-      : input.aftercare !== undefined
-      ? input.aftercare
-      : existing.aftercare;
+    const nextOverview =
+      nextLocale === "ar"
+        ? nextOverviewAr ?? null
+        : input.overview !== undefined
+        ? input.overview
+        : existing.overview;
+    const nextProcedure =
+      nextLocale === "ar"
+        ? nextProcedureAr ?? null
+        : input.procedure !== undefined
+        ? input.procedure
+        : existing.procedure;
+    const nextBenefits =
+      nextLocale === "ar"
+        ? nextBenefitsAr ?? null
+        : input.benefits !== undefined
+        ? input.benefits
+        : existing.benefits;
+    const nextAftercare =
+      nextLocale === "ar"
+        ? nextAftercareAr ?? null
+        : input.aftercare !== undefined
+        ? input.aftercare
+        : existing.aftercare;
 
-  const nextImage = input.image?.trim() || existing.image;
+    const resolvedImage = input.image?.trim() || existing.image;
 
-  const updated = await prisma.service.update({
-    where: { id },
-    data: {
-      title: nextTitle,
-      titleAr: resolvedTitleAr,
-      description: nextDescription,
-      descriptionAr: resolvedDescriptionAr,
-      defaultLocale: nextLocale,
-      durationMinutes: nextDuration,
-      category: input.category?.trim() || existing.category,
-      image: nextImage,
-      overview: nextOverview,
-      overviewAr: nextOverviewAr,
-      procedure: nextProcedure,
-      procedureAr: nextProcedureAr,
-      benefits: nextBenefits,
-      benefitsAr: nextBenefitsAr,
-      aftercare: nextAftercare,
-      aftercareAr: nextAftercareAr,
-    },
+    const saved = await tx.service.update({
+      where: { id },
+      data: {
+        title: nextTitle,
+        titleAr: resolvedTitleAr,
+        description: nextDescription,
+        descriptionAr: resolvedDescriptionAr,
+        defaultLocale: nextLocale,
+        durationMinutes: nextDuration,
+        category: input.category?.trim() || existing.category,
+        image: resolvedImage,
+        overview: nextOverview,
+        overviewAr: nextOverviewAr,
+        procedure: nextProcedure,
+        procedureAr: nextProcedureAr,
+        benefits: nextBenefits,
+        benefitsAr: nextBenefitsAr,
+        aftercare: nextAftercare,
+        aftercareAr: nextAftercareAr,
+      },
+    });
+
+    return { updated: saved, previousImage: existing.image, nextImage: resolvedImage };
   });
 
-  if (existing.image && existing.image !== nextImage) {
-    await cleanupUnreferencedR2Image(existing.image).catch((err) => {
+  if (previousImage && previousImage !== nextImage) {
+    await cleanupUnreferencedR2Image(previousImage).catch((err) => {
       console.error("[R2] cleanup after service update failed:", err);
     });
   }
@@ -387,41 +403,45 @@ export async function updateDoctor(
     status?: string;
   }
 ) {
-  const existing = await prisma.doctor.findUnique({
-    where: { id },
-    include: { services: true },
-  });
-  if (!existing) throw new ClinicError("doctor_not_found");
-
-  const nextServiceIds = input.serviceIds ?? existing.services.map((s) => s.serviceId);
-  if (nextServiceIds.length > 0) {
-    const services = await prisma.service.findMany({
-      where: { id: { in: nextServiceIds } },
-      take: 100,
-    });
-    if (services.length !== nextServiceIds.length) {
-      throw new ClinicError("invalid_reference");
-    }
-  }
-
-  // Active appointment guard: doctor cannot remove a service for which they have active appointments
-  const activeBlocked = await prisma.appointment.findFirst({
-    where: {
-      doctorId: id,
-      status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
-      serviceId: { notIn: nextServiceIds },
-    },
-  });
-  if (activeBlocked) {
-    throw new ClinicError("doctor_service_blocked");
-  }
-
   const pickNullableField = (incoming: string | null | undefined, current: string | null) =>
     incoming !== undefined ? incoming?.trim() || null : current;
 
-  const nextImage = pickNullableField(input.image, existing.image);
+  const { updated, previousImage, nextImage } = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`doctor:${id}`}))`;
 
-  const updated = await prisma.$transaction(async (tx) => {
+    const existing = await tx.doctor.findUnique({
+      where: { id },
+      include: { services: true },
+    });
+    if (!existing) throw new ClinicError("doctor_not_found");
+
+    const nextServiceIds = Array.from(
+      new Set(input.serviceIds ?? existing.services.map((s) => s.serviceId))
+    );
+    if (nextServiceIds.length > 0) {
+      const services = await tx.service.findMany({
+        where: { id: { in: nextServiceIds } },
+        take: 100,
+      });
+      if (services.length !== nextServiceIds.length) {
+        throw new ClinicError("invalid_reference");
+      }
+    }
+
+    // Active appointment guard: doctor cannot remove a service for which they have active appointments
+    const activeBlocked = await tx.appointment.findFirst({
+      where: {
+        doctorId: id,
+        status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
+        serviceId: { notIn: nextServiceIds },
+      },
+    });
+    if (activeBlocked) {
+      throw new ClinicError("doctor_service_blocked");
+    }
+
+    const resolvedImage = pickNullableField(input.image, existing.image);
+
     await tx.doctorService.deleteMany({ where: { doctorId: id } });
     if (nextServiceIds.length > 0) {
       await tx.doctorService.createMany({
@@ -439,17 +459,17 @@ export async function updateDoctor(
         data: {
           ...(input.name !== undefined ? { name: nextName } : {}),
           ...(input.status !== undefined ? { status: nextStatus } : {}),
-          ...(input.image !== undefined ? { image: nextImage } : {}),
+          ...(input.image !== undefined ? { image: resolvedImage } : {}),
         },
       });
     }
-    return await tx.doctor.update({
+    const saved = await tx.doctor.update({
       where: { id },
       data: {
         name: nextName,
         specialty: (input.specialty ?? existing.specialty).trim(),
         bio: (input.bio ?? existing.bio).trim(),
-        image: nextImage,
+        image: resolvedImage,
         credentials: pickNullableField(input.credentials, existing.credentials),
         experienceBadge: pickNullableField(input.experienceBadge, existing.experienceBadge),
         experienceSummary: pickNullableField(input.experienceSummary, existing.experienceSummary),
@@ -459,10 +479,12 @@ export async function updateDoctor(
       },
       include: { services: true, workingHours: true },
     });
+
+    return { updated: saved, previousImage: existing.image, nextImage: resolvedImage };
   });
 
-  if (existing.image && existing.image !== nextImage) {
-    await cleanupUnreferencedR2Image(existing.image).catch((err) => {
+  if (previousImage && previousImage !== nextImage) {
+    await cleanupUnreferencedR2Image(previousImage).catch((err) => {
       console.error("[R2] cleanup after doctor update failed:", err);
     });
   }
@@ -471,12 +493,32 @@ export async function updateDoctor(
 }
 
 // 8. Accounts & Users
-export async function getAccounts() {
-  return await prisma.user.findMany({
+export async function getAccounts(options?: { limit?: number; cursor?: string }) {
+  const limit = Math.min(Math.max(1, options?.limit ?? 200), 200);
+  const rows = await prisma.user.findMany({
     include: { doctorProfile: { include: { services: true } } },
-    take: 200,
-    orderBy: { createdAt: "desc" },
+    take: limit + 1,
+    ...(options?.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}),
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
+  const hasMore = rows.length > limit;
+  const accounts = hasMore ? rows.slice(0, limit) : rows;
+  const nextCursor = hasMore ? accounts[accounts.length - 1]?.id ?? null : null;
+  return { accounts, nextCursor, hasMore };
+}
+
+/** Provisions a doctor profile in a transaction, rolling back the user record on failure. */
+export async function provisionDoctorAccount(
+  userId: string,
+  input: Parameters<typeof provisionDoctorProfileTx>[2]
+) {
+  try {
+    await prisma.$transaction((tx) => provisionDoctorProfileTx(tx, userId, input));
+    return await findAccountByUserId(userId);
+  } catch (err) {
+    await prisma.user.delete({ where: { id: userId } }).catch(() => null);
+    throw err;
+  }
 }
 
 export async function updateAccount(

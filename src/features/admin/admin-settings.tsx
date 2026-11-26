@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { Clock, LogOut, Shield } from "lucide-react";
+import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +14,7 @@ import { PageTitle, Panel } from "@/features/admin/admin-ui";
 import { useAdminSidebar } from "./admin-sidebar-context";
 
 export function AdminSettings({ clinic }: { clinic: ReturnType<typeof useClinic> }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const sidebar = useAdminSidebar();
   const [resetDone, setResetDone] = useState(false);
   const [windowHoursInput, setWindowHoursInput] = useState<string | null>(null);
@@ -115,11 +116,11 @@ export function AdminSettings({ clinic }: { clinic: ReturnType<typeof useClinic>
                 transition={{ duration: 0.18, ease: "easeOut" }}
                 className="mt-4"
               >
-                <Alert variant="destructive" className="border-destructive/30 bg-destructive/10">
-                  <AlertDescription className="text-sm font-medium text-destructive">
-                    {windowError}
-                  </AlertDescription>
-                </Alert>
+                <AlertErrorWithEverything
+                  description={windowError}
+                  onDismiss={() => setWindowError("")}
+                  dismissLabel={locale === "ar" ? "إغلاق" : "Dismiss"}
+                />
               </motion.div>
             )}
             {windowSaved && (
@@ -181,11 +182,11 @@ export function AdminSettings({ clinic }: { clinic: ReturnType<typeof useClinic>
                 transition={{ duration: 0.18, ease: "easeOut" }}
                 className="mt-4"
               >
-                <Alert variant="destructive" className="border-destructive/30 bg-destructive/10">
-                  <AlertDescription className="text-sm font-medium text-destructive">
-                    {insuranceError}
-                  </AlertDescription>
-                </Alert>
+                <AlertErrorWithEverything
+                  description={insuranceError}
+                  onDismiss={() => setInsuranceError("")}
+                  dismissLabel={locale === "ar" ? "إغلاق" : "Dismiss"}
+                />
               </motion.div>
             )}
             {insuranceSaved && (
