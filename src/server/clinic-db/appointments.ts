@@ -433,3 +433,25 @@ export async function transitionAppointmentStatus({
     return fresh;
   });
 }
+
+export async function getAppointmentOwnershipInfo(id: string) {
+  return await prisma.appointment.findUnique({
+    where: { id },
+    select: { id: true, email: true, doctorId: true },
+  });
+}
+
+export async function markAppointmentCalendarSynced(id: string, googleEventId: string) {
+  return await prisma.appointment.update({
+    where: { id },
+    data: { calendarSynced: true, googleEventId },
+  });
+}
+
+export async function hasGoogleCalendarAccount(userId: string): Promise<boolean> {
+  const googleAccount = await prisma.account.findFirst({
+    where: { userId, providerId: "google" },
+    select: { id: true },
+  });
+  return Boolean(googleAccount);
+}

@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { HttpError, isFrontDesk, requireDoctorRecord, requireSession } from "@/lib/authz";
+import {
+  getAppointmentOwnershipInfo,
+  hasGoogleCalendarAccount,
+  markAppointmentCalendarSynced,
+} from "@/server/clinic-db/appointments";
 import { readJsonBody, toErrorResponse } from "@/lib/http";
 import { CLINIC_TIME_ZONE, clinicInstant } from "@/lib/clinic-time";
 import { auth } from "@/lib/auth";
-import prisma from "@/lib/prisma";
 import { calendarSyncSchema } from "@/lib/clinic-schemas";
 
 function toGoogleCalendarDate(d: Date): string {
@@ -13,11 +17,8 @@ function toGoogleCalendarDate(d: Date): string {
 export async function GET(request: NextRequest) {
   try {
     const user = await requireSession(request);
-    const googleAccount = await prisma.account.findFirst({
-      where: { userId: user.id, providerId: "google" },
-      select: { id: true },
-    });
-    return NextResponse.json({ connected: Boolean(googleAccount) });
+    const connected = await hasGoogleCalendarAccount(user.id);
+    return NextResponse.json({ connected });
   } catch (err) {
     return toErrorResponse(err);
   }
@@ -41,7 +42,7 @@ export async function POST(request: NextRequest) {
     } = parsed;
 
     if (appointmentId) {
-      const appt = await prisma.appointment.findUnique({ where: { id: appointmentId } });
+      const appt = await getAppointmentOwnershipInfo(appointmentId);
       if (!appt) {
         throw new HttpError(404, "not_found");
       }
@@ -145,10 +146,7 @@ export async function POST(request: NextRequest) {
             finalUrl = eventData.htmlLink;
           }
           if (appointmentId && eventId) {
-            await prisma.appointment.update({
-              where: { id: appointmentId },
-              data: { calendarSynced: true, googleEventId: eventId },
-            });
+            await markAppointmentCalendarSynced(appointmentId, eventId);
           }
         }
       } catch (err) {

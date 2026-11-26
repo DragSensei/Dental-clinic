@@ -1,11 +1,16 @@
 import prisma from "@/lib/prisma";
 import { ClinicError } from "@/lib/clinic-errors";
 import { getClinicSettings } from "@/server/clinic-db/catalog";
+import {
+  INVOICE_WITH_ITEMS_INCLUDE,
+  TREATMENT_PLAN_INCLUDE,
+  recordInvoicePaymentTx,
+} from "@/server/clinic-db/shared";
 
 // 5. Patient Portal: Digital Intake & e-Consent
 export async function getPatientIntakeForm(email: string) {
   return await prisma.patientIntakeForm.findUnique({
-    where: { patientEmail: email.toLowerCase() },
+    where: { patientEmail: email.trim().toLowerCase() },
   });
 }
 
@@ -115,48 +120,50 @@ export async function upsertPatientIntakeForm(
 // 6. Patient Portal: FDI 32-Tooth Treatment Plans
 export async function getTreatmentPlan(email: string) {
   return await prisma.treatmentPlan.findUnique({
-    where: { patientEmail: email.toLowerCase() },
-    include: {
-      doctor: true,
-      teeth: { orderBy: { toothNumber: "asc" } },
-      phases: {
-        include: { service: true, scheduledAppointment: true },
-        orderBy: { order: "asc" },
-      },
-    },
+    where: { patientEmail: email.trim().toLowerCase() },
+    include: TREATMENT_PLAN_INCLUDE,
   });
 }
 
-export async function approveTreatmentPlan(email: string, signatureDataUrl: string, signedByName: string) {
-  const patientEmail = email.toLowerCase();
-  const existing = await prisma.treatmentPlan.findUnique({ where: { patientEmail } });
-  if (!existing) {
-    throw new ClinicError("plan_not_found");
-  }
-  if (existing.status === "approved") {
-    throw new ClinicError("already_approved");
-  }
+export async function approveTreatmentPlan(
+  email: string,
+  signatureDataUrl: string,
+  signedByName: string
+) {
+  const patientEmail = email.trim().toLowerCase();
+  return await prisma.$transaction(async (tx) => {
+    const existing = await tx.treatmentPlan.findUnique({ where: { patientEmail } });
+    if (!existing) {
+      throw new ClinicError("plan_not_found");
+    }
+    if (existing.status === "approved") {
+      throw new ClinicError("already_approved");
+    }
 
-  return await prisma.treatmentPlan.update({
-    where: { patientEmail },
-    data: {
-      status: "approved",
-      signatureDataUrl,
-      signedByName,
-      approvedAt: new Date(),
-    },
-    include: {
-      doctor: true,
-      teeth: true,
-      phases: { include: { service: true } },
-    },
+    const updated = await tx.treatmentPlan.updateMany({
+      where: { patientEmail, status: { not: "approved" } },
+      data: {
+        status: "approved",
+        signatureDataUrl,
+        signedByName,
+        approvedAt: new Date(),
+      },
+    });
+    if (updated.count === 0) {
+      throw new ClinicError("already_approved");
+    }
+
+    return (await tx.treatmentPlan.findUnique({
+      where: { patientEmail },
+      include: TREATMENT_PLAN_INCLUDE,
+    }))!;
   });
 }
 
 // 7. Patient Portal: Care Summaries & Invoices
 export async function getVisitCareSummaries(email: string) {
   return await prisma.visitCareSummary.findMany({
-    where: { patientEmail: email.toLowerCase() },
+    where: { patientEmail: email.trim().toLowerCase() },
     include: { doctor: true, service: true, prescriptions: true },
     take: 100,
     orderBy: { visitDate: "desc" },
@@ -165,57 +172,19 @@ export async function getVisitCareSummaries(email: string) {
 
 export async function getPatientInvoices(email: string) {
   return await prisma.patientInvoice.findMany({
-    where: { patientEmail: email.toLowerCase() },
-    include: { doctor: true, items: true },
+    where: { patientEmail: email.trim().toLowerCase() },
+    include: INVOICE_WITH_ITEMS_INCLUDE,
     take: 100,
     orderBy: { issuedDate: "desc" },
   });
 }
 
-export async function payPatientInvoice(invoiceId: string, paymentMethod: string, ownerEmail?: string) {
-  const receiptNumber = `REC-${Date.now().toString().slice(-6)}`;
-  return await prisma.$transaction(async (tx) => {
-    const existing = await tx.patientInvoice.findUnique({ where: { id: invoiceId } });
-    if (!existing) {
-      throw new ClinicError("invoice_not_found");
-    }
-    if (ownerEmail && existing.patientEmail.toLowerCase() !== ownerEmail.toLowerCase()) {
-      throw new ClinicError("invoice_not_found");
-    }
-    if (existing.status === "paid") {
-      throw new ClinicError("already_paid");
-    }
-    if (existing.status !== "balance_due") {
-      throw new ClinicError("invalid_transition");
-    }
-
-    const r = await tx.patientInvoice.updateMany({
-      where: {
-        id: invoiceId,
-        status: "balance_due",
-        ...(ownerEmail ? { patientEmail: ownerEmail.toLowerCase() } : {}),
-      },
-      data: {
-        paidAmountEgp: existing.totalFeeEgp,
-        balanceEgp: 0,
-        status: "paid",
-        paymentMethod,
-        receiptNumber,
-        paidAt: new Date(),
-      },
-    });
-
-    if (r.count === 0) {
-      const latest = await tx.patientInvoice.findUnique({ where: { id: invoiceId } });
-      if (latest?.status === "paid") {
-        throw new ClinicError("already_paid");
-      }
-      throw new ClinicError("invalid_transition");
-    }
-
-    return await tx.patientInvoice.findUnique({
-      where: { id: invoiceId },
-      include: { doctor: true, items: true },
-    });
-  });
+export async function payPatientInvoice(
+  invoiceId: string,
+  paymentMethod: string,
+  ownerEmail?: string
+) {
+  return await prisma.$transaction((tx) =>
+    recordInvoicePaymentTx(tx, { invoiceId, paymentMethod, ownerEmail })
+  );
 }

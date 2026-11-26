@@ -1,16 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPatientIntakeAccess, upsertPatientIntakeForm } from "@/lib/clinic-db";
 import { requireSession, resolvePatientEmail, isStaff, HttpError } from "@/lib/authz";
-import { readJsonBody, SIGNATURE_MAX_BODY_BYTES, toErrorResponse } from "@/lib/http";
-import { patientIntakeInputSchema } from "@/lib/clinic-schemas";
+import {
+  getSearchParams,
+  readJsonBody,
+  SIGNATURE_MAX_BODY_BYTES,
+  toErrorResponse,
+} from "@/lib/http";
+import { patientIdQuerySchema, patientIntakeInputSchema } from "@/lib/clinic-schemas";
 import { toIntakeDTO, fromIntakeInput } from "@/lib/clinic-mappers";
 import { resolvePatientEmailFromId } from "@/server/clinic-db/shared";
 
 export async function GET(request: Request | NextRequest) {
   try {
     const user = await requireSession(request);
-    const { searchParams } = new URL(request.url);
-    const rawPatientId = searchParams.get("patientId")?.trim();
+    const searchParams = getSearchParams(request);
+    const rawPatientIdParam = searchParams.get("patientId")?.trim();
+    const rawPatientId = rawPatientIdParam
+      ? patientIdQuerySchema.parse({ patientId: rawPatientIdParam }).patientId
+      : undefined;
     const rawEmail =
       rawPatientId && isStaff(user)
         ? await resolvePatientEmailFromId(rawPatientId)

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ClinicError } from "@/data/clinic-repository";
+import { apiJson } from "@/lib/client-api";
 import { useClinic } from "@/data/use-clinic";
 import { useSession } from "@/data/use-session";
 import {
@@ -210,10 +211,12 @@ export function usePatientAppointmentsState() {
     const s = clinic.services.find((it) => it.id === apt.serviceId);
     const d = clinic.doctors.find((it) => it.id === apt.doctorId);
     try {
-      const res = await fetch("/api/google/calendar", {
+      const data = await apiJson<{
+        synced?: boolean;
+        eventId?: string | null;
+        templateUrl?: string;
+      }>("/api/google/calendar", {
         method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           appointmentId: apt.id,
           title: `Dental Visit - ${s?.title || "Consultation"}`,
@@ -224,15 +227,6 @@ export function usePatientAppointmentsState() {
           doctorName: d?.name,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as {
-        synced?: boolean;
-        eventId?: string | null;
-        templateUrl?: string;
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(data.error || "google_sync_failed");
-      }
       if (data.synced) {
         await clinic.markAppointmentCalendarSynced(apt.id, data.eventId ?? undefined);
       } else if (data.templateUrl) {

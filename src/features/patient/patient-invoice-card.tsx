@@ -5,19 +5,10 @@ import { Calendar, CreditCard, Receipt } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { InvoiceLineItemsTable } from "@/components/shared/invoice-line-items-table";
 import type { PatientInvoice } from "@/data/mock/catalog";
-import { interpolate } from "@/i18n/format";
+import { formatEgp, interpolate, intlLocale } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
-import { cn } from "@/lib/utils";
 import { formatInvoiceShortId } from "./patient-helpers";
 
 const shortDateOpts: Intl.DateTimeFormatOptions = {
@@ -39,7 +30,7 @@ export function PatientInvoiceCard({
   onSelectReceipt: (invoice: PatientInvoice) => void;
   onSelectPay: (invoice: PatientInvoice) => void;
 }) {
-  const { formatDate, t } = useI18n();
+  const { locale, formatDate, t } = useI18n();
   const isPaid = invoice.status === "paid";
   const isVoid = invoice.status === "void";
 
@@ -74,7 +65,8 @@ export function PatientInvoiceCard({
                   </Badge>
                 ) : (
                   <Badge variant="destructive" className="text-xs font-semibold">
-                    {t.patient.billing.statusBalanceDue} ({invoice.balanceEgp} {t.patient.overview.currencyEgp})
+                    {t.patient.billing.statusBalanceDue} (
+                    {formatEgp(invoice.balanceEgp, locale, t.patient.overview.currencyEgp)})
                   </Badge>
                 )}
               </div>
@@ -124,61 +116,25 @@ export function PatientInvoiceCard({
         </CardHeader>
 
         <CardContent className="pt-4 space-y-4">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t.patient.billing.itemDescription}</TableHead>
-                <TableHead className="w-32">{t.patient.billing.itemTooth}</TableHead>
-                <TableHead className="text-end w-36">{t.patient.billing.itemFee}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {invoice.items.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell className="font-medium text-foreground">
-                    {item.procedure}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {item.tooth || t.patient.billing.generalArch}
-                  </TableCell>
-                  <TableCell className="text-end font-semibold tabular-nums text-foreground">
-                    {item.feeEgp} {t.patient.overview.currencyEgp}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-            <TableFooter>
-              <TableRow>
-                <TableCell colSpan={2} className="font-semibold text-foreground">
-                  {t.patient.billing.total}
-                </TableCell>
-                <TableCell className="text-end font-bold tabular-nums text-foreground">
-                  {invoice.totalFeeEgp} {t.patient.overview.currencyEgp}
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell colSpan={2} className="text-muted-foreground">
-                  {t.patient.billing.paid}
-                </TableCell>
-                <TableCell className="text-end text-brand-primary font-medium tabular-nums">
-                  {invoice.paidAmountEgp} {t.patient.overview.currencyEgp}
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell colSpan={2} className="font-bold text-foreground">
-                  {t.patient.billing.balanceDue}
-                </TableCell>
-                <TableCell
-                  className={cn(
-                    "text-end font-bold text-base tabular-nums",
-                    invoice.balanceEgp > 0 ? "text-destructive" : "text-brand-primary"
-                  )}
-                >
-                  {invoice.balanceEgp} {t.patient.overview.currencyEgp}
-                </TableCell>
-              </TableRow>
-            </TableFooter>
-          </Table>
+          <InvoiceLineItemsTable
+            items={invoice.items}
+            totalFeeEgp={invoice.totalFeeEgp}
+            paidAmountEgp={invoice.paidAmountEgp}
+            balanceEgp={invoice.balanceEgp}
+            formatAmount={(amount) =>
+              new Intl.NumberFormat(intlLocale[locale]).format(amount)
+            }
+            labels={{
+              procedure: t.patient.billing.itemDescription,
+              tooth: t.patient.billing.itemTooth,
+              fee: t.patient.billing.itemFee,
+              generalTooth: t.patient.billing.generalArch,
+              total: t.patient.billing.total,
+              paid: t.patient.billing.paid,
+              balanceDue: t.patient.billing.balanceDue,
+              currency: t.patient.overview.currencyEgp,
+            }}
+          />
 
           {invoice.nextInstallmentDate && invoice.balanceEgp > 0 && (
             <div className="flex items-center gap-2 rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">

@@ -1,7 +1,6 @@
 "use client";
 
-import { AlertTriangle, Ban } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { CancelAppointmentDialog } from "@/components/shared/cancel-appointment-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,7 +10,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { HoldButton } from "@/components/ui/hold-button";
 import { Switch } from "@/components/ui/switch";
 import type { Appointment, Doctor, Service } from "@/data/mock/catalog";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
@@ -163,45 +161,33 @@ export function PatientCancelDialog({
   const { t } = useI18n();
 
   return (
-    <Dialog open={Boolean(target)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="rounded-3xl sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-lg font-bold">
-            {!policyResult.allowed ? (
-              <>
-                <Ban className="size-5 text-destructive" />
-                {t.patient.booking.cancelBlocked}
-              </>
-            ) : (
-              <>
-                <AlertTriangle className="size-5 text-destructive" />
-                {t.patient.booking.cancelAllowed}
-              </>
-            )}
-          </DialogTitle>
-          <DialogDescription className="text-xs pt-1 leading-relaxed">
-            {!policyResult.allowed ? (
-              <span>
-                {interpolate(t.patient.booking.cancelBlockedNote, {
-                  hours: policyResult.hoursRemaining,
-                })}
-              </span>
-            ) : (
-              <span>
-                {interpolate(t.patient.booking.cancelConfirmInline, {
-                  date: target?.date ?? "",
-                  time: target?.time ?? "",
-                })}
-              </span>
-            )}
-          </DialogDescription>
-        </DialogHeader>
-
-        {/* Test Harness QA Toggle: Simulate <24h Window */}
-        <div className="my-2 rounded-2xl border border-dashed border-border/80 bg-muted/40 p-3 flex items-center justify-between">
+    <CancelAppointmentDialog
+      open={Boolean(target)}
+      onOpenChange={(open) => !open && onClose()}
+      title={
+        !policyResult.allowed
+          ? t.patient.booking.cancelBlocked
+          : t.patient.booking.cancelAllowed
+      }
+      description={
+        !policyResult.allowed
+          ? interpolate(t.patient.booking.cancelBlockedNote, {
+              hours: policyResult.hoursRemaining,
+            })
+          : interpolate(t.patient.booking.cancelConfirmInline, {
+              date: target?.date ?? "",
+              time: target?.time ?? "",
+            })
+      }
+      extraContent={
+        <div className="my-2 flex items-center justify-between rounded-2xl border border-dashed border-border/80 bg-muted/40 p-3">
           <div className="space-y-0.5">
-            <span className="text-xs font-semibold text-foreground">{t.patient.booking.qaSimTitle}</span>
-            <p className="text-xs text-muted-foreground">{t.patient.booking.qaSimDesc}</p>
+            <span className="text-xs font-semibold text-foreground">
+              {t.patient.booking.qaSimTitle}
+            </span>
+            <p className="text-xs text-muted-foreground">
+              {t.patient.booking.qaSimDesc}
+            </p>
           </div>
           <Switch
             checked={simulateUnder24h}
@@ -209,49 +195,18 @@ export function PatientCancelDialog({
             aria-label={t.patient.booking.qaSimAria}
           />
         </div>
-
-        {!policyResult.allowed && (
-          <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive font-medium">
-            {t.patient.overview.clinicDeskNotice}
-          </div>
-        )}
-
-        {policyResult.allowed && (
-          <Alert variant="destructive" className="border-destructive/30 bg-destructive/10 text-destructive my-1">
-            <AlertTriangle className="size-4 text-destructive" />
-            <AlertTitle className="text-xs font-semibold">
-              {t.patient.overview.cancelWarningTitle}
-            </AlertTitle>
-            <AlertDescription className="text-xs text-destructive/90 mt-1 leading-relaxed">
-              {t.patient.overview.cancelWarningDesc}
-            </AlertDescription>
-          </Alert>
-        )}
-
-        <DialogFooter className="gap-2 sm:gap-0 pt-3">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            className="min-h-11 rounded-xl text-xs"
-          >
-            {t.patient.overview.keepAppointment}
-          </Button>
-          {policyResult.allowed && (
-            <HoldButton
-              variant="destructive"
-              holdDuration={1500}
-              disabled={pending}
-              holdingLabel={t.patient.overview.keepHoldingCancel}
-              completeLabel={t.patient.overview.appointmentCancelled}
-              onHoldComplete={onHoldComplete}
-              className="min-h-11 rounded-xl text-xs font-semibold"
-            >
-              {t.patient.overview.holdToCancel}
-            </HoldButton>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      }
+      blockedNotice={
+        !policyResult.allowed ? t.patient.overview.clinicDeskNotice : undefined
+      }
+      warningTitle={t.patient.overview.cancelWarningTitle}
+      warningDescription={t.patient.overview.cancelWarningDesc}
+      keepLabel={t.patient.overview.keepAppointment}
+      holdLabel={t.patient.overview.holdToCancel}
+      holdingLabel={t.patient.overview.keepHoldingCancel}
+      completeLabel={t.patient.overview.appointmentCancelled}
+      pending={pending}
+      onHoldComplete={onHoldComplete}
+    />
   );
 }
