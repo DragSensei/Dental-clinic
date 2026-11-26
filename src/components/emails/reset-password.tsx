@@ -57,7 +57,7 @@ const ForgotPasswordEmail = (props: ForgotPasswordEmailProps) => {
             {/* Reset Button */}
             <Section className="mb-8 text-center">
               <Button
-                className="box-border inline-block rounded-xl bg-primary px-8 py-3.5 text-[16px] font-semibold text-primary-foreground no-underline"
+                className="box-border inline-block rounded-xl bg-slate-900 px-8 py-3.5 text-[16px] font-semibold text-white no-underline"
                 href={resetUrl}
               >
                 Reset Password
@@ -71,7 +71,7 @@ const ForgotPasswordEmail = (props: ForgotPasswordEmailProps) => {
                 your browser:
               </Text>
               <Link
-                className="text-[14px] break-all text-primary underline"
+                className="text-[14px] break-all text-sky-700 underline"
                 href={resetUrl}
               >
                 {resetUrl}
@@ -79,8 +79,8 @@ const ForgotPasswordEmail = (props: ForgotPasswordEmailProps) => {
             </Section>
 
             {/* Security Notice */}
-            <Section className="mb-8 rounded-xl border border-border bg-muted/40 p-5">
-              <Text className="m-0 mb-2 text-[14px] leading-5 font-semibold text-foreground">
+            <Section className="mb-8 rounded-xl border border-slate-200 bg-slate-50 p-5">
+              <Text className="m-0 mb-2 text-[14px] leading-5 font-semibold text-slate-900">
                 ⚠️ Security Notice:
               </Text>
               <Text className="m-0 mb-1 text-[14px] leading-5 text-gray-700">
@@ -102,7 +102,7 @@ const ForgotPasswordEmail = (props: ForgotPasswordEmailProps) => {
               <Text className="m-0 text-[14px] leading-5 text-gray-600">
                 Need help? Contact our support team at{" "}
                 <Link
-                  className="text-primary underline"
+                  className="text-sky-700 underline"
                   href="mailto:contact@bluehavendental.com"
                 >
                   contact@bluehavendental.com

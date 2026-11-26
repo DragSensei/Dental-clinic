@@ -2,19 +2,29 @@
 
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Clock3 } from "lucide-react";
+import type { Doctor, Service } from "@/data/mock/catalog";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { Skeleton } from "@/components/ui/skeleton";
 
-export function ServiceDetail({ id }: { id: string }) {
+export function ServiceDetail({
+  id,
+  initialService,
+  initialDoctors = [],
+}: {
+  id: string;
+  initialService?: Service;
+  initialDoctors?: readonly Doctor[];
+}) {
   const { services, doctors } = useClinic();
   const { locale, t } = useI18n();
-  const service = services.find((item) => item.id === id);
+  const service = services.find((item) => item.id === id) ?? initialService;
   if (!service) return <main className="page-shell flex-1"><div className="surface p-8"><p className="eyebrow">{t.services.detail.unavailableEyebrow}</p><h1 className="page-title">{t.services.detail.unavailableTitle}</h1><Link className="mt-6 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-primary" href="/services"><ArrowLeft className="size-4 rtl:-scale-x-100" />{t.services.detail.browse}</Link></div></main>;
   const copy = localizedService(service, locale);
-  const providers = doctors.filter((doctor) => doctor.serviceIds.includes(service.id));
+  const doctorPool = initialDoctors.length ? initialDoctors : doctors;
+  const providers = doctorPool.filter((doctor) => doctor.serviceIds.includes(service.id));
   return <main className="page-shell min-h-[60vh]">
     <Link className="mb-8 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-primary" href="/services"><ArrowLeft aria-hidden="true" className="size-4 rtl:-scale-x-100" />{t.services.detail.allServices}</Link>
     <article className="surface overflow-hidden"><div className="bg-brand-subtle p-7 sm:p-10"><p className="eyebrow">{t.services.detail.eyebrow}</p><h1 className="page-title">{copy.title}</h1><p className="mt-5 max-w-3xl text-base leading-7 text-muted-foreground">{copy.description}</p><p className="mt-5 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-brand-primary"><Clock3 aria-hidden="true" className="size-4" />{interpolate(t.services.detail.visitLength, { count: service.durationMinutes })}</p></div>

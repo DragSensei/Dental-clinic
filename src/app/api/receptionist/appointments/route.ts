@@ -5,21 +5,25 @@ import { toAppointmentDTO } from "@/lib/clinic-mappers";
 import {
   deskBookAppointmentSchema,
   getAppointmentsQuerySchema,
+  paginationQuerySchema,
 } from "@/lib/clinic-schemas";
-import { readJsonBody, toErrorResponse } from "@/lib/http";
+import { getSearchParams, readJsonBody, toErrorResponse } from "@/lib/http";
 
 export async function GET(request: NextRequest) {
   try {
     await requireRole(request, ["receptionist", "admin"]);
 
-    const searchParams =
-      request.nextUrl?.searchParams ?? new URL(request.url).searchParams;
+    const searchParams = getSearchParams(request);
     const query = getAppointmentsQuerySchema.parse({
       doctorId: searchParams.get("doctorId") || undefined,
       date: searchParams.get("date") || undefined,
       from: searchParams.get("from") || undefined,
       to: searchParams.get("to") || undefined,
       status: searchParams.get("status") || undefined,
+    });
+    const pagination = paginationQuerySchema.parse({
+      limit: searchParams.get("limit") ?? undefined,
+      cursor: searchParams.get("cursor") ?? undefined,
     });
 
     const data = await getReceptionistAppointments({
@@ -28,11 +32,15 @@ export async function GET(request: NextRequest) {
       fromDate: query.from,
       toDate: query.to,
       status: query.status,
+      limit: pagination.limit,
+      cursor: pagination.cursor,
     });
 
     return NextResponse.json({
       appointments: data.appointments.map(toAppointmentDTO),
       alertsByEmail: data.alertsByEmail,
+      patientIdsByEmail: data.patientIdsByEmail,
+      nextCursor: data.nextCursor,
     });
   } catch (err) {
     return toErrorResponse(err);

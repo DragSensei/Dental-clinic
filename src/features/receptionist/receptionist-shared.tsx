@@ -5,41 +5,38 @@ import {
   AlertTriangle,
   Ban,
   CheckCircle2,
+  Clock,
   Phone,
   PhoneCall,
   RotateCcw,
   UserCheck,
   UserX,
 } from "lucide-react";
-import {
-  getAppointmentStatusBadgeClass,
-  type ClinicAlertSummary,
-} from "@/components/shared/clinic-big-calendar";
+import { CancelAppointmentDialog } from "@/components/shared/cancel-appointment-dialog";
+import { getAppointmentStatusBadgeClass } from "@/components/shared/clinic-big-calendar/calendar-styles";
+import type { ClinicAlertSummary } from "@/components/shared/clinic-big-calendar/calendar-types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { HoldButton } from "@/components/ui/hold-button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import type {
   Appointment,
   AppointmentStatus,
+  DeskPaymentMethod,
+  InvoiceStatus,
+  PatientIntakeForm,
   PatientInvoice,
   TreatmentPlan,
 } from "@/data/mock/catalog";
-import { interpolate } from "@/i18n/format";
+import { formatShortDate, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { getAllowedTransitions } from "@/lib/appointment-transitions";
+import { apiJson, createTtlLoader } from "@/lib/client-api";
 import { ClinicError, type ClinicErrorCode } from "@/lib/clinic-errors";
+import { normalizePhone } from "@/lib/utils";
 
 export type ReceptionistAppointmentsData = {
   appointments: Appointment[];
   alertsByEmail: Record<string, ClinicAlertSummary>;
+  patientIdsByEmail: Record<string, string>;
 };
 
 export type ReceptionistPatientVisitSummary = {
@@ -53,6 +50,7 @@ export type ReceptionistPatientVisitSummary = {
 
 export type ReceptionistPatientRecord = {
   id?: string;
+  patientId?: string;
   email: string;
   name: string;
   phone: string;
@@ -72,7 +70,37 @@ export type ReceptionistBillingData = {
 export type ReceptionistAppointmentDetailData = {
   appointment: Appointment;
   alert?: ClinicAlertSummary;
+  patientId?: string;
   invoices: PatientInvoice[];
+  intakeForm?: PatientIntakeForm | null;
+  hasAccount?: boolean;
+  insuranceSectionEnabled?: boolean;
+};
+
+export type ReceptionistIntakeResponse = {
+  patientId: string;
+  patientName: string;
+  patientPhone: string;
+  hasAccount: boolean;
+  allowMedicalHistoryEdit: boolean;
+  insuranceSectionEnabled: boolean;
+  intakeForm: PatientIntakeForm | null;
+};
+
+export type ReceptionistIntakeSavePayload = {
+  patientId?: string;
+  appointmentId?: string;
+  phone?: string;
+  emergencyContact?: string;
+  noChangesVerified?: boolean;
+  insuranceEnabled?: boolean;
+  insuranceProvider?: string;
+  insuranceMemberId?: string;
+  conditions: string[];
+  allergies: string[];
+  medications: string;
+  receptionistNotes: string;
+  confirmStatus: "pending" | "confirmed";
 };
 
 export type ReceptionistInvoiceDetailData = {
@@ -82,33 +110,77 @@ export type ReceptionistInvoiceDetailData = {
   appointment?: Appointment | null;
 };
 
-async function receptionistApi<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    credentials: "include",
-    ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
-  });
-  const body = (await res.json().catch(() => ({}))) as T & { error?: ClinicErrorCode };
-  if (!res.ok) {
-    throw new ClinicError(body.error ?? "request_failed");
-  }
-  return body;
-}
+const RECEPTIONIST_CACHE_TTL_MS = 15_000;
 
-export async function fetchReceptionistAppointments(): Promise<ReceptionistAppointmentsData> {
-  const body = await receptionistApi<Partial<ReceptionistAppointmentsData>>(
+let cachedAppointmentsSnapshot: ReceptionistAppointmentsData | null = null;
+let cachedPatientsSnapshot: ReceptionistPatientRecord[] | null = null;
+let cachedBillingSnapshot: ReceptionistBillingData | null = null;
+
+const appointmentsLoader = createTtlLoader<ReceptionistAppointmentsData>(async () => {
+  const body = await apiJson<Partial<ReceptionistAppointmentsData>>(
     "/api/receptionist/appointments"
   );
-  return {
+  const data: ReceptionistAppointmentsData = {
     appointments: Array.isArray(body.appointments) ? body.appointments : [],
     alertsByEmail: body.alertsByEmail ?? {},
+    patientIdsByEmail: body.patientIdsByEmail ?? {},
   };
+  cachedAppointmentsSnapshot = data;
+  return data;
+}, RECEPTIONIST_CACHE_TTL_MS);
+
+const patientsLoader = createTtlLoader<ReceptionistPatientRecord[]>(async () => {
+  const body = await apiJson<{ patients?: ReceptionistPatientRecord[] }>(
+    "/api/receptionist/patients"
+  );
+  const list = Array.isArray(body.patients) ? body.patients : [];
+  cachedPatientsSnapshot = list;
+  return list;
+}, RECEPTIONIST_CACHE_TTL_MS);
+
+const billingLoader = createTtlLoader<ReceptionistBillingData>(async () => {
+  const body = await apiJson<Partial<ReceptionistBillingData>>(
+    "/api/receptionist/billing"
+  );
+  const data: ReceptionistBillingData = {
+    invoices: Array.isArray(body.invoices) ? body.invoices : [],
+    patientNamesByEmail: body.patientNamesByEmail ?? {},
+  };
+  cachedBillingSnapshot = data;
+  return data;
+}, RECEPTIONIST_CACHE_TTL_MS);
+
+export function getCachedReceptionistAppointments(): ReceptionistAppointmentsData | null {
+  return cachedAppointmentsSnapshot;
+}
+
+export function getCachedReceptionistPatients(): ReceptionistPatientRecord[] | null {
+  return cachedPatientsSnapshot;
+}
+
+export function getCachedReceptionistBilling(): ReceptionistBillingData | null {
+  return cachedBillingSnapshot;
+}
+
+export function invalidateReceptionistCache(): void {
+  cachedAppointmentsSnapshot = null;
+  cachedPatientsSnapshot = null;
+  cachedBillingSnapshot = null;
+  appointmentsLoader.reset();
+  patientsLoader.reset();
+  billingLoader.reset();
+}
+
+export async function fetchReceptionistAppointments(options?: {
+  force?: boolean;
+}): Promise<ReceptionistAppointmentsData> {
+  return appointmentsLoader.load(options);
 }
 
 export async function fetchReceptionistAppointmentDetail(
   appointmentId: string
 ): Promise<ReceptionistAppointmentDetailData> {
-  const body = await receptionistApi<Partial<ReceptionistAppointmentDetailData>>(
+  const body = await apiJson<Partial<ReceptionistAppointmentDetailData>>(
     `/api/receptionist/appointments/${encodeURIComponent(appointmentId)}`
   );
   if (!body.appointment) {
@@ -117,15 +189,48 @@ export async function fetchReceptionistAppointmentDetail(
   return {
     appointment: body.appointment,
     alert: body.alert,
+    patientId: body.patientId,
     invoices: Array.isArray(body.invoices) ? body.invoices : [],
+    intakeForm: body.intakeForm ?? null,
+    hasAccount: body.hasAccount,
+    insuranceSectionEnabled: body.insuranceSectionEnabled,
   };
+}
+
+export async function fetchReceptionistIntake(target: {
+  patientId?: string;
+  appointmentId?: string;
+}): Promise<ReceptionistIntakeResponse> {
+  const params = new URLSearchParams();
+  if (target.patientId?.trim()) params.set("patientId", target.patientId.trim());
+  if (target.appointmentId?.trim()) params.set("appointmentId", target.appointmentId.trim());
+  return apiJson<ReceptionistIntakeResponse>(
+    `/api/receptionist/intake?${params.toString()}`
+  );
+}
+
+export async function saveReceptionistIntake(
+  payload: ReceptionistIntakeSavePayload
+): Promise<PatientIntakeForm> {
+  const body = await apiJson<{ intakeForm?: PatientIntakeForm }>(
+    "/api/receptionist/intake",
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }
+  );
+  if (!body.intakeForm) {
+    throw new ClinicError("request_failed");
+  }
+  invalidateReceptionistCache();
+  return body.intakeForm;
 }
 
 export async function transitionReceptionistAppointment(
   appointmentId: string,
   nextStatus: "checked_in" | "confirmed" | "no_show" | "cancelled"
 ): Promise<Appointment> {
-  const body = await receptionistApi<{ appointment?: Appointment }>(
+  const body = await apiJson<{ appointment?: Appointment }>(
     `/api/receptionist/appointments/${encodeURIComponent(appointmentId)}/status`,
     {
       method: "PATCH",
@@ -135,13 +240,14 @@ export async function transitionReceptionistAppointment(
   if (!body.appointment) {
     throw new ClinicError("request_failed");
   }
+  invalidateReceptionistCache();
   return body.appointment;
 }
 
 export async function confirmReceptionistAttendance(
   appointmentId: string
 ): Promise<Appointment> {
-  const body = await receptionistApi<{ appointment?: Appointment }>(
+  const body = await apiJson<{ appointment?: Appointment }>(
     `/api/appointments/${encodeURIComponent(appointmentId)}`,
     {
       method: "PATCH",
@@ -151,6 +257,7 @@ export async function confirmReceptionistAttendance(
   if (!body.appointment) {
     throw new ClinicError("request_failed");
   }
+  invalidateReceptionistCache();
   return body.appointment;
 }
 
@@ -164,7 +271,7 @@ export async function deskBookAppointment(input: {
   phone: string;
   note?: string;
 }): Promise<Appointment> {
-  const body = await receptionistApi<{ appointment?: Appointment }>(
+  const body = await apiJson<{ appointment?: Appointment }>(
     "/api/receptionist/appointments",
     {
       method: "POST",
@@ -174,6 +281,7 @@ export async function deskBookAppointment(input: {
   if (!body.appointment) {
     throw new ClinicError("request_failed");
   }
+  invalidateReceptionistCache();
   return body.appointment;
 }
 
@@ -182,7 +290,7 @@ export async function rescheduleDeskAppointment(
   date: string,
   time: string
 ): Promise<Appointment> {
-  const body = await receptionistApi<{ appointment?: Appointment }>(
+  const body = await apiJson<{ appointment?: Appointment }>(
     `/api/appointments/${encodeURIComponent(appointmentId)}`,
     {
       method: "PATCH",
@@ -192,6 +300,7 @@ export async function rescheduleDeskAppointment(
   if (!body.appointment) {
     throw new ClinicError("request_failed");
   }
+  invalidateReceptionistCache();
   return body.appointment;
 }
 
@@ -200,7 +309,7 @@ export async function fetchAvailabilityDates(
   doctorId: string
 ): Promise<string[]> {
   const params = new URLSearchParams({ serviceId, doctorId });
-  const body = await receptionistApi<{ dates?: string[] }>(
+  const body = await apiJson<{ dates?: string[] }>(
     `/api/availability?${params.toString()}`
   );
   return Array.isArray(body.dates) ? body.dates : [];
@@ -212,33 +321,43 @@ export async function fetchAvailabilitySlots(
   date: string
 ): Promise<string[]> {
   const params = new URLSearchParams({ serviceId, doctorId, date });
-  const body = await receptionistApi<{ slots?: string[] }>(
+  const body = await apiJson<{ slots?: string[] }>(
     `/api/availability?${params.toString()}`
   );
   return Array.isArray(body.slots) ? body.slots : [];
 }
 
 export async function fetchReceptionistPatients(
-  query?: string
+  query?: string,
+  options?: { force?: boolean }
 ): Promise<ReceptionistPatientRecord[]> {
   const q = query?.trim();
-  const suffix = q ? `?q=${encodeURIComponent(q)}` : "";
-  const body = await receptionistApi<{ patients?: ReceptionistPatientRecord[] }>(
+  if (!q) {
+    return patientsLoader.load(options);
+  }
+  const suffix = `?q=${encodeURIComponent(q)}`;
+  const body = await apiJson<{ patients?: ReceptionistPatientRecord[] }>(
     `/api/receptionist/patients${suffix}`
   );
   return Array.isArray(body.patients) ? body.patients : [];
 }
 
-export async function fetchReceptionistBilling(filter?: {
-  email?: string;
-  status?: "balance_due" | "paid" | "void";
-}): Promise<ReceptionistBillingData> {
+export async function fetchReceptionistBilling(
+  filter?: {
+    email?: string;
+    status?: InvoiceStatus;
+  },
+  options?: { force?: boolean }
+): Promise<ReceptionistBillingData> {
   const params = new URLSearchParams();
   if (filter?.email?.trim()) params.set("email", filter.email.trim().toLowerCase());
   if (filter?.status) params.set("status", filter.status);
   const qs = params.toString();
-  const body = await receptionistApi<Partial<ReceptionistBillingData>>(
-    `/api/receptionist/billing${qs ? `?${qs}` : ""}`
+  if (!qs) {
+    return billingLoader.load(options);
+  }
+  const body = await apiJson<Partial<ReceptionistBillingData>>(
+    `/api/receptionist/billing?${qs}`
   );
   return {
     invoices: Array.isArray(body.invoices) ? body.invoices : [],
@@ -249,7 +368,7 @@ export async function fetchReceptionistBilling(filter?: {
 export async function fetchReceptionistInvoiceDetail(
   invoiceId: string
 ): Promise<ReceptionistInvoiceDetailData> {
-  const body = await receptionistApi<Partial<ReceptionistInvoiceDetailData>>(
+  const body = await apiJson<Partial<ReceptionistInvoiceDetailData>>(
     `/api/receptionist/billing/${encodeURIComponent(invoiceId)}`
   );
   if (!body.invoice) {
@@ -293,7 +412,7 @@ export async function createReceptionistInvoice(input: {
     feeEgp: number;
   }>;
 }): Promise<PatientInvoice> {
-  const body = await receptionistApi<{ invoice?: PatientInvoice }>(
+  const body = await apiJson<{ invoice?: PatientInvoice }>(
     "/api/receptionist/billing",
     {
       method: "POST",
@@ -303,16 +422,17 @@ export async function createReceptionistInvoice(input: {
   if (!body.invoice) {
     throw new ClinicError("request_failed");
   }
+  invalidateReceptionistCache();
   return body.invoice;
 }
 
 export async function patchReceptionistInvoice(
   invoiceId: string,
   payload:
-    | { action: "record_payment"; paymentMethod: "cash" | "card" | "other" }
+    | { action: "record_payment"; paymentMethod: DeskPaymentMethod }
     | { action: "void" }
 ): Promise<PatientInvoice> {
-  const body = await receptionistApi<{ invoice?: PatientInvoice }>(
+  const body = await apiJson<{ invoice?: PatientInvoice }>(
     `/api/receptionist/billing/${encodeURIComponent(invoiceId)}`,
     {
       method: "PATCH",
@@ -322,16 +442,8 @@ export async function patchReceptionistInvoice(
   if (!body.invoice) {
     throw new ClinicError("request_failed");
   }
+  invalidateReceptionistCache();
   return body.invoice;
-}
-
-export function getCairoTodayIso(now: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Cairo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
 }
 
 export function ReceptionistStatusBadge({ status }: { status: AppointmentStatus }) {
@@ -378,7 +490,7 @@ export function ReceptionistPhoneLink({
 }) {
   const { t } = useI18n();
   if (!phone) return null;
-  const telHref = `tel:${phone.replace(/[^\d+]/g, "")}`;
+  const telHref = `tel:${normalizePhone(phone)}`;
   return (
     <a
       href={telHref}
@@ -388,6 +500,53 @@ export function ReceptionistPhoneLink({
       <Phone aria-hidden="true" className="size-3.5 shrink-0" />
       <span>{phone}</span>
     </a>
+  );
+}
+
+export function ReceptionistMedicalHistoryBadge({
+  alert,
+  compact = false,
+}: {
+  alert?: ClinicAlertSummary;
+  compact?: boolean;
+}) {
+  const { locale, t } = useI18n();
+  const copy = t.receptionist;
+
+  const statusBadge = alert?.receptionConfirmed ? (
+    <Badge variant="success" className="text-xs">
+      <CheckCircle2 aria-hidden="true" className="size-3.5" />
+      {copy.medicalHistoryConfirmedBadge}
+    </Badge>
+  ) : alert?.hasIntake ? (
+    <Badge
+      variant="outline"
+      className="border-brand-border bg-accent text-xs text-accent-foreground"
+    >
+      <Clock aria-hidden="true" className="size-3.5 text-brand-primary" />
+      {copy.medicalHistoryPendingBadge}
+    </Badge>
+  ) : (
+    <Badge variant="outline" className="text-xs text-muted-foreground">
+      {copy.medicalHistoryNotFilledBadge}
+    </Badge>
+  );
+
+  if (compact) {
+    return statusBadge;
+  }
+
+  const updatedLabel = alert?.updatedAt
+    ? interpolate(copy.medicalHistoryLastUpdated, {
+        date: formatShortDate(alert.updatedAt.slice(0, 10), locale),
+      })
+    : copy.medicalHistoryNeverUpdated;
+
+  return (
+    <div className="inline-flex flex-wrap items-center gap-2">
+      {statusBadge}
+      <span className="text-xs text-muted-foreground tabular-nums">{updatedLabel}</span>
+    </div>
   );
 }
 
@@ -426,8 +585,11 @@ export function ReceptionistMedicalAlertSummary({
 
   if (compact) {
     return (
-      <Badge variant="destructive" className="text-xs">
-        <AlertTriangle aria-hidden="true" className="size-3.5" />
+      <Badge
+        variant="outline"
+        className="border-brand-border bg-accent text-xs font-medium text-accent-foreground"
+      >
+        <AlertTriangle aria-hidden="true" className="size-3.5 text-brand-primary" />
         {copy.medicalAlertBadge}
       </Badge>
     );
@@ -437,29 +599,45 @@ export function ReceptionistMedicalAlertSummary({
     <div
       role="note"
       aria-label={copy.medicalAlertBadge}
-      className="rounded-xl border border-destructive/35 bg-destructive/10 p-3 text-xs text-destructive"
+      className="rounded-xl border border-border/70 bg-muted/35 p-3 text-xs text-foreground"
     >
-      <div className="flex items-center gap-1.5 font-semibold">
-        <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+      <div className="flex items-center gap-1.5 font-semibold text-foreground">
+        <AlertTriangle aria-hidden="true" className="size-4 shrink-0 text-brand-primary" />
         <span>{copy.medicalAlertBadge}</span>
       </div>
-      <dl className="mt-1.5 space-y-1 text-foreground">
+      <dl className="mt-2 grid gap-2 sm:grid-cols-3">
         {allergies.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            <dt className="font-medium text-destructive">{copy.allergiesLabel}:</dt>
-            <dd>{allergies.join(", ")}</dd>
+          <div className="space-y-1">
+            <dt className="font-semibold text-muted-foreground">{copy.allergiesLabel}</dt>
+            <dd className="flex flex-wrap gap-1">
+              {allergies.map((item) => (
+                <Badge
+                  key={item}
+                  variant="outline"
+                  className="border-brand-border bg-accent text-xs font-medium text-accent-foreground"
+                >
+                  {item}
+                </Badge>
+              ))}
+            </dd>
           </div>
         )}
         {conditions.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            <dt className="font-medium text-destructive">{copy.conditionsLabel}:</dt>
-            <dd>{conditions.join(", ")}</dd>
+          <div className="space-y-1">
+            <dt className="font-semibold text-muted-foreground">{copy.conditionsLabel}</dt>
+            <dd className="flex flex-wrap gap-1">
+              {conditions.map((item) => (
+                <Badge key={item} variant="secondary" className="text-xs font-medium">
+                  {item}
+                </Badge>
+              ))}
+            </dd>
           </div>
         )}
         {medications && (
-          <div className="flex flex-wrap gap-1">
-            <dt className="font-medium text-destructive">{copy.medicationsLabel}:</dt>
-            <dd>{medications}</dd>
+          <div className="space-y-1">
+            <dt className="font-semibold text-muted-foreground">{copy.medicationsLabel}</dt>
+            <dd className="text-foreground">{medications}</dd>
           </div>
         )}
       </dl>
@@ -570,52 +748,30 @@ export function ReceptionistVisitActions({
         })}
       </div>
 
-      <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
-        <DialogContent className="rounded-2xl sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-semibold text-destructive">
-              <AlertTriangle aria-hidden="true" className="size-5 shrink-0" />
-              {copy.cancelDialogTitle}
-            </DialogTitle>
-            <DialogDescription className="text-xs leading-relaxed sm:text-sm">
-              {interpolate(copy.cancelDialogDesc, {
-                patient: appointment.patientName,
-                date: formatDate(appointment.date, {
-                  weekday: "short",
-                  month: "short",
-                  day: "numeric",
-                }),
-                time: formatTime(appointment.time),
-              })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={updating}
-              onClick={() => setCancelOpen(false)}
-              className="min-h-11 rounded-xl text-xs font-medium"
-            >
-              {copy.cancelKeepBtn}
-            </Button>
-            <HoldButton
-              variant="destructive"
-              holdDuration={1500}
-              disabled={updating}
-              holdingLabel={copy.updatingStatus}
-              completeLabel={copy.confirmCancelBtn}
-              onHoldComplete={async () => {
-                await onTransition("cancelled");
-                setCancelOpen(false);
-              }}
-              className="min-h-11 rounded-xl text-xs font-semibold"
-            >
-              {updating ? copy.updatingStatus : copy.confirmCancelBtn}
-            </HoldButton>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <CancelAppointmentDialog
+        open={cancelOpen}
+        onOpenChange={setCancelOpen}
+        title={copy.cancelDialogTitle}
+        description={interpolate(copy.cancelDialogDesc, {
+          patient: appointment.patientName,
+          date: formatDate(appointment.date, {
+            weekday: "short",
+            month: "short",
+            day: "numeric",
+          }),
+          time: formatTime(appointment.time),
+        })}
+        keepLabel={copy.cancelKeepBtn}
+        holdLabel={updating ? copy.updatingStatus : copy.confirmCancelBtn}
+        holdingLabel={copy.updatingStatus}
+        completeLabel={copy.confirmCancelBtn}
+        pending={updating}
+        onHoldComplete={async () => {
+          await onTransition("cancelled");
+          setCancelOpen(false);
+        }}
+        contentClassName="rounded-2xl"
+      />
     </>
   );
 }

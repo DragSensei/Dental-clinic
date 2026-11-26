@@ -1,18 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getPatientIntakeForm, upsertPatientIntakeForm } from "@/lib/clinic-db";
+import { getPatientIntakeAccess, upsertPatientIntakeForm } from "@/lib/clinic-db";
 import { requireSession, resolvePatientEmail, isStaff, HttpError } from "@/lib/authz";
-import { readJsonBody, SIGNATURE_MAX_BODY_BYTES, toErrorResponse } from "@/lib/http";
-import { patientIntakeInputSchema } from "@/lib/clinic-schemas";
+import {
+  getSearchParams,
+  readJsonBody,
+  SIGNATURE_MAX_BODY_BYTES,
+  toErrorResponse,
+} from "@/lib/http";
+import { patientIdQuerySchema, patientIntakeInputSchema } from "@/lib/clinic-schemas";
 import { toIntakeDTO, fromIntakeInput } from "@/lib/clinic-mappers";
+import { resolvePatientEmailFromId } from "@/server/clinic-db/shared";
 
 export async function GET(request: Request | NextRequest) {
   try {
     const user = await requireSession(request);
-    const { searchParams } = new URL(request.url);
-    const email = resolvePatientEmail(user, searchParams.get("email"));
+    const searchParams = getSearchParams(request);
+    const rawPatientIdParam = searchParams.get("patientId")?.trim();
+    const rawPatientId = rawPatientIdParam
+      ? patientIdQuerySchema.parse({ patientId: rawPatientIdParam }).patientId
+      : undefined;
+    const rawEmail =
+      rawPatientId && isStaff(user)
+        ? await resolvePatientEmailFromId(rawPatientId)
+        : searchParams.get("email");
+    const email = resolvePatientEmail(user, rawEmail);
 
-    const intakeForm = await getPatientIntakeForm(email);
-    return NextResponse.json({ intakeForm: intakeForm ? toIntakeDTO(intakeForm) : null });
+    const access = await getPatientIntakeAccess(email);
+    const canEdit = isStaff(user)
+      ? user.role === "receptionist" || user.role === "admin"
+      : access.canEdit;
+
+    return NextResponse.json({
+      intakeForm: access.intakeForm ? toIntakeDTO(access.intakeForm) : null,
+      canEdit,
+      allowMedicalHistoryEdit: access.allowMedicalHistoryEdit,
+      insuranceSectionEnabled: access.insuranceSectionEnabled,
+    });
   } catch (error) {
     return toErrorResponse(error);
   }
@@ -34,9 +57,18 @@ export async function PUT(request: Request | NextRequest) {
     const parsed = patientIntakeInputSchema.parse(body);
 
     const inputData = fromIntakeInput(parsed);
-    const intakeForm = await upsertPatientIntakeForm(email, inputData);
+    const intakeForm = await upsertPatientIntakeForm(email, inputData, {
+      role: "patient",
+      name: user.name,
+    });
+    const access = await getPatientIntakeAccess(email);
 
-    return NextResponse.json({ intakeForm: toIntakeDTO(intakeForm) });
+    return NextResponse.json({
+      intakeForm: toIntakeDTO(intakeForm),
+      canEdit: access.allowMedicalHistoryEdit,
+      allowMedicalHistoryEdit: access.allowMedicalHistoryEdit,
+      insuranceSectionEnabled: access.insuranceSectionEnabled,
+    });
   } catch (error) {
     return toErrorResponse(error);
   }

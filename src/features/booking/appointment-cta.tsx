@@ -31,6 +31,7 @@ export function AppointmentCta() {
               <Link
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-background px-6 text-sm font-semibold text-foreground shadow-xs transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-ring"
                 href="/book"
+                prefetch
               >
                 <span>{t.landing.cta.explore}</span>
                 <ArrowRight aria-hidden="true" className="size-4 rtl:-scale-x-100" />
@@ -38,6 +39,7 @@ export function AppointmentCta() {
               <Link
                 className="inline-flex min-h-11 items-center justify-center rounded-full px-4 text-sm font-semibold text-background underline decoration-background/45 underline-offset-4 outline-none transition-colors hover:decoration-background focus-visible:ring-2 focus-visible:ring-ring dark:text-action-foreground dark:decoration-action-foreground/45 dark:hover:decoration-action-foreground"
                 href="/visit"
+                prefetch
               >
                 {t.landing.cta.firstVisitGuide}
               </Link>

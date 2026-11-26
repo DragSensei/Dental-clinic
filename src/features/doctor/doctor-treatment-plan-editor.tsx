@@ -1,25 +1,36 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
   CalendarCheck2,
   CheckCircle2,
-  CircleX,
+  ChevronDown,
+  ChevronUp,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Clock,
   Plus,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
+import { apiJson } from "@/lib/client-api";
+import { ClinicError } from "@/lib/clinic-errors";
+import { AlertErrorWithEverything } from "@/components/shared/alert-error";
+import { DASHBOARD_EASE } from "@/components/shared/dashboard-motion";
 import {
   fdiToothLabels,
-  fdiToothNumbers,
   type Service,
+  type ToothRecord,
+  type ToothStatus,
   type TreatmentPhase,
   type TreatmentPlan,
 } from "@/data/mock/catalog";
+import { cn } from "@/lib/utils";
+import { FdiToothPickerDialog, ToothSilhouette } from "@/components/shared/fdi-dental-chart";
 import { localizedService } from "@/data/mock/localized-copy";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
@@ -104,9 +115,11 @@ function parseStrictInt(value: string): number | null {
 }
 
 export type DoctorTreatmentPlanEditorProps = {
-  patientEmail: string;
+  patientId: string;
   treatmentPlan: TreatmentPlan | null;
   services: readonly Service[];
+  teeth?: readonly ToothRecord[];
+  toothStatusLabels: Record<ToothStatus, string>;
   hasAccount: boolean;
   onSaved: (updatedPlan: TreatmentPlan) => void;
 };
@@ -117,15 +130,15 @@ export function DoctorTreatmentPlanEditor(props: DoctorTreatmentPlanEditorProps)
 
   const planSyncKey = useMemo(() => {
     const plan = props.treatmentPlan;
-    if (!plan) return `${props.patientEmail}:empty`;
+    if (!plan) return `${props.patientId}:empty`;
     const phasesSig = plan.phases
       .map(
         (p) =>
           `${p.id}:${p.order}:${p.priority}:${p.title}:${p.serviceId}:${p.durationMinutes}:${p.totalFeeEgp}:${p.outOfPocketEgp}:${p.scheduledAppointmentId ?? ""}`
       )
       .join("|");
-    return `${props.patientEmail}:${plan.id}:${plan.status}:${plan.approvedAt ?? ""}:${phasesSig}`;
-  }, [props.patientEmail, props.treatmentPlan]);
+    return `${props.patientId}:${plan.id}:${plan.status}:${plan.approvedAt ?? ""}:${phasesSig}`;
+  }, [props.patientId, props.treatmentPlan]);
 
   return (
     <DoctorTreatmentPlanForm
@@ -140,9 +153,11 @@ export function DoctorTreatmentPlanEditor(props: DoctorTreatmentPlanEditorProps)
 }
 
 function DoctorTreatmentPlanForm({
-  patientEmail,
+  patientId,
   treatmentPlan,
   services,
+  teeth = [],
+  toothStatusLabels,
   hasAccount,
   onSaved,
   errorMessage,
@@ -159,10 +174,20 @@ function DoctorTreatmentPlanForm({
   const [draftPhases, setDraftPhases] = useState<PhaseDraft[]>(() =>
     toDraftPhases(treatmentPlan)
   );
+  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() =>
+    draftPhases.length === 1 ? new Set([draftPhases[0].clientKey]) : new Set()
+  );
+  const [toothPickerPhaseKey, setToothPickerPhaseKey] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const isApproved = treatmentPlan?.status === "approved";
+  const allCollapsed = draftPhases.length > 0 && expandedKeys.size === 0;
+  const canReorder = allCollapsed && draftPhases.length > 1;
+  const activeToothPickerPhase = useMemo(
+    () => draftPhases.find((p) => p.clientKey === toothPickerPhaseKey) ?? null,
+    [draftPhases, toothPickerPhaseKey]
+  );
 
   const orderOptions = useMemo<ComboboxOption[]>(
     () =>
@@ -194,26 +219,25 @@ function DoctorTreatmentPlanForm({
     [services, locale]
   );
 
-  const toothOptions = useMemo<ComboboxOption[]>(
-    () => [
-      { value: "none", label: t.doctor.chart.toothGeneralArch },
-      ...fdiToothNumbers.map((num) => ({
-        value: String(num),
-        label: `#${num}${fdiToothLabels[num] ? ` — ${fdiToothLabels[num]}` : ""}`,
-      })),
-    ],
-    [t]
-  );
+  const togglePhaseExpanded = (clientKey: string) => {
+    setExpandedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(clientKey)) {
+        next.delete(clientKey);
+      } else {
+        next.add(clientKey);
+      }
+      return next;
+    });
+  };
 
-  const totals = useMemo(() => {
-    let totalFee = 0;
-    let totalOutOfPocket = 0;
-    for (const phase of draftPhases) {
-      totalFee += parseStrictInt(phase.totalFeeEgp) ?? 0;
-      totalOutOfPocket += parseStrictInt(phase.outOfPocketEgp) ?? 0;
+  const toggleExpandAll = () => {
+    if (allCollapsed) {
+      setExpandedKeys(new Set(draftPhases.map((p) => p.clientKey)));
+    } else {
+      setExpandedKeys(new Set());
     }
-    return { totalFee, totalOutOfPocket };
-  }, [draftPhases]);
+  };
 
   const updatePhase = (clientKey: string, patch: Partial<PhaseDraft>) => {
     setErrorMessage(null);
@@ -231,11 +255,12 @@ function DoctorTreatmentPlanForm({
     const nextOrder = Math.min(3, draftPhases.length + 1) as 1 | 2 | 3;
     const defaultPriority: TreatmentPhase["priority"] =
       nextOrder === 1 ? "urgent" : nextOrder === 2 ? "restorative" : "elective";
+    const newKey = createClientKey();
 
     setDraftPhases((prev) => [
       ...prev,
       {
-        clientKey: createClientKey(),
+        clientKey: newKey,
         order: nextOrder,
         priority: defaultPriority,
         title: "",
@@ -247,12 +272,18 @@ function DoctorTreatmentPlanForm({
         insuranceScaffoldNote: "",
       },
     ]);
+    setExpandedKeys((prev) => new Set([...prev, newKey]));
   };
 
   const handleRemovePhase = (clientKey: string) => {
     setErrorMessage(null);
     setSuccessMessage(null);
     setDraftPhases((prev) => prev.filter((item) => item.clientKey !== clientKey));
+    setExpandedKeys((prev) => {
+      const next = new Set(prev);
+      next.delete(clientKey);
+      return next;
+    });
   };
 
   const handleMovePhase = (index: number, direction: -1 | 1) => {
@@ -282,8 +313,8 @@ function DoctorTreatmentPlanForm({
       const title = phase.title.trim();
       const description = phase.description.trim();
       const duration = parseStrictInt(phase.durationMinutes);
-      const totalFee = parseStrictInt(phase.totalFeeEgp);
-      const outOfPocket = parseStrictInt(phase.outOfPocketEgp);
+      const totalFee = parseStrictInt(phase.totalFeeEgp) ?? 0;
+      const outOfPocket = parseStrictInt(phase.outOfPocketEgp) ?? 0;
 
       if (
         !title ||
@@ -291,13 +322,7 @@ function DoctorTreatmentPlanForm({
         !phase.serviceId ||
         duration === null ||
         duration < 15 ||
-        duration > 180 ||
-        totalFee === null ||
-        totalFee < 0 ||
-        totalFee > 1_000_000 ||
-        outOfPocket === null ||
-        outOfPocket < 0 ||
-        outOfPocket > 1_000_000
+        duration > 180
       ) {
         return null;
       }
@@ -311,8 +336,8 @@ function DoctorTreatmentPlanForm({
         toothNumber: phase.toothNumber ?? null,
         serviceId: phase.serviceId,
         durationMinutes: duration,
-        totalFeeEgp: totalFee,
-        outOfPocketEgp: outOfPocket,
+        totalFeeEgp: Math.max(0, Math.min(1_000_000, totalFee)),
+        outOfPocketEgp: Math.max(0, Math.min(1_000_000, outOfPocket)),
         insuranceScaffoldNote: phase.insuranceScaffoldNote.trim() || null,
       });
     }
@@ -322,7 +347,7 @@ function DoctorTreatmentPlanForm({
   const submitPlan = async () => {
     const validatedPhases = buildValidatedPayload();
     if (!validatedPhases) {
-      setErrorMessage(t.doctor.chart.phaseValidationError);
+      setErrorMessage(t.doctor.chart.phaseValidationClinicalError);
       setConfirmOpen(false);
       return;
     }
@@ -332,33 +357,16 @@ function DoctorTreatmentPlanForm({
     setSuccessMessage(null);
 
     try {
-      const res = await fetch(
-        `/api/doctor/patients/${encodeURIComponent(patientEmail)}/treatment-plan`,
+      const body = await apiJson<{
+        treatmentPlan?: TreatmentPlan;
+        approvalReset?: boolean;
+      }>(
+        `/api/doctor/patients/treatment-plan?patientId=${encodeURIComponent(patientId)}`,
         {
           method: "PUT",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ phases: validatedPhases }),
         }
       );
-
-      const body = (await res.json().catch(() => ({}))) as {
-        treatmentPlan?: TreatmentPlan;
-        approvalReset?: boolean;
-        error?: string;
-      };
-
-      if (!res.ok) {
-        if (res.status === 409 && body.error === "phase_invoiced") {
-          setErrorMessage(t.doctor.chart.phaseInvoicedError);
-        } else if (body.error && body.error in t.errors) {
-          setErrorMessage(t.errors[body.error as keyof typeof t.errors]);
-        } else {
-          setErrorMessage(t.doctor.chart.savePlanFailed);
-        }
-        setConfirmOpen(false);
-        return;
-      }
 
       if (body.treatmentPlan) {
         onSaved(body.treatmentPlan);
@@ -367,8 +375,18 @@ function DoctorTreatmentPlanForm({
       setSuccessMessage(
         body.approvalReset ? t.doctor.chart.approvalResetNotice : t.doctor.chart.saved
       );
-    } catch {
-      setErrorMessage(t.doctor.chart.savePlanFailed);
+    } catch (err) {
+      if (err instanceof ClinicError) {
+        if (err.code === "phase_invoiced") {
+          setErrorMessage(t.doctor.chart.phaseInvoicedError);
+        } else if (err.code in t.errors) {
+          setErrorMessage(t.errors[err.code as keyof typeof t.errors]);
+        } else {
+          setErrorMessage(t.doctor.chart.savePlanFailed);
+        }
+      } else {
+        setErrorMessage(t.doctor.chart.savePlanFailed);
+      }
       setConfirmOpen(false);
     } finally {
       setIsSaving(false);
@@ -382,7 +400,7 @@ function DoctorTreatmentPlanForm({
 
     const validatedPhases = buildValidatedPayload();
     if (!validatedPhases) {
-      setErrorMessage(t.doctor.chart.phaseValidationError);
+      setErrorMessage(t.doctor.chart.phaseValidationClinicalError);
       return;
     }
 
@@ -415,6 +433,26 @@ function DoctorTreatmentPlanForm({
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {draftPhases.length > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={toggleExpandAll}
+                className="min-h-11 gap-1.5"
+              >
+                {allCollapsed ? (
+                  <ChevronsUpDown aria-hidden="true" className="size-4" />
+                ) : (
+                  <ChevronsDownUp aria-hidden="true" className="size-4" />
+                )}
+                <span>
+                  {allCollapsed
+                    ? t.doctor.chart.expandAllPhases
+                    : t.doctor.chart.collapseAllPhases}
+                </span>
+              </Button>
+            )}
             {isApproved ? (
               <Badge variant="success" className="gap-1.5 py-1 px-3 text-xs font-semibold">
                 <ShieldCheck aria-hidden="true" className="size-3.5" />
@@ -452,6 +490,22 @@ function DoctorTreatmentPlanForm({
           </Alert>
         )}
 
+        {draftPhases.length > 1 && !allCollapsed && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/35 px-3.5 py-2 text-xs text-muted-foreground">
+            <span>{t.doctor.chart.collapseToReorderHint}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setExpandedKeys(new Set())}
+              className="min-h-11 gap-1.5 text-foreground"
+            >
+              <ChevronsDownUp aria-hidden="true" className="size-4" />
+              <span>{t.doctor.chart.collapseAllPhases}</span>
+            </Button>
+          </div>
+        )}
+
         {draftPhases.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center text-sm text-muted-foreground">
             {t.doctor.chart.noPhasesYet}
@@ -460,13 +514,32 @@ function DoctorTreatmentPlanForm({
           <div className="space-y-4">
             {draftPhases.map((phase, index) => {
               const idPrefix = `phase-${phase.clientKey}`;
+              const isExpanded = expandedKeys.has(phase.clientKey);
+              const trimmedTitle = phase.title.trim();
+
               return (
                 <div
                   key={phase.clientKey}
                   className="space-y-4 rounded-xl border border-border bg-background/60 p-4 sm:p-5"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    className={cn(
+                      "flex flex-wrap items-center justify-between gap-2",
+                      isExpanded && "border-b border-border/70 pb-3"
+                    )}
+                  >
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      aria-expanded={isExpanded}
+                      aria-label={
+                        isExpanded
+                          ? t.doctor.chart.collapsePhaseAria
+                          : t.doctor.chart.expandPhaseAria
+                      }
+                      onClick={() => togglePhaseExpanded(phase.clientKey)}
+                      className="flex h-auto min-h-11 min-w-0 flex-1 flex-wrap items-center justify-start gap-2 rounded-lg px-1.5 py-1 text-start font-normal whitespace-normal hover:bg-muted/40"
+                    >
                       <Badge variant="info" className="text-xs font-semibold">
                         {interpolate(t.doctor.chart.phaseNumberTitle, { order: phase.order })}
                       </Badge>
@@ -486,227 +559,254 @@ function DoctorTreatmentPlanForm({
                           ? t.doctor.chart.priorityRestorative
                           : t.doctor.chart.priorityElective}
                       </Badge>
+                      {phase.toothNumber && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/50 px-2 py-0.5 text-xs font-medium text-foreground">
+                          <ToothSilhouette toothNumber={phase.toothNumber} isSelected={false} />
+                          <span>#{phase.toothNumber}</span>
+                        </span>
+                      )}
+                      <span
+                        className={cn(
+                          "min-w-0 truncate text-sm",
+                          trimmedTitle
+                            ? "font-semibold text-foreground"
+                            : "italic text-muted-foreground"
+                        )}
+                      >
+                        {trimmedTitle || t.doctor.chart.phaseTitlePlaceholder}
+                      </span>
+                      <span className="rounded-md bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground tabular-nums">
+                        {phase.durationMinutes || "0"}m
+                      </span>
                       {phase.scheduledAppointmentId && (
                         <Badge variant="success" className="gap-1 text-xs">
                           <CalendarCheck2 aria-hidden="true" className="size-3" />
                           {t.doctor.chart.scheduledBadge}
                         </Badge>
                       )}
-                    </div>
+                      {isExpanded ? (
+                        <ChevronUp
+                          aria-hidden="true"
+                          className="ms-auto size-4 shrink-0 text-muted-foreground"
+                        />
+                      ) : (
+                        <ChevronDown
+                          aria-hidden="true"
+                          className="ms-auto size-4 shrink-0 text-muted-foreground"
+                        />
+                      )}
+                    </Button>
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        aria-label={t.doctor.chart.movePhaseUp}
-                        title={t.doctor.chart.movePhaseUp}
-                        disabled={index === 0 || isSaving || !hasAccount}
-                        onClick={() => handleMovePhase(index, -1)}
-                        className="min-h-11 min-w-11 px-2.5"
-                      >
-                        <ArrowUp aria-hidden="true" className="size-4" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        aria-label={t.doctor.chart.movePhaseDown}
-                        title={t.doctor.chart.movePhaseDown}
-                        disabled={index === draftPhases.length - 1 || isSaving || !hasAccount}
-                        onClick={() => handleMovePhase(index, 1)}
-                        className="min-h-11 min-w-11 px-2.5"
-                      >
-                        <ArrowDown aria-hidden="true" className="size-4" />
-                      </Button>
-                      <HoldButton
-                        variant="destructive"
-                        icon={Trash2}
-                        holdDuration={1200}
-                        disabled={isSaving || !hasAccount}
-                        holdingLabel={t.doctor.chart.removePhase}
-                        completeLabel={t.doctor.chart.removePhase}
-                        onHoldComplete={() => handleRemovePhase(phase.clientKey)}
-                        className="min-h-11 gap-1.5 rounded-xl px-3 text-xs font-semibold"
-                      >
-                        {t.doctor.chart.removePhase}
-                      </HoldButton>
+                      {canReorder ? (
+                        <>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={t.doctor.chart.movePhaseUp}
+                            title={t.doctor.chart.movePhaseUp}
+                            disabled={index === 0 || isSaving || !hasAccount}
+                            onClick={() => handleMovePhase(index, -1)}
+                            className="min-h-11 min-w-11 px-2.5"
+                          >
+                            <ArrowUp aria-hidden="true" className="size-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={t.doctor.chart.movePhaseDown}
+                            title={t.doctor.chart.movePhaseDown}
+                            disabled={
+                              index === draftPhases.length - 1 || isSaving || !hasAccount
+                            }
+                            onClick={() => handleMovePhase(index, 1)}
+                            className="min-h-11 min-w-11 px-2.5"
+                          >
+                            <ArrowDown aria-hidden="true" className="size-4" />
+                          </Button>
+                        </>
+                      ) : (
+                        <HoldButton
+                          variant="destructive"
+                          icon={Trash2}
+                          holdDuration={1200}
+                          disabled={isSaving || !hasAccount}
+                          holdingLabel={t.doctor.chart.removePhase}
+                          completeLabel={t.doctor.chart.removePhase}
+                          onHoldComplete={() => handleRemovePhase(phase.clientKey)}
+                          className="min-h-11 gap-1.5 rounded-xl px-3 text-xs font-semibold"
+                        >
+                          {t.doctor.chart.removePhase}
+                        </HoldButton>
+                      )}
                     </div>
                   </div>
 
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    <AppCombobox
-                      label={t.doctor.chart.phaseOrderLabel}
-                      options={orderOptions}
-                      value={String(phase.order)}
-                      readOnly
-                      disabled={isSaving || !hasAccount}
-                      onValueChange={(next) => {
-                        const parsed = Number.parseInt(next, 10);
-                        if (parsed === 1 || parsed === 2 || parsed === 3) {
-                          updatePhase(phase.clientKey, { order: parsed });
-                        }
-                      }}
-                    />
+                  <AnimatePresence initial={false}>
+                  {isExpanded && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.24, ease: DASHBOARD_EASE }}
+                      className="overflow-hidden"
+                    >
+                    <div className="space-y-4 pt-1">
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        <AppCombobox
+                          label={t.doctor.chart.phaseOrderLabel}
+                          options={orderOptions}
+                          value={String(phase.order)}
+                          readOnly
+                          disabled={isSaving || !hasAccount}
+                          onValueChange={(next) => {
+                            const parsed = Number.parseInt(next, 10);
+                            if (parsed === 1 || parsed === 2 || parsed === 3) {
+                              updatePhase(phase.clientKey, { order: parsed });
+                            }
+                          }}
+                        />
 
-                    <AppCombobox
-                      label={t.doctor.chart.phasePriorityLabel}
-                      options={priorityOptions}
-                      value={phase.priority}
-                      readOnly
-                      disabled={isSaving || !hasAccount}
-                      onValueChange={(next) => {
-                        if (next === "urgent" || next === "restorative" || next === "elective") {
-                          updatePhase(phase.clientKey, { priority: next });
-                        }
-                      }}
-                    />
+                        <AppCombobox
+                          label={t.doctor.chart.phasePriorityLabel}
+                          options={priorityOptions}
+                          value={phase.priority}
+                          readOnly
+                          disabled={isSaving || !hasAccount}
+                          onValueChange={(next) => {
+                            if (
+                              next === "urgent" ||
+                              next === "restorative" ||
+                              next === "elective"
+                            ) {
+                              updatePhase(phase.clientKey, { priority: next });
+                            }
+                          }}
+                        />
 
-                    <AppCombobox
-                      label={t.doctor.chart.phaseToothLabel}
-                      options={toothOptions}
-                      value={phase.toothNumber ? String(phase.toothNumber) : "none"}
-                      disabled={isSaving || !hasAccount}
-                      onValueChange={(next) => {
-                        if (!next || next === "none") {
-                          updatePhase(phase.clientKey, { toothNumber: undefined });
-                        } else {
-                          const num = Number.parseInt(next, 10);
-                          if (Number.isInteger(num)) {
-                            updatePhase(phase.clientKey, { toothNumber: num });
+                        <div className="space-y-1.5">
+                          <Label htmlFor={`${idPrefix}-tooth`} className="text-sm font-medium">
+                            {t.doctor.chart.phaseToothLabel}
+                          </Label>
+                          <Button
+                            id={`${idPrefix}-tooth`}
+                            type="button"
+                            variant="outline"
+                            disabled={isSaving || !hasAccount}
+                            onClick={() => setToothPickerPhaseKey(phase.clientKey)}
+                            className="min-h-11 w-full justify-between gap-2 bg-background px-3 font-normal"
+                          >
+                            <span className="flex min-w-0 items-center gap-2 truncate">
+                              {phase.toothNumber ? (
+                                <>
+                                  <ToothSilhouette
+                                    toothNumber={phase.toothNumber}
+                                    isSelected
+                                  />
+                                  <span className="truncate font-medium text-foreground">
+                                    #{phase.toothNumber}
+                                    {fdiToothLabels[phase.toothNumber]
+                                      ? ` — ${fdiToothLabels[phase.toothNumber]}`
+                                      : ""}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="truncate text-muted-foreground">
+                                  {t.doctor.chart.toothGeneralArch}
+                                </span>
+                              )}
+                            </span>
+                            <span className="shrink-0 text-xs font-semibold text-brand-primary">
+                              {t.doctor.chart.pickToothBtn}
+                            </span>
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        <div className="space-y-1.5">
+                          <Label htmlFor={`${idPrefix}-title`} className="text-sm font-medium">
+                            {t.doctor.chart.phaseTitleLabel}
+                          </Label>
+                          <Input
+                            id={`${idPrefix}-title`}
+                            value={phase.title}
+                            maxLength={200}
+                            disabled={isSaving || !hasAccount}
+                            placeholder={t.doctor.chart.phaseTitlePlaceholder}
+                            onChange={(e) =>
+                              updatePhase(phase.clientKey, { title: e.target.value })
+                            }
+                            className="min-h-11 bg-background"
+                          />
+                        </div>
+
+                        <AppCombobox
+                          label={t.doctor.chart.phaseServiceLabel}
+                          options={serviceOptions}
+                          value={phase.serviceId}
+                          disabled={isSaving || !hasAccount}
+                          onValueChange={(nextServiceId) => {
+                            if (!nextServiceId) return;
+                            const selectedService = services.find((s) => s.id === nextServiceId);
+                            updatePhase(phase.clientKey, {
+                              serviceId: nextServiceId,
+                              ...(selectedService
+                                ? { durationMinutes: String(selectedService.durationMinutes) }
+                                : {}),
+                            });
+                          }}
+                        />
+
+                        <div className="space-y-1.5">
+                          <Label
+                            htmlFor={`${idPrefix}-duration`}
+                            className="text-sm font-medium"
+                          >
+                            {t.doctor.chart.phaseDurationLabel}
+                          </Label>
+                          <Input
+                            id={`${idPrefix}-duration`}
+                            type="number"
+                            inputMode="numeric"
+                            min={15}
+                            max={180}
+                            value={phase.durationMinutes}
+                            disabled={isSaving || !hasAccount}
+                            onChange={(e) =>
+                              updatePhase(phase.clientKey, { durationMinutes: e.target.value })
+                            }
+                            className="min-h-11 bg-background tabular-nums"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label
+                          htmlFor={`${idPrefix}-description`}
+                          className="text-sm font-medium"
+                        >
+                          {t.doctor.chart.phaseDescriptionLabel}
+                        </Label>
+                        <Textarea
+                          id={`${idPrefix}-description`}
+                          value={phase.description}
+                          maxLength={2000}
+                          rows={3}
+                          disabled={isSaving || !hasAccount}
+                          placeholder={t.doctor.chart.phaseDescriptionPlaceholder}
+                          onChange={(e) =>
+                            updatePhase(phase.clientKey, { description: e.target.value })
                           }
-                        }
-                      }}
-                    />
-                  </div>
-
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label htmlFor={`${idPrefix}-title`} className="text-sm font-medium">
-                        {t.doctor.chart.phaseTitleLabel}
-                      </Label>
-                      <Input
-                        id={`${idPrefix}-title`}
-                        value={phase.title}
-                        maxLength={200}
-                        disabled={isSaving || !hasAccount}
-                        placeholder={t.doctor.chart.phaseTitlePlaceholder}
-                        onChange={(e) => updatePhase(phase.clientKey, { title: e.target.value })}
-                        className="min-h-11 bg-background"
-                      />
+                          className="bg-background"
+                        />
+                      </div>
                     </div>
-
-                    <AppCombobox
-                      label={t.doctor.chart.phaseServiceLabel}
-                      options={serviceOptions}
-                      value={phase.serviceId}
-                      disabled={isSaving || !hasAccount}
-                      onValueChange={(nextServiceId) => {
-                        if (!nextServiceId) return;
-                        const selectedService = services.find((s) => s.id === nextServiceId);
-                        updatePhase(phase.clientKey, {
-                          serviceId: nextServiceId,
-                          ...(selectedService
-                            ? { durationMinutes: String(selectedService.durationMinutes) }
-                            : {}),
-                        });
-                      }}
-                    />
-                  </div>
-
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <div className="space-y-1.5">
-                      <Label htmlFor={`${idPrefix}-duration`} className="text-sm font-medium">
-                        {t.doctor.chart.phaseDurationLabel}
-                      </Label>
-                      <Input
-                        id={`${idPrefix}-duration`}
-                        type="number"
-                        inputMode="numeric"
-                        min={15}
-                        max={180}
-                        value={phase.durationMinutes}
-                        disabled={isSaving || !hasAccount}
-                        onChange={(e) =>
-                          updatePhase(phase.clientKey, { durationMinutes: e.target.value })
-                        }
-                        className="min-h-11 bg-background tabular-nums"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label htmlFor={`${idPrefix}-total-fee`} className="text-sm font-medium">
-                        {t.doctor.chart.phaseTotalFeeLabel}
-                      </Label>
-                      <Input
-                        id={`${idPrefix}-total-fee`}
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        max={1000000}
-                        value={phase.totalFeeEgp}
-                        disabled={isSaving || !hasAccount}
-                        onChange={(e) =>
-                          updatePhase(phase.clientKey, { totalFeeEgp: e.target.value })
-                        }
-                        className="min-h-11 bg-background tabular-nums"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label htmlFor={`${idPrefix}-oop`} className="text-sm font-medium">
-                        {t.doctor.chart.phaseOutOfPocketLabel}
-                      </Label>
-                      <Input
-                        id={`${idPrefix}-oop`}
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        max={1000000}
-                        value={phase.outOfPocketEgp}
-                        disabled={isSaving || !hasAccount}
-                        onChange={(e) =>
-                          updatePhase(phase.clientKey, { outOfPocketEgp: e.target.value })
-                        }
-                        className="min-h-11 bg-background tabular-nums"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor={`${idPrefix}-insurance`} className="text-sm font-medium">
-                      {t.doctor.chart.phaseInsuranceNoteLabel}
-                    </Label>
-                    <Input
-                      id={`${idPrefix}-insurance`}
-                      value={phase.insuranceScaffoldNote}
-                      maxLength={500}
-                      disabled={isSaving || !hasAccount}
-                      placeholder={t.doctor.chart.phaseInsuranceNotePlaceholder}
-                      onChange={(e) =>
-                        updatePhase(phase.clientKey, { insuranceScaffoldNote: e.target.value })
-                      }
-                      className="min-h-11 bg-background"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor={`${idPrefix}-description`} className="text-sm font-medium">
-                      {t.doctor.chart.phaseDescriptionLabel}
-                    </Label>
-                    <Textarea
-                      id={`${idPrefix}-description`}
-                      value={phase.description}
-                      maxLength={2000}
-                      rows={3}
-                      disabled={isSaving || !hasAccount}
-                      placeholder={t.doctor.chart.phaseDescriptionPlaceholder}
-                      onChange={(e) =>
-                        updatePhase(phase.clientKey, { description: e.target.value })
-                      }
-                      className="bg-background"
-                    />
-                  </div>
+                    </motion.div>
+                  )}
+                  </AnimatePresence>
                 </div>
               );
             })}
@@ -731,45 +831,13 @@ function DoctorTreatmentPlanForm({
           )}
         </div>
 
-        {/* Clinical Estimate Totals */}
-        <div className="rounded-xl border border-border bg-muted/35 p-4 space-y-2">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <span className="block text-xs text-muted-foreground">
-                {t.doctor.chart.estimateTotalLabel}
-              </span>
-              <span className="text-lg font-bold text-foreground tabular-nums">
-                {totals.totalFee.toLocaleString(locale === "ar" ? "ar-EG" : "en-US", {
-                  numberingSystem: "latn",
-                })}{" "}
-                {t.patient.overview.currencyEgp}
-              </span>
-            </div>
-            <div>
-              <span className="block text-xs text-muted-foreground">
-                {t.doctor.chart.estimateOutOfPocketLabel}
-              </span>
-              <span className="text-lg font-bold text-brand-primary tabular-nums">
-                {totals.totalOutOfPocket.toLocaleString(locale === "ar" ? "ar-EG" : "en-US", {
-                  numberingSystem: "latn",
-                })}{" "}
-                {t.patient.overview.currencyEgp}
-              </span>
-            </div>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {t.doctor.chart.clinicalEstimateDisclaimer}
-          </p>
-        </div>
-
         {errorMessage && (
-          <Alert variant="destructive">
-            <CircleX aria-hidden="true" className="size-4" />
-            <AlertTitle>{t.doctor.chart.loadErrorTitle}</AlertTitle>
-            <AlertDescription className="text-xs sm:text-sm">
-              {errorMessage}
-            </AlertDescription>
-          </Alert>
+          <AlertErrorWithEverything
+            title={t.doctor.chart.loadErrorTitle}
+            description={errorMessage}
+            dismissLabel={t.doctor.chart.dismiss}
+            onDismiss={() => setErrorMessage(null)}
+          />
         )}
 
         {successMessage && (
@@ -835,6 +903,40 @@ function DoctorTreatmentPlanForm({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <FdiToothPickerDialog
+        open={activeToothPickerPhase !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setToothPickerPhaseKey(null);
+        }}
+        teeth={teeth}
+        selectedToothNumber={activeToothPickerPhase?.toothNumber ?? null}
+        onSelectTooth={(toothNum) => {
+          if (!activeToothPickerPhase) return;
+          updatePhase(activeToothPickerPhase.clientKey, {
+            toothNumber: toothNum ?? undefined,
+          });
+          setToothPickerPhaseKey(null);
+        }}
+        statusLabels={toothStatusLabels}
+        upperArchLabel={t.patient.treatment.upperJaw}
+        lowerArchLabel={t.patient.treatment.lowerJaw}
+        upperRightLabel={t.patient.treatment.upperRightQ1}
+        upperLeftLabel={t.patient.treatment.upperLeftQ2}
+        lowerRightLabel={t.patient.treatment.lowerRightQ4}
+        lowerLeftLabel={t.patient.treatment.lowerLeftQ3}
+        legendTitle={t.patient.treatment.legendLabel}
+        defaultCondition={t.patient.treatment.healthyConditionDefault}
+        formatToothTitle={(num, label) =>
+          label
+            ? `${interpolate(t.doctor.chart.toothNumber, { number: num })} — ${label}`
+            : interpolate(t.doctor.chart.toothNumber, { number: num })
+        }
+        title={t.doctor.chart.toothPickerTitle}
+        description={t.doctor.chart.toothPickerSubtitle}
+        generalArchLabel={t.doctor.chart.toothPickerGeneralBtn}
+        cancelLabel={t.doctor.chart.cancel}
+      />
     </Card>
   );
 }

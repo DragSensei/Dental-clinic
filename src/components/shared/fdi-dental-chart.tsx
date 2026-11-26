@@ -2,6 +2,15 @@
 
 import { useMemo } from "react";
 import { MotionConfig, motion } from "motion/react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { fdiToothLabels, type ToothRecord, type ToothStatus } from "@/data/mock/catalog";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +48,7 @@ const legendDotStyles: Record<ToothStatus, string> = {
   healthy: "bg-muted-foreground/35",
 };
 
-function ToothSilhouette({
+export function ToothSilhouette({
   toothNumber,
   isSelected,
 }: {
@@ -112,7 +121,7 @@ function ToothSilhouette({
 
 export interface FdiDentalChartProps {
   teeth: readonly ToothRecord[];
-  selectedToothNumber: number;
+  selectedToothNumber?: number | null;
   onSelectTooth: (toothNumber: number) => void;
   statusLabels: Record<ToothStatus, string>;
   upperArchLabel: string;
@@ -254,5 +263,75 @@ export function FdiDentalChart({
         </div>
       </div>
     </MotionConfig>
+  );
+}
+
+export interface FdiToothPickerDialogProps extends Omit<FdiDentalChartProps, "selectedToothNumber" | "onSelectTooth"> {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  selectedToothNumber?: number | null;
+  onSelectTooth: (toothNumber: number | null) => void;
+  title: string;
+  description: string;
+  generalArchLabel: string;
+  cancelLabel: string;
+}
+
+/** Modal FDI 32-tooth visual selector for attaching a phase to a tooth or clearing to full arch. */
+export function FdiToothPickerDialog({
+  open,
+  onOpenChange,
+  selectedToothNumber,
+  onSelectTooth,
+  title,
+  description,
+  generalArchLabel,
+  cancelLabel,
+  ...chartProps
+}: FdiToothPickerDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-dvh overflow-y-auto p-6 sm:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle className="font-display text-lg font-bold tracking-tight">
+            {title}
+          </DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+
+        <div className="pt-2">
+          <FdiDentalChart
+            {...chartProps}
+            selectedToothNumber={selectedToothNumber ?? null}
+            onSelectTooth={(toothNum) => {
+              onSelectTooth(toothNum);
+              onOpenChange(false);
+            }}
+          />
+        </div>
+
+        <DialogFooter className="mt-2 justify-between sm:justify-between">
+          <Button
+            type="button"
+            variant={selectedToothNumber == null ? "default" : "outline"}
+            onClick={() => {
+              onSelectTooth(null);
+              onOpenChange(false);
+            }}
+            className="min-h-11"
+          >
+            {generalArchLabel}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => onOpenChange(false)}
+            className="min-h-11"
+          >
+            {cancelLabel}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Globe } from "lucide-react";
 import { SiteBrand } from "@/components/shared/site-brand";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
-import { LanguageCombobox } from "@/components/shared/language-combobox";
+import { LanguageToggleButton } from "@/components/shared/language-toggle-button";
 import { useI18n } from "@/i18n/locale-provider";
 
 // Slim toolbar for authenticated dashboards; the marketing navbar and footer stay on public routes.
@@ -26,7 +26,7 @@ export function AppTopBar() {
             <Globe aria-hidden="true" className="size-4" />
             {t.appBar.viewWebsite}
           </Link>
-          <LanguageCombobox className="w-32" />
+          <LanguageToggleButton />
           <ThemeToggle />
         </div>
       </div>

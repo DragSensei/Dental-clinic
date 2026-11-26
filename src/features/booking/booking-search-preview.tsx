@@ -5,7 +5,6 @@ import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { localizedClinic } from "@/data/mock/localized-copy";
 import { useI18n } from "@/i18n/locale-provider";
-import { cn } from "@/lib/utils";
 
 export function BookingSearchPreview() {
   const { locale, t } = useI18n();
@@ -33,11 +32,12 @@ export function BookingSearchPreview() {
         ))}
         <div className="flex items-center justify-end p-3 sm:col-span-3 lg:col-span-1">
           <Link
-            className={cn(
-              buttonVariants({ className: "h-12 w-full gap-2 rounded-full px-6 font-semibold sm:w-auto" }),
-              "bg-brand-primary text-background hover:bg-brand-hover dark:text-action-foreground"
-            )}
+            className={buttonVariants({
+              variant: "brand",
+              className: "h-12 w-full gap-2 rounded-full px-6 font-semibold sm:w-auto",
+            })}
             href="/book"
+            prefetch
           >
             {t.landing.search.continue} <ArrowRight aria-hidden="true" className="size-4 rtl:-scale-x-100" />
           </Link>

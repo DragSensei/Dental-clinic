@@ -9,6 +9,7 @@ const eslintConfig = defineConfig([
   {
     plugins: { boundaries },
     settings: {
+      "import/ignore": ["node_modules", "[/\\\\]src[/\\\\]generated[/\\\\]"],
       "boundaries/elements": [
         { type: "app", pattern: "src/app/**" },
         {
@@ -49,10 +50,6 @@ const eslintConfig = defineConfig([
       "jsx-a11y/role-has-required-aria-props": "error",
       "jsx-a11y/role-supports-aria-props": "error",
       "jsx-a11y/aria-role": ["error", { ignoreNonDOM: true }],
-      // import/no-cycle walks the full import graph (~70s), so run it in CI only to keep local commits fast.
-      ...(process.env.CI
-        ? { "import/no-cycle": ["error", { maxDepth: 3, ignoreExternal: true, disableScc: true }] }
-        : {}),
       "boundaries/element-types": [
         "error",
         {
@@ -97,19 +94,42 @@ const eslintConfig = defineConfig([
         "error",
         {
           selector:
-            "JSXAttribute[name.name='className'] Literal[value=/\\bmax-w-(?:4xl|5xl|6xl|7xl|screen-xl|screen-2xl)\\b/]",
+            "JSXAttribute[name.name='className'] Literal[value=/\\bmax-w-(?:3xl|4xl|5xl|6xl|7xl|screen-xl|screen-2xl)\\b/]",
           message:
-            "Dashboard views must use full width (`w-full`) inside `<main>` instead of container `max-w-{4xl..7xl}` caps that leave right-side whitespace.",
+            "Dashboard views must use full width (`w-full`) inside `<main>` instead of container `max-w-{3xl..7xl}` caps that leave right-side whitespace.",
         },
         {
           selector:
-            "JSXAttribute[name.name='className'] TemplateElement[value.raw=/\\bmax-w-(?:4xl|5xl|6xl|7xl|screen-xl|screen-2xl)\\b/]",
+            "JSXAttribute[name.name='className'] TemplateElement[value.raw=/\\bmax-w-(?:3xl|4xl|5xl|6xl|7xl|screen-xl|screen-2xl)\\b/]",
           message:
-            "Dashboard views must use full width (`w-full`) inside `<main>` instead of container `max-w-{4xl..7xl}` caps that leave right-side whitespace.",
+            "Dashboard views must use full width (`w-full`) inside `<main>` instead of container `max-w-{3xl..7xl}` caps that leave right-side whitespace.",
+        },
+        {
+          selector:
+            "JSXOpeningElement[name.name=/^(?:Panel|Card|Skeleton)$/] JSXAttribute[name.name='className'] Literal[value=/\\bmax-w-(?:lg|xl|2xl|3xl|4xl|5xl|6xl|7xl)\\b/]",
+          message:
+            "Dashboard Panel/Card/Skeleton containers must fill available width instead of capping with `max-w-{lg..7xl}`.",
+        },
+        {
+          selector:
+            "JSXOpeningElement[name.name=/^(?:Panel|Card|Skeleton)$/] JSXAttribute[name.name='className'] TemplateElement[value.raw=/\\bmax-w-(?:lg|xl|2xl|3xl|4xl|5xl|6xl|7xl)\\b/]",
+          message:
+            "Dashboard Panel/Card/Skeleton containers must fill available width instead of capping with `max-w-{lg..7xl}`.",
         },
       ],
     },
   },
+  // Run import/no-cycle in CI only (local commits stay fast), scoped to src/ with SCC enabled for O(1) cross-SCC checks at full depth.
+  ...(process.env.CI
+    ? [
+        {
+          files: ["src/**/*.{ts,tsx}"],
+          rules: {
+            "import/no-cycle": ["error", { ignoreExternal: true }],
+          },
+        },
+      ]
+    : []),
   // Override default ignores of eslint-config-next.
   globalIgnores([
     ".audit/**",

@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CalendarCheck2, CheckCircle2, Search, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CalendarCheck2, CheckCircle2 } from "lucide-react";
 import { getAvailableDates, getAvailableSlots, hydrateAppointments } from "@/data/clinic-repository";
 import type { Appointment } from "@/data/mock/catalog";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
-import { interpolate } from "@/i18n/format";
+import { formatShortDate, interpolate } from "@/i18n/format";
 import type { ErrorKey } from "@/i18n/dictionaries";
 import { useI18n } from "@/i18n/locale-provider";
 import { DataTable, type DataTableColumn, type DataTableSort } from "@/components/shared/data-table";
@@ -16,21 +16,15 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { AppCombobox } from "@/components/ui/combobox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { HoldButton } from "@/components/ui/hold-button";
+import { AlertErrorWithEverything } from "@/components/shared/alert-error";
+import { CancelAppointmentDialog } from "@/components/shared/cancel-appointment-dialog";
 import { HistoryLink } from "@/components/shared/history-link";
 import { ScheduleCheckupDialog } from "@/components/shared/schedule-checkup-dialog";
-import { Empty, PageTitle, Panel, Status, useDateLabel } from "@/features/admin/admin-ui";
+import { SearchInput } from "@/components/shared/search-input";
+import { Empty, PageTitle, Panel, Status } from "@/features/admin/admin-ui";
 import { filterAndSortAppointments } from "@/lib/clinic-view-filters";
+import { filterClinicalAlertItems } from "@/lib/intake-constants";
 
 export function AppointmentRows({
   appointments,
@@ -46,7 +40,6 @@ export function AppointmentRows({
   onSortChange?: (next: DataTableSort) => void;
 }) {
   const { locale, t } = useI18n();
-  const dateLabel = useDateLabel();
 
   const columns = useMemo<DataTableColumn<Appointment>[]>(() => [
     {
@@ -98,7 +91,7 @@ export function AppointmentRows({
       header: t.admin.appointments.columns[3],
       sortKey: onSortChange ? "date" : undefined,
       numeric: true,
-      cell: (item) => `${dateLabel(item.date)} · ${item.time}`,
+      cell: (item) => `${formatShortDate(item.date, locale)} · ${item.time}`,
     },
     {
       id: "status",
@@ -118,7 +111,7 @@ export function AppointmentRows({
         </Link>
       ),
     },
-  ], [t.admin.appointments.columns, t.admin.appointments.view, t.checkups.badge, serviceFor, doctorFor, dateLabel, onSortChange]);
+  ], [t.admin.appointments.columns, t.admin.appointments.view, t.checkups.badge, serviceFor, doctorFor, locale, onSortChange]);
 
   return (
     <DataTable
@@ -177,7 +170,7 @@ export function AppointmentRows({
             <div className="flex min-w-0 justify-between gap-3">
               <dt className="shrink-0 text-muted-foreground">{t.labels.dateTime}</dt>
               <dd className="min-w-0 text-end tabular-nums">
-                {dateLabel(item.date)} · {interpolate(t.labels.utc, { time: item.time })}
+                {formatShortDate(item.date, locale)} · {interpolate(t.labels.utc, { time: item.time })}
               </dd>
             </div>
             {item.note && (
@@ -274,31 +267,13 @@ export function Appointments({
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_220px] xl:gap-x-6">
           <div className="grid min-w-0 gap-1.5">
             <Label htmlFor="admin-appointments-search">{t.admin.appointments.search}</Label>
-            <div className="relative">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                id="admin-appointments-search"
-                className="ps-10 pe-11"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t.admin.appointments.searchPlaceholder}
-              />
-              {query && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={locale === "ar" ? "مسح البحث" : "Clear search"}
-                  onClick={() => setQuery("")}
-                  className="absolute end-1 top-1/2 -translate-y-1/2 rounded-full text-muted-foreground hover:text-foreground"
-                >
-                  <X aria-hidden="true" className="size-4" />
-                </Button>
-              )}
-            </div>
+            <SearchInput
+              id="admin-appointments-search"
+              value={query}
+              onValueChange={setQuery}
+              clearLabel={locale === "ar" ? "مسح البحث" : "Clear search"}
+              placeholder={t.admin.appointments.searchPlaceholder}
+            />
           </div>
           <AppCombobox
             label={t.admin.appointments.status}
@@ -428,7 +403,6 @@ export function AppointmentDetail({
   doctorFor: (id: string) => string;
 }) {
   const { locale, t } = useI18n();
-  const dateLabel = useDateLabel();
   const clinic = useClinic();
   const item = appointments.find((appointment) => appointment.id === id);
   const [date, setDate] = useState(item?.date ?? "");
@@ -452,7 +426,9 @@ export function AppointmentDetail({
   }
 
   const intake = clinic.getPatientIntakeForm(item.email);
-  const hasMedicalAlert = intake && (intake.allergies.length > 0 || intake.conditions.length > 0);
+  const clinicalAllergies = intake ? filterClinicalAlertItems(intake.allergies) : [];
+  const clinicalConditions = intake ? filterClinicalAlertItems(intake.conditions) : [];
+  const hasMedicalAlert = clinicalAllergies.length > 0 || clinicalConditions.length > 0;
 
   const reservationDetails: [string, string][] = [
     [t.labels.patient, item.patientName],
@@ -460,7 +436,7 @@ export function AppointmentDetail({
     [t.labels.phone, item.phone],
     [t.labels.service, serviceFor(item.serviceId)],
     [t.labels.doctor, doctorFor(item.doctorId)],
-    [t.labels.dateTime, `${dateLabel(item.date)} · ${interpolate(t.labels.utc, { time: item.time })}`],
+    [t.labels.dateTime, `${formatShortDate(item.date, locale)} · ${interpolate(t.labels.utc, { time: item.time })}`],
     ...(item.note ? [[locale === "ar" ? "ملاحظة المريض" : "Patient Note", item.note] as [string, string]] : []),
   ];
 
@@ -493,14 +469,14 @@ export function AppointmentDetail({
                   Medical Alert: High-Risk Clinical Factors
                 </AlertTitle>
                 <AlertDescription className="mt-1 text-sm font-medium">
-                  {intake.allergies.length > 0 && (
+                  {clinicalAllergies.length > 0 && (
                     <span className="me-3">
-                      <strong>Allergies:</strong> {intake.allergies.join(", ")}
+                      <strong>Allergies:</strong> {clinicalAllergies.join(", ")}
                     </span>
                   )}
-                  {intake.conditions.length > 0 && (
+                  {clinicalConditions.length > 0 && (
                     <span>
-                      <strong>Conditions:</strong> {intake.conditions.join(", ")}
+                      <strong>Conditions:</strong> {clinicalConditions.join(", ")}
                     </span>
                   )}
                 </AlertDescription>
@@ -513,16 +489,20 @@ export function AppointmentDetail({
       <div aria-live="polite">
         <AnimatePresence initial={false}>
           {error && (
-            <motion.p
+            <motion.div
               key="detail-error"
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16, ease: "easeOut" }}
-              className="mb-4 text-sm text-destructive"
+              className="mb-4"
             >
-              {t.errors[error]}
-            </motion.p>
+              <AlertErrorWithEverything
+                description={t.errors[error]}
+                onDismiss={() => setError("")}
+                dismissLabel={locale === "ar" ? "إغلاق" : "Dismiss"}
+              />
+            </motion.div>
           )}
           {notice && (
             <motion.p
@@ -614,71 +594,45 @@ export function AppointmentDetail({
             </div>
           )}
 
-          <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
-            <DialogContent className="rounded-3xl sm:max-w-md">
-              <DialogHeader>
-                <DialogTitle className="flex items-center gap-2 text-lg font-bold text-destructive">
-                  <AlertTriangle className="size-5 text-destructive" />
-                  {locale === "ar" ? "تأكيد إلغاء الموعد" : "Confirm Appointment Cancellation"}
-                </DialogTitle>
-                <DialogDescription className="text-xs pt-1 leading-relaxed">
-                  {locale === "ar"
-                    ? `هل أنت متأكد من إلغاء موعد المريض (${item.patientName}) في ${dateLabel(item.date)} الساعة ${item.time}؟`
-                    : `Are you sure you want to cancel the appointment for ${item.patientName} on ${dateLabel(item.date)} at ${item.time}?`}
-                </DialogDescription>
-              </DialogHeader>
-
-              <Alert variant="destructive" className="border-destructive/30 bg-destructive/10 text-destructive my-1">
-                <AlertTriangle className="size-4 text-destructive" />
-                <AlertTitle className="text-xs font-semibold">
-                  {locale === "ar" ? "تحذير: إجراء إداري نهائي" : "Warning: Irreversible Admin Action"}
-                </AlertTitle>
-                <AlertDescription className="text-xs text-destructive/90 mt-1 leading-relaxed">
-                  {locale === "ar"
-                    ? "سيتم تحرير خانة الطبيب والعيادة فور تأكيد الإلغاء. لمنع الإلغاء العرضي، اضغط مطولاً على الزر لتأكيد العملية."
-                    : "This action will permanently cancel the booking and release the clinician's chair and calendar slot. To prevent accidental cancellation, press and hold the button below."}
-                </AlertDescription>
-              </Alert>
-
-              <DialogFooter className="gap-2 sm:gap-0 pt-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={pending}
-                  onClick={() => setCancelDialogOpen(false)}
-                  className="min-h-11 rounded-xl text-xs"
-                >
-                  {locale === "ar" ? "الاحتفاظ بالموعد" : "Keep Appointment"}
-                </Button>
-                <HoldButton
-                  variant="destructive"
-                  holdDuration={1500}
-                  disabled={pending}
-                  holdingLabel={locale === "ar" ? "استمر بالضغط للإلغاء..." : "Keep holding to cancel..."}
-                  completeLabel={locale === "ar" ? "تم إلغاء الموعد" : "Appointment Cancelled"}
-                  onHoldComplete={async () => {
-                    setError("");
-                    setNotice("");
-                    setPending(true);
-                    try {
-                      await clinic.cancelAppointment(item.id);
-                      setNotice("cancelled");
-                      setTimeout(() => {
-                        setCancelDialogOpen(false);
-                      }, 400);
-                    } catch (cause) {
-                      setError(errorKeyFrom(cause, "cancel_failed"));
-                    } finally {
-                      setPending(false);
-                    }
-                  }}
-                  className="min-h-11 rounded-xl text-xs font-semibold"
-                >
-                  {locale === "ar" ? "اضغط مطولاً لتأكيد الإلغاء" : "Hold to Cancel Appointment"}
-                </HoldButton>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+          <CancelAppointmentDialog
+            open={cancelDialogOpen}
+            onOpenChange={setCancelDialogOpen}
+            title={locale === "ar" ? "تأكيد إلغاء الموعد" : "Confirm Appointment Cancellation"}
+            description={
+              locale === "ar"
+                ? `هل أنت متأكد من إلغاء موعد المريض (${item.patientName}) في ${formatShortDate(item.date, locale)} الساعة ${item.time}؟`
+                : `Are you sure you want to cancel the appointment for ${item.patientName} on ${formatShortDate(item.date, locale)} at ${item.time}?`
+            }
+            warningTitle={
+              locale === "ar" ? "تحذير: إجراء إداري نهائي" : "Warning: Irreversible Admin Action"
+            }
+            warningDescription={
+              locale === "ar"
+                ? "سيتم تحرير خانة الطبيب والعيادة فور تأكيد الإلغاء. لمنع الإلغاء العرضي، اضغط مطولاً على الزر لتأكيد العملية."
+                : "This action will permanently cancel the booking and release the clinician's chair and calendar slot. To prevent accidental cancellation, press and hold the button below."
+            }
+            keepLabel={locale === "ar" ? "الاحتفاظ بالموعد" : "Keep Appointment"}
+            holdLabel={locale === "ar" ? "اضغط مطولاً لتأكيد الإلغاء" : "Hold to Cancel Appointment"}
+            holdingLabel={locale === "ar" ? "استمر بالضغط للإلغاء..." : "Keep holding to cancel..."}
+            completeLabel={locale === "ar" ? "تم إلغاء الموعد" : "Appointment Cancelled"}
+            pending={pending}
+            onHoldComplete={async () => {
+              setError("");
+              setNotice("");
+              setPending(true);
+              try {
+                await clinic.cancelAppointment(item.id);
+                setNotice("cancelled");
+                setTimeout(() => {
+                  setCancelDialogOpen(false);
+                }, 400);
+              } catch (cause) {
+                setError(errorKeyFrom(cause, "cancel_failed"));
+              } finally {
+                setPending(false);
+              }
+            }}
+          />
         </Panel>
 
         <Panel className="min-w-0">
@@ -707,7 +661,7 @@ export function AppointmentDetail({
             >
               <AppCombobox
                 label={t.admin.detail.availableDate}
-                options={dates.map((day) => ({ value: day, label: dateLabel(day) }))}
+                options={dates.map((day) => ({ value: day, label: formatShortDate(day, locale) }))}
                 value={date}
                 onValueChange={(nextDate) => {
                   setDate(nextDate);

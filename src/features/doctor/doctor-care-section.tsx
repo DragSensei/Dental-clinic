@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { motion } from "motion/react";
 import {
   Calendar,
   Check,
@@ -14,6 +15,7 @@ import {
   Stethoscope,
   Trash2,
 } from "lucide-react";
+import { DASHBOARD_EASE } from "@/components/shared/dashboard-motion";
 import {
   type Appointment,
   type Service,
@@ -23,6 +25,8 @@ import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
+import { ClinicError } from "@/lib/clinic-errors";
+import { apiJson } from "@/lib/client-api";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -36,7 +40,7 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 
 export type DoctorCareSectionProps = {
-  patientEmail: string;
+  patientId: string;
   appointments: readonly Appointment[];
   careSummaries: readonly VisitCareSummary[];
   services: readonly Service[];
@@ -79,7 +83,7 @@ function isTimeString(value: string): boolean {
 }
 
 export function DoctorCareSection({
-  patientEmail,
+  patientId,
   appointments,
   careSummaries,
   services,
@@ -286,12 +290,10 @@ export function DoctorCareSection({
 
     setIsSubmitting(true);
     try {
-      const response = await fetch(
-        `/api/doctor/patients/${encodeURIComponent(patientEmail)}/care`,
+      await apiJson(
+        `/api/doctor/patients/care?patientId=${encodeURIComponent(patientId)}`,
         {
           method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             appointmentId: effectiveAppointmentId,
             whatWasDone: trimmedWhatWasDone,
@@ -301,29 +303,27 @@ export function DoctorCareSection({
         }
       );
 
-      const payload = (await response.json().catch(() => ({}))) as {
-        error?: string;
-      };
-
-      if (!response.ok) {
-        setErrorMessage(resolveApiError(payload.error));
-        return;
-      }
-
       setWhatWasDone("");
       setInstructionRows([]);
       setPrescriptionRows([]);
       await onSaved();
       setSavedNotice(true);
-    } catch {
-      setErrorMessage(t.doctor.care.saveError);
+    } catch (err) {
+      setErrorMessage(
+        resolveApiError(err instanceof ClinicError ? err.code : undefined)
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="space-y-6">
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22, ease: DASHBOARD_EASE }}
+      className="space-y-6"
+    >
       <Card className="border-border bg-card shadow-xs">
         <CardHeader className="border-b border-border pb-4">
           <div className="flex items-start gap-3">
@@ -337,7 +337,7 @@ export function DoctorCareSection({
           </div>
         </CardHeader>
 
-        <CardContent className="pt-6">
+        <CardContent>
           {eligibleAppointments.length === 0 ? (
             <Alert className="rounded-xl border-border bg-muted/40 p-4">
               <Info className="size-5 text-brand-primary" aria-hidden="true" />
@@ -802,6 +802,6 @@ export function DoctorCareSection({
           </div>
         )}
       </div>
-    </div>
+    </motion.div>
   );
 }

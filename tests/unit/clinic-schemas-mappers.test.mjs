@@ -11,6 +11,15 @@ import {
   createVisitCareSchema,
   createInvoiceSchema,
   patchInvoiceSchema,
+  payInvoiceSchema,
+  idParamSchema,
+  patientIdQuerySchema,
+  emailQuerySchema,
+  paginationQuerySchema,
+  uploadMetaSchema,
+  uploadFieldsSchema,
+  deleteImageSchema,
+  demoLoginSchema,
   doctorStatusTransitionSchema,
   receptionistStatusTransitionSchema,
 } from "../../src/lib/clinic-schemas.ts";
@@ -368,4 +377,62 @@ test("workingHoursBodySchema rejects arrays exceeding 7 days", () => {
   const eightDays = [...sevenDays, { dayOfWeek: 0, isClosed: true, startTime: "09:00", endTime: "17:00" }];
   assert.throws(() => workingHoursBodySchema.parse(eightDays));
   assert.throws(() => workingHoursBodySchema.parse({ workingHours: eightDays }));
+});
+
+test("payInvoiceSchema restricts patient checkout to card and mobile_wallet", () => {
+  assert.deepEqual(payInvoiceSchema.parse({ invoiceId: "inv-1" }), {
+    invoiceId: "inv-1",
+    paymentMethod: "card",
+  });
+  assert.deepEqual(payInvoiceSchema.parse({ invoiceId: "inv-1", paymentMethod: "mobile_wallet" }), {
+    invoiceId: "inv-1",
+    paymentMethod: "mobile_wallet",
+  });
+  for (const forbidden of ["cash", "insurance", "fawry", "apple_pay", "other"]) {
+    assert.throws(() => payInvoiceSchema.parse({ invoiceId: "inv-1", paymentMethod: forbidden }));
+  }
+});
+
+test("shared param, query, pagination, and upload/demo route schemas validate bounds", () => {
+  assert.equal(idParamSchema.parse("  appt-123  "), "appt-123");
+  assert.throws(() => idParamSchema.parse("   "));
+  assert.throws(() => idParamSchema.parse("a".repeat(121)));
+
+  assert.deepEqual(patientIdQuerySchema.parse({ patientId: "guest-appt-1" }), {
+    patientId: "guest-appt-1",
+  });
+  assert.throws(() => patientIdQuerySchema.parse({ patientId: "user@example.com" }));
+  assert.throws(() => patientIdQuerySchema.parse({ patientId: "" }));
+
+  assert.deepEqual(emailQuerySchema.parse({ email: "  Alice@Example.com " }), {
+    email: "alice@example.com",
+  });
+  assert.equal(emailQuerySchema.parse({}).email, undefined);
+
+  assert.deepEqual(paginationQuerySchema.parse({ limit: "50", cursor: "cur-1" }), {
+    limit: 50,
+    cursor: "cur-1",
+  });
+  assert.deepEqual(paginationQuerySchema.parse({ limit: "", cursor: "" }), {
+    limit: undefined,
+    cursor: undefined,
+  });
+  assert.throws(() => paginationQuerySchema.parse({ limit: "0" }));
+  assert.throws(() => paginationQuerySchema.parse({ limit: "201" }));
+  assert.throws(() => paginationQuerySchema.parse({ limit: "abc" }));
+
+  assert.deepEqual(uploadMetaSchema.parse({}), {
+    category: "medical_history",
+  });
+  assert.deepEqual(uploadMetaSchema.parse({ category: "lab_report", notes: "  x-ray  " }), {
+    category: "lab_report",
+    notes: "x-ray",
+  });
+  assert.deepEqual(uploadFieldsSchema.parse({ fileSize: 1024 }), {
+    folder: "doctors",
+    fileSize: 1024,
+  });
+  assert.equal(deleteImageSchema.parse({ url: "/api/uploads/image/doctors/a.webp" }).url, "/api/uploads/image/doctors/a.webp");
+  assert.deepEqual(demoLoginSchema.parse({ role: "doctor" }), { role: "doctor" });
+  assert.throws(() => demoLoginSchema.parse({ role: "superuser" }));
 });

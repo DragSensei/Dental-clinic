@@ -1,10 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 import { ZodError } from "zod";
 import { HttpError } from "@/lib/authz";
-import { ClinicError, ClinicForbiddenError } from "@/lib/clinic-db";
+import { ClinicError, ClinicForbiddenError, type ClinicErrorCode } from "@/lib/clinic-errors";
 
-const CLINIC_STATUS: Record<string, number> = {
+export const CLINIC_STATUS: Record<ClinicErrorCode, number> = {
   appointment_not_found: 404,
   confirmed_not_found: 404,
   service_not_found: 404,
@@ -24,6 +24,8 @@ const CLINIC_STATUS: Record<string, number> = {
   already_paid: 409,
   already_approved: 409,
   doctor_service_blocked: 409,
+  cannot_deactivate_self: 409,
+  medical_history_locked: 403,
   forbidden: 403,
   invalid_reference: 422,
   service_clinician_mismatch: 400,
@@ -31,13 +33,25 @@ const CLINIC_STATUS: Record<string, number> = {
   invalid_service: 400,
   invalid_doctor: 400,
   invalid_input: 400,
+  rate_limited: 429,
+  request_failed: 500,
 };
+
+function isZodError(err: unknown): err is ZodError {
+  return (
+    err instanceof ZodError ||
+    (err instanceof Error &&
+      err.name === "ZodError" &&
+      "issues" in err &&
+      Array.isArray((err as ZodError).issues))
+  );
+}
 
 export function toErrorResponse(err: unknown): NextResponse {
   if (err instanceof HttpError) {
     return NextResponse.json({ error: err.code }, { status: err.status });
   }
-  if (err instanceof ZodError) {
+  if (isZodError(err)) {
     return NextResponse.json(
       {
         error: "invalid_input",
@@ -112,4 +126,59 @@ export async function readJsonBody(
   }
 
   return JSON.parse(new TextDecoder().decode(combined));
+}
+
+/** Extracts URLSearchParams consistently from a NextRequest or standard Request. */
+export function getSearchParams(request: Request | NextRequest): URLSearchParams {
+  if ("nextUrl" in request && request.nextUrl?.searchParams) {
+    return request.nextUrl.searchParams;
+  }
+  return new URL(request.url).searchParams;
+}
+
+const DEFAULT_MULTIPART_OVERHEAD_BYTES = 128 * 1024;
+
+/** Parses a multipart upload and enforces strict content-length and actual file byte limits. */
+export async function readMultipartFile(
+  request: Request,
+  options: { maxFileBytes: number; overheadBytes?: number; fieldName?: string }
+): Promise<{ file: File; bytes: Uint8Array; formData: FormData }> {
+  const overheadBytes = options.overheadBytes ?? DEFAULT_MULTIPART_OVERHEAD_BYTES;
+  const fieldName = options.fieldName ?? "file";
+
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader !== null) {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > options.maxFileBytes + overheadBytes) {
+      throw new HttpError(413, "payload_too_large");
+    }
+  }
+
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    throw new HttpError(400, "invalid_input");
+  }
+
+  const fileEntry = formData.get(fieldName);
+  if (!(fileEntry instanceof File)) {
+    throw new HttpError(400, "invalid_input");
+  }
+  if (fileEntry.size <= 0) {
+    throw new HttpError(400, "invalid_input");
+  }
+  if (fileEntry.size > options.maxFileBytes) {
+    throw new HttpError(413, "payload_too_large");
+  }
+
+  const bytes = new Uint8Array(await fileEntry.arrayBuffer());
+  if (bytes.byteLength <= 0) {
+    throw new HttpError(400, "invalid_input");
+  }
+  if (bytes.byteLength > options.maxFileBytes) {
+    throw new HttpError(413, "payload_too_large");
+  }
+
+  return { file: fileEntry, bytes, formData };
 }

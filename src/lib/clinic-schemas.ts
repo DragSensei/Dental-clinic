@@ -1,6 +1,20 @@
 import { z } from "zod";
 import { APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
-import { fdiToothNumbers } from "@/data/mock/catalog";
+import {
+  ACCOUNT_STATUSES,
+  DESK_PAYMENT_METHODS,
+  INVOICE_STATUSES,
+  PATIENT_ONLINE_PAYMENT_METHODS,
+  PAYMENT_METHODS,
+  ROLES,
+  VISIT_REASON_CATEGORIES,
+  fdiToothNumbers,
+} from "@/data/mock/catalog";
+import {
+  MAX_COMPRESSED_UPLOAD_BYTES,
+  PATIENT_FILE_CATEGORIES,
+  UPLOAD_FOLDERS,
+} from "@/lib/upload-validation";
 
 // ==========================================
 // 1. Shared Primitives
@@ -57,18 +71,37 @@ export const signatureDataUrlSchema = z
 
 export const stringArraySchema = z.array(z.string().trim().max(200)).max(50);
 
-export const deskPaymentMethodSchema = z.enum(["cash", "card", "other"]);
+export const idParamSchema = z.string().trim().min(1).max(120);
 
-export const paymentMethodSchema = z.enum([
-  "card",
-  "cash",
-  "other",
-  "fawry",
-  "insurance",
-  "apple_pay",
-  "google_pay",
-  "mobile_wallet",
-]);
+export const patientIdQuerySchema = z.object({
+  patientId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(128)
+    .refine((val) => !val.includes("@"), "Invalid patientId"),
+});
+
+export const emailQuerySchema = z.object({
+  email: emailSchema.optional(),
+});
+
+export const paginationQuerySchema = z.object({
+  limit: z.preprocess(
+    (v) => (v === "" || v === null ? undefined : v),
+    z.coerce.number().int().min(1).max(200).optional()
+  ),
+  cursor: z.preprocess(
+    (v) => (typeof v === "string" && !v.trim() ? undefined : v),
+    z.string().trim().min(1).max(120).optional()
+  ),
+});
+
+export const deskPaymentMethodSchema = z.enum(DESK_PAYMENT_METHODS);
+
+export const patientOnlinePaymentMethodSchema = z.enum(PATIENT_ONLINE_PAYMENT_METHODS);
+
+export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
 
 export const fdiToothNumberSchema = z
   .number()
@@ -101,12 +134,20 @@ export const createAccountSchema = z.object({
   email: emailSchema,
   password: z.string().min(8).optional(),
   phone: phoneSchema.optional(),
-  role: z.enum(["admin", "doctor", "receptionist", "patient"]),
+  role: z.enum(ROLES),
   specialty: z.string().trim().max(120).optional(),
   bio: z.string().max(2000).optional(),
   ...doctorProfileFieldsShape,
   serviceIds: stringArraySchema.optional(),
-  status: z.enum(["active", "inactive"]).optional(),
+  status: z.enum(ACCOUNT_STATUSES).optional(),
+});
+
+export const updateAccountSchema = z.object({
+  name: nameSchema.optional(),
+  phone: z.string().trim().max(30).nullish(),
+  status: z.enum(ACCOUNT_STATUSES).optional(),
+  password: z.string().min(8).optional(),
+  allowMedicalHistoryEdit: z.boolean().optional(),
 });
 
 export const updateDoctorSchema = z.object({
@@ -115,7 +156,7 @@ export const updateDoctorSchema = z.object({
   bio: z.string().max(2000).optional(),
   ...doctorProfileFieldsShape,
   serviceIds: stringArraySchema.optional(),
-  status: z.enum(["active", "inactive"]).optional(),
+  status: z.enum(ACCOUNT_STATUSES).optional(),
 });
 
 export const serviceLanguageModeSchema = z.enum(["bilingual", "en", "ar"]);
@@ -216,7 +257,7 @@ export const bookAppointmentSchema = z.object({
   email: emailSchema.optional(),
   phone: phoneSchema,
   note: noteSchema,
-  reasonCategory: z.enum(["new-exam", "emergency", "cleaning", "follow-up", "checkup"]).optional(),
+  reasonCategory: z.enum(VISIT_REASON_CATEGORIES).optional(),
 });
 
 export const deskBookAppointmentSchema = bookAppointmentSchema.extend({
@@ -361,12 +402,18 @@ export const receptionistPatientsQuerySchema = z.object({
 
 export const receptionistBillingQuerySchema = z.object({
   email: emailSchema.optional(),
-  status: z.enum(["balance_due", "paid", "void"]).optional(),
+  status: z.enum(INVOICE_STATUSES).optional(),
 });
 
 export const patientIntakeInputSchema = z.object({
-  phone: phoneSchema,
-  emergencyContact: z.string().trim().min(1).max(120),
+  phone: z
+    .string()
+    .trim()
+    .max(30)
+    .refine((val) => !val || phoneSchema.safeParse(val).success, "Invalid phone number format")
+    .optional()
+    .default(""),
+  emergencyContact: z.string().trim().max(120).optional().default(""),
   noChangesVerified: z.boolean().default(false),
   insuranceScaffold: z
     .object({
@@ -388,6 +435,26 @@ export const patientIntakeInputSchema = z.object({
   signedByName: nameSchema.optional(),
 });
 
+export const receptionistIntakeInputSchema = z
+  .object({
+    patientId: z.string().trim().min(1).max(128).optional(),
+    appointmentId: z.string().trim().min(1).max(128).optional(),
+    phone: z.string().trim().max(30).optional(),
+    emergencyContact: z.string().trim().max(120).optional(),
+    noChangesVerified: z.boolean().optional().default(false),
+    insuranceEnabled: z.boolean().optional(),
+    insuranceProvider: z.string().trim().max(120).optional(),
+    insuranceMemberId: z.string().trim().max(120).optional(),
+    conditions: stringArraySchema.optional().default([]),
+    allergies: stringArraySchema.optional().default([]),
+    medications: z.string().max(1000).optional().default(""),
+    receptionistNotes: z.string().max(2000).optional().default(""),
+    confirmStatus: z.enum(["pending", "confirmed"]),
+  })
+  .refine((data) => Boolean(data.patientId || data.appointmentId), {
+    message: "patientId or appointmentId is required",
+  });
+
 export const approveTreatmentPlanSchema = z.object({
   action: z.literal("approve"),
   signatureDataUrl: signatureDataUrlSchema,
@@ -395,8 +462,8 @@ export const approveTreatmentPlanSchema = z.object({
 });
 
 export const payInvoiceSchema = z.object({
-  invoiceId: z.string().min(1).max(100),
-  paymentMethod: paymentMethodSchema.default("card"),
+  invoiceId: idParamSchema,
+  paymentMethod: patientOnlinePaymentMethodSchema.default("card"),
 });
 
 export const calendarSyncSchema = z.object({
@@ -418,6 +485,32 @@ export const availabilityQuerySchema = z.object({
   extended: z.enum(["1", "true"]).optional(),
 });
 
-export const clinicSettingsSchema = z.object({
-  attendanceConfirmWindowHours: z.number().int().min(0).max(168),
+export const clinicSettingsSchema = z
+  .object({
+    attendanceConfirmWindowHours: z.number().int().min(0).max(168).optional(),
+    insuranceSectionEnabled: z.boolean().optional(),
+  })
+  .refine(
+    (data) =>
+      data.attendanceConfirmWindowHours !== undefined ||
+      data.insuranceSectionEnabled !== undefined,
+    { message: "At least one clinic setting field is required" }
+  );
+
+export const uploadMetaSchema = z.object({
+  category: z.enum(PATIENT_FILE_CATEGORIES).default("medical_history"),
+  notes: z.string().trim().max(500).optional(),
+});
+
+export const uploadFieldsSchema = z.object({
+  folder: z.enum(UPLOAD_FOLDERS).default("doctors"),
+  fileSize: z.number().int().positive().max(MAX_COMPRESSED_UPLOAD_BYTES),
+});
+
+export const deleteImageSchema = z.object({
+  url: z.string().trim().min(1).max(1000),
+});
+
+export const demoLoginSchema = z.object({
+  role: z.enum(ROLES),
 });

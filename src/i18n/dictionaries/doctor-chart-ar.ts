@@ -8,7 +8,7 @@ export const doctorChartAr: DoctorChartDict = {
   saving: "جارٍ الحفظ…",
   saved: "تم تحديث الملف السريري.",
   approvalResetWarning:
-    "حفظ التعديلات على المراحل أو الأسعار سيعيد حالة الموافقة إلى مقترحة ليتمكن المريض من المراجعة والتوقيع مجددًا.",
+    "حفظ التعديلات على مراحل العلاج سيعيد حالة الموافقة إلى مقترحة ليتمكن المريض من المراجعة والتوقيع مجددًا.",
   approvalResetNotice:
     "تمت إعادة حالة الموافقة إلى مقترحة بعد تحديث مراحل الخطة.",
   phaseInvoicedError:
@@ -25,7 +25,8 @@ export const doctorChartAr: DoctorChartDict = {
   backToSchedule: "العودة إلى الجدول",
   loading: "جارٍ تحميل الملف السريري للمريض…",
   loadErrorTitle: "تعذّر فتح ملف المريض",
-  notFoundError: "لم يتم العثور على ملف مريض أو موعد مسجل لهذا البريد الإلكتروني.",
+  notFoundError: "لم يتم العثور على ملف سريري أو موعد مسجل لهذا المريض.",
+  missingPatientError: "لم يتم تحديد مريض. اختر مريضًا من قائمة الانتظار أو الجدول.",
   forbiddenError:
     "يمكنك فقط الوصول إلى الملفات السريرية للمرضى الذين لديهم مواعيد معك.",
   genericLoadError: "تعذّر تحميل الملف السريري للمريض. يرجى المحاولة مجددًا.",
@@ -68,7 +69,7 @@ export const doctorChartAr: DoctorChartDict = {
   saveTeethFailed: "تعذّر حفظ تحديثات مخطط الأسنان.",
   treatmentPlanTitle: "محرر خطة العلاج المرحلية",
   treatmentPlanSubtitle:
-    "نظم مراحل الرعاية السريرية وحدد الخدمات والرسوم التقديرية بشفافية.",
+    "نظم مراحل الرعاية السريرية وحدد الخدمات العلاجية والأسنان المستهدفة.",
   planStatusProposed: "مقترحة",
   planStatusApproved: "معتمدة من المريض",
   approvedByMeta: "موقعة من {name} بتاريخ {date}",
@@ -107,4 +108,27 @@ export const doctorChartAr: DoctorChartDict = {
     "يرجى إدخال العنوان والوصف والخدمة والمدة (15–180 دقيقة) والرسوم الصحيحة لكل مرحلة.",
   maxPhasesReached: "تم الوصول للحد الأقصى وهو 20 مرحلة في الخطة الواحدة.",
   savePlanFailed: "تعذّر حفظ خطة العلاج.",
+  tabIntake: "الاستمارة والتاريخ الطبي",
+  tabChart: "مخطط الأسنان",
+  tabPlan: "خطة العلاج",
+  tabCare: "ملخص الزيارة والروشتة",
+  tabFiles: "الأشعة والملفات",
+  visitStartedNotice: "تم بدء الزيارة وتسجيلها قيد التنفيذ.",
+  visitCompletedNotice: "تم إتمام الزيارة بنجاح.",
+  visitStatusUpdateFailed: "تعذّر تحديث حالة الزيارة. يرجى المحاولة مجددًا.",
+  patientFilesBtn: "ملفات المريض",
+  backToChart: "العودة للملف السريري",
+  filesPageTitle: "ملفات المريض والأشعة التشخيصية",
+  filesPageSubtitle: "مراجعة ورفع مستندات التاريخ الطبي وصور الأشعة والتقارير للمريض {name}.",
+  collapseAllPhases: "طيّ الكل",
+  expandAllPhases: "توسيع الكل",
+  collapseToReorderHint: "اطوِ جميع المراحل لإعادة الترتيب",
+  expandPhaseAria: "توسيع تفاصيل المرحلة",
+  collapsePhaseAria: "طيّ تفاصيل المرحلة",
+  pickToothBtn: "اختيار السن بصريًا",
+  toothPickerTitle: "اختر السن للمرحلة العلاجية",
+  toothPickerSubtitle: "اختر سنًا محددًا من مخطط الأسنان التفاعلي (32 سنًا) أو اختر عام / كامل الفك.",
+  toothPickerGeneralBtn: "عام / كامل الفك (بدون سن محدد)",
+  phaseValidationClinicalError:
+    "يرجى إدخال العنوان والوصف والخدمة والمدة (15–180 دقيقة) لكل مرحلة.",
 };

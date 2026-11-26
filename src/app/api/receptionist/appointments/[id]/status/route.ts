@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/authz";
 import { transitionAppointmentStatus } from "@/lib/clinic-db";
 import { toAppointmentDTO } from "@/lib/clinic-mappers";
-import { receptionistStatusTransitionSchema } from "@/lib/clinic-schemas";
+import { idParamSchema, receptionistStatusTransitionSchema } from "@/lib/clinic-schemas";
 import { readJsonBody, toErrorResponse } from "@/lib/http";
 
 export async function PATCH(
@@ -11,7 +11,7 @@ export async function PATCH(
 ) {
   try {
     const user = await requireRole(request, ["receptionist", "admin"]);
-    const { id } = await context.params;
+    const id = idParamSchema.parse((await context.params).id);
     const body = await readJsonBody(request);
     const parsed = receptionistStatusTransitionSchema.parse(body);
 

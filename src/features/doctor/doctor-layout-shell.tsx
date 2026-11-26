@@ -4,6 +4,9 @@ import { Suspense, useState, type ReactNode } from "react";
 import { notFound, useRouter } from "next/navigation";
 import { useSession } from "@/data/use-session";
 import { useI18n } from "@/i18n/locale-provider";
+import { PortalMainContent } from "@/components/shared/portal-navigation-context";
+import { clearDoctorPatientChartCache } from "./doctor-patient-chart";
+import { clearDoctorOverviewCache } from "./doctor-working-hours";
 import { DoctorSidebarContext } from "./doctor-sidebar-context";
 
 export function DoctorLayoutShell({
@@ -38,6 +41,8 @@ export function DoctorLayoutShell({
 
   const handleSignOut = async () => {
     setIsSigningOut(true);
+    clearDoctorOverviewCache();
+    clearDoctorPatientChartCache();
     try {
       await signOut();
     } catch (e) {
@@ -79,18 +84,9 @@ export function DoctorLayoutShell({
         </Suspense>
 
         <main className="min-h-[70vh] min-w-0 px-4 pt-8 pb-24 sm:px-6 sm:pt-10 md:py-10 lg:px-8">
-          <Suspense
-            fallback={
-              <p
-                role="status"
-                className="animate-pulse rounded-xl bg-muted p-4 text-sm text-muted-foreground"
-              >
-                {t.doctor.schedule.loading}
-              </p>
-            }
-          >
+          <PortalMainContent loadingLabel={t.doctor.schedule.loading}>
             {children}
-          </Suspense>
+          </PortalMainContent>
         </main>
       </div>
     </DoctorSidebarContext.Provider>

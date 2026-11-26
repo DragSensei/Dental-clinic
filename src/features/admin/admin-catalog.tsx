@@ -1,17 +1,18 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import type { Doctor, Service } from "@/data/mock/catalog";
+import type { Account, AccountStatus, Doctor, Service } from "@/data/mock/catalog";
 import { getServiceCategoryLabel, localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ArrowRight, Clock3, Plus, Search, Stethoscope, X } from "lucide-react";
+import { SearchInput } from "@/components/shared/search-input";
+import { ArrowRight, Clock3, Plus, Stethoscope } from "lucide-react";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { PageTitle, Panel } from "@/features/admin/admin-ui";
+import { AccountForm } from "@/features/admin/account-form";
 import { DoctorForm } from "@/features/admin/doctor-form";
 import { ServiceForm } from "@/features/admin/service-form";
 
@@ -54,6 +55,7 @@ export function Doctors({ doctors }: { doctors: readonly Doctor[] }) {
                       className: "group/btn min-h-11 inline-flex items-center gap-1.5 transition-colors group-hover:border-primary/40",
                     })}
                     href={`/admin/doctors/${doctor.id}`}
+                    prefetch
                   >
                     <span>{t.admin.doctors.editProfile}</span>
                     <ArrowRight
@@ -71,11 +73,62 @@ export function Doctors({ doctors }: { doctors: readonly Doctor[] }) {
   );
 }
 
-export function DoctorEditor({ id, doctors, services, save }: { id: string; doctors: readonly Doctor[]; services: readonly Service[]; save: (doctor: Doctor) => Promise<unknown> }) {
+export function DoctorEditor({
+  id,
+  doctors,
+  accounts = [],
+  services,
+  save,
+  saveAccount,
+  hydrateAccounts,
+}: {
+  id: string;
+  doctors: readonly Doctor[];
+  accounts?: readonly Account[];
+  services: readonly Service[];
+  save: (doctor: Doctor) => Promise<unknown>;
+  saveAccount?: (
+    id: string,
+    input: {
+      name?: string;
+      phone?: string | null;
+      status?: AccountStatus;
+      password?: string;
+      allowMedicalHistoryEdit?: boolean;
+    }
+  ) => Promise<unknown>;
+  hydrateAccounts?: () => Promise<void>;
+}) {
   const { t } = useI18n();
-  const doctor = doctors.find((person) => person.id === id);
-  if (!doctor) return <PageTitle title={t.admin.doctors.notFoundTitle} description={t.admin.doctors.notFoundBody}/>;
-  return <DoctorForm key={doctor.id} doctor={doctor} services={services} save={save} />;
+  const doctor = doctors.find((person) => person.id === id || person.userId === id);
+  const account = accounts.find(
+    (acc) => (acc.id === id || acc.doctorId === id) && !acc.id.startsWith("patient-apt-")
+  );
+
+  useEffect(() => {
+    if (!doctor && !account && hydrateAccounts) {
+      void hydrateAccounts();
+    }
+  }, [account, doctor, hydrateAccounts]);
+
+  if (doctor) {
+    return <DoctorForm key={doctor.id} doctor={doctor} services={services} save={save} />;
+  }
+  if (account && saveAccount) {
+    return (
+      <AccountForm
+        key={account.id}
+        account={account}
+        save={(input) => saveAccount(account.id, input)}
+      />
+    );
+  }
+  return (
+    <PageTitle
+      title={t.admin.accounts.accountNotFoundTitle}
+      description={t.admin.accounts.accountNotFoundBody}
+    />
+  );
 }
 
 function serviceLanguageBadge(service: Service, t: ReturnType<typeof useI18n>["t"]) {
@@ -126,6 +179,7 @@ export function Services({ services, doctors = [] }: { services: readonly Servic
           <Link
             className={buttonVariants({ variant: "accent", className: "min-h-11 inline-flex items-center gap-2 font-semibold shadow-xs transition-transform active:scale-[0.98]" })}
             href="/admin/services/new"
+            prefetch
           >
             <Plus aria-hidden="true" className="size-4" />
             {t.admin.services.createService}
@@ -139,32 +193,15 @@ export function Services({ services, doctors = [] }: { services: readonly Servic
         transition={{ duration: 0.22, ease: "easeOut" }}
         className="mb-6 grid gap-4"
       >
-        <div className="relative max-w-md">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t.admin.services.searchPlaceholder}
-            aria-label={t.admin.services.searchPlaceholder}
-            className="ps-10 pe-11"
-          />
-          {query && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Clear search"
-              onClick={() => setQuery("")}
-              className="absolute end-1 top-1/2 -translate-y-1/2 rounded-full text-muted-foreground hover:text-foreground"
-            >
-              <X aria-hidden="true" className="size-4" />
-            </Button>
-          )}
-        </div>
+        <SearchInput
+          type="search"
+          value={query}
+          onValueChange={setQuery}
+          clearLabel={locale === "ar" ? "مسح البحث" : "Clear search"}
+          placeholder={t.admin.services.searchPlaceholder}
+          aria-label={t.admin.services.searchPlaceholder}
+          containerClassName="max-w-md"
+        />
 
         <div className="flex flex-wrap gap-2">
           {categories.map((cat) => {
@@ -306,6 +343,7 @@ export function Services({ services, doctors = [] }: { services: readonly Servic
                           className: "group/btn min-h-11 inline-flex items-center gap-1.5 transition-colors group-hover:border-primary/40",
                         })}
                         href={`/admin/services/${service.id}`}
+                        prefetch
                       >
                         <span>{t.admin.services.editService}</span>
                         <ArrowRight aria-hidden="true" className="size-3.5 transition-transform duration-200 group-hover/btn:translate-x-0.5 rtl:rotate-180 rtl:group-hover/btn:-translate-x-0.5" />

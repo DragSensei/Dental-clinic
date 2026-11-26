@@ -43,8 +43,10 @@ const DEMO_ROLES: readonly {
 
 function DemoQuickAccessPanel({
   onSelectRole,
+  pending = false,
 }: {
   onSelectRole: (role: DemoRole) => void;
+  pending?: boolean;
 }) {
   const { t } = useI18n();
   const copy = t.admin.gate;
@@ -63,6 +65,7 @@ function DemoQuickAccessPanel({
             type="button"
             variant="outline"
             size="default"
+            disabled={pending}
             onClick={() => onSelectRole(item.role)}
             className="min-h-11 rounded-xl border-primary/40 text-sm font-semibold text-foreground shadow-xs hover:bg-secondary"
           >
@@ -86,14 +89,17 @@ export function AdminDemoGate({
   const copy = t.admin.gate;
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [error, setError] = useState<ErrorKey | "">("");
+  const [pending, setPending] = useState(false);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
     setError("");
     const data = new FormData(event.currentTarget);
     const email = String(data.get("email") ?? "").trim().toLowerCase();
     const password = String(data.get("password") ?? "");
 
+    setPending(true);
     try {
       const res = await authClient.signIn.email({ email, password });
       if (res?.error) {
@@ -107,11 +113,14 @@ export function AdminDemoGate({
       window.location.assign(getDashboardRoute(role));
     } catch {
       setError("submit_failed");
+    } finally {
+      setPending(false);
     }
   }
 
   async function handleSignUp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
     setError("");
     const data = new FormData(event.currentTarget);
     const email = String(data.get("email") ?? "").trim().toLowerCase();
@@ -124,6 +133,7 @@ export function AdminDemoGate({
       return;
     }
 
+    setPending(true);
     try {
       const res = await authClient.signUp.email({
         email,
@@ -139,11 +149,15 @@ export function AdminDemoGate({
       window.location.assign(getDashboardRoute("patient"));
     } catch {
       setError("submit_failed");
+    } finally {
+      setPending(false);
     }
   }
 
   async function handleDemoLogin(role: DemoRole) {
+    if (pending) return;
     setError("");
+    setPending(true);
     try {
       const res = await fetch("/api/dev/demo-login", {
         method: "POST",
@@ -157,6 +171,8 @@ export function AdminDemoGate({
       window.location.href = getDashboardRoute(role);
     } catch {
       setError("submit_failed");
+    } finally {
+      setPending(false);
     }
   }
 
@@ -181,13 +197,13 @@ export function AdminDemoGate({
           >
             <ToggleGroupItem
               value="login"
-              className="min-h-11 rounded-lg px-5 text-sm font-semibold text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs aria-pressed:hover:bg-card"
+              className="min-h-11 rounded-lg px-5 text-sm font-semibold text-muted-foreground hover:text-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:shadow-xs aria-pressed:hover:bg-primary data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:shadow-xs data-[pressed]:hover:bg-primary"
             >
               {copy.logIn}
             </ToggleGroupItem>
             <ToggleGroupItem
               value="signup"
-              className="min-h-11 rounded-lg px-5 text-sm font-semibold text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs aria-pressed:hover:bg-card"
+              className="min-h-11 rounded-lg px-5 text-sm font-semibold text-muted-foreground hover:text-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:shadow-xs aria-pressed:hover:bg-primary data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:shadow-xs data-[pressed]:hover:bg-primary"
             >
               {copy.createAccount}
             </ToggleGroupItem>
@@ -267,6 +283,7 @@ export function AdminDemoGate({
                       <Button
                         type="submit"
                         variant="accent"
+                        disabled={pending}
                         className="mt-2 min-h-11 w-full font-semibold shadow-xs"
                       >
                         {copy.loginButton}
@@ -282,11 +299,18 @@ export function AdminDemoGate({
                       <Button
                         type="button"
                         variant="outline"
+                        disabled={pending}
                         onClick={async () => {
-                          await authClient.signIn.social({
-                            provider: "google",
-                            callbackURL: "/patient/overview",
-                          });
+                          if (pending) return;
+                          setPending(true);
+                          try {
+                            await authClient.signIn.social({
+                              provider: "google",
+                              callbackURL: "/patient/overview",
+                            });
+                          } finally {
+                            setPending(false);
+                          }
                         }}
                         className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
                       >
@@ -311,7 +335,7 @@ export function AdminDemoGate({
                         <span>{copy.googleSignIn}</span>
                       </Button>
 
-                      <DemoQuickAccessPanel onSelectRole={handleDemoLogin} />
+                      <DemoQuickAccessPanel onSelectRole={handleDemoLogin} pending={pending} />
                     </form>
                   </CardContent>
                 </div>
@@ -432,11 +456,12 @@ export function AdminDemoGate({
                       <Button
                         type="submit"
                         variant="accent"
+                        disabled={pending}
                         className="mt-1 min-h-11 w-full font-semibold shadow-xs"
                       >
                         {copy.createButton}
                       </Button>
-                      <DemoQuickAccessPanel onSelectRole={handleDemoLogin} />
+                      <DemoQuickAccessPanel onSelectRole={handleDemoLogin} pending={pending} />
                     </form>
                   </CardContent>
                 </div>

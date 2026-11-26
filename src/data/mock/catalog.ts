@@ -1,3 +1,45 @@
+import type { AppointmentStatus } from "@/lib/appointment-transitions";
+
+export type { AppointmentStatus };
+
+export const ROLES = ["admin", "doctor", "receptionist", "patient"] as const;
+export type Role = (typeof ROLES)[number];
+/** @deprecated Use Role */
+export type AccountRole = Role;
+
+export const ACCOUNT_STATUSES = ["active", "inactive"] as const;
+export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
+
+export const INVOICE_STATUSES = ["balance_due", "paid", "void"] as const;
+export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+
+export const DESK_PAYMENT_METHODS = ["cash", "card", "other"] as const;
+export type DeskPaymentMethod = (typeof DESK_PAYMENT_METHODS)[number];
+
+export const PATIENT_ONLINE_PAYMENT_METHODS = ["card", "mobile_wallet"] as const;
+export type PatientOnlinePaymentMethod = (typeof PATIENT_ONLINE_PAYMENT_METHODS)[number];
+
+export const PAYMENT_METHODS = [
+  "card",
+  "cash",
+  "other",
+  "fawry",
+  "insurance",
+  "apple_pay",
+  "google_pay",
+  "mobile_wallet",
+] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const VISIT_REASON_CATEGORIES = [
+  "new-exam",
+  "emergency",
+  "cleaning",
+  "follow-up",
+  "checkup",
+] as const;
+export type VisitReasonCategory = (typeof VISIT_REASON_CATEGORIES)[number];
+
 export type ServiceLanguageMode = "bilingual" | "en" | "ar";
 
 export type ServiceExtendedDetails = {
@@ -76,6 +118,7 @@ export type DoctorWorkingHour = {
 
 export type Doctor = {
   id: string;
+  userId?: string | null;
   name: string;
   specialty: string;
   bio: string;
@@ -111,8 +154,6 @@ export const DOCTOR_IMAGE_PRESETS = Object.freeze([
     url: "/images/demo/doctor-adam.jpg",
   }),
 ]);
-
-export type VisitReasonCategory = "new-exam" | "emergency" | "cleaning" | "follow-up" | "checkup";
 
 export type VisitReasonCategoryOption = {
   id: VisitReasonCategory;
@@ -178,6 +219,12 @@ export type PatientIntakeForm = {
   conditions: readonly string[];
   allergies: readonly string[];
   medications: string;
+  receptionistNotes?: string;
+  receptionConfirmed?: boolean;
+  receptionConfirmedAt?: string;
+  receptionConfirmedByName?: string;
+  lastUpdatedByRole?: "patient" | "receptionist" | "admin";
+  lastUpdatedByName?: string;
   consentSigned: boolean;
   signatureDataUrl?: string;
   signedByName?: string;
@@ -263,21 +310,13 @@ export type PatientInvoice = {
   totalFeeEgp: number;
   paidAmountEgp: number;
   balanceEgp: number;
-  status: "balance_due" | "paid" | "void";
+  status: InvoiceStatus;
   nextInstallmentDate?: string;
-  paymentMethod?: "card" | "cash" | "other" | "apple_pay" | "google_pay" | "mobile_wallet";
+  paymentMethod?: PaymentMethod;
   receiptNumber?: string;
   paidAt?: string;
   voidedAt?: string;
 };
-
-export type AppointmentStatus =
-  | "confirmed"
-  | "checked_in"
-  | "in_progress"
-  | "completed"
-  | "no_show"
-  | "cancelled";
 
 export type Appointment = {
   id: string;
@@ -301,16 +340,15 @@ export type Appointment = {
 
 export type BookingDetails = Omit<Appointment, "id" | "status">;
 
-export type AccountRole = "doctor" | "patient" | "admin" | "receptionist";
-export type AccountStatus = "active" | "inactive";
-
 export type Account = {
   id: string;
+  doctorId?: string;
   name: string;
   email: string;
   phone: string;
-  role: AccountRole;
+  role: Role;
   status: AccountStatus;
+  allowMedicalHistoryEdit?: boolean;
   specialty?: string;
   bio?: string;
   image?: string;

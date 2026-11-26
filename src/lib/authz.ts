@@ -1,7 +1,8 @@
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { ROLES, type Role } from "@/data/mock/catalog";
 
-export type Role = "admin" | "doctor" | "receptionist" | "patient";
+export { ROLES, type Role };
 export type AuthedUser = { id: string; email: string; role: Role; name: string };
 
 export class HttpError extends Error {
@@ -10,8 +11,6 @@ export class HttpError extends Error {
   }
 }
 
-export const ROLES: readonly Role[] = ["admin", "doctor", "receptionist", "patient"];
-
 /** Returns true when a Better Auth session user record is present, unbanned, and active. */
 export function isActiveSessionUser(
   u: Record<string, unknown> | undefined | null
@@ -19,11 +18,12 @@ export function isActiveSessionUser(
   return Boolean(u && u.banned !== true && u.status !== "inactive");
 }
 
-/** Throws HttpError(401) when there is no valid, active, unbanned session. */
-export async function requireSession(request: Request): Promise<AuthedUser> {
-  const session = await auth.api.getSession({ headers: request.headers }).catch(() => null);
-  const u = session?.user as (Record<string, unknown> | undefined);
-  if (!u || !isActiveSessionUser(u)) throw new HttpError(401, "unauthenticated");
+/** Normalizes a session user record, returning null when absent or throwing 401 when banned/inactive. */
+export function parseSessionUser(
+  u: Record<string, unknown> | undefined | null
+): AuthedUser | null {
+  if (!u) return null;
+  if (!isActiveSessionUser(u)) throw new HttpError(401, "unauthenticated");
   const role = ROLES.includes(u.role as Role) ? (u.role as Role) : "patient";
   return {
     id: String(u.id),
@@ -31,6 +31,22 @@ export async function requireSession(request: Request): Promise<AuthedUser> {
     role,
     name: String(u.name ?? ""),
   };
+}
+
+/**
+ * Returns the active session user, or null when unauthenticated.
+ * Throws HttpError(401, "unauthenticated") if a session exists for a banned or inactive user.
+ */
+export async function getOptionalSession(request: Request): Promise<AuthedUser | null> {
+  const session = await auth.api.getSession({ headers: request.headers }).catch(() => null);
+  return parseSessionUser(session?.user as Record<string, unknown> | undefined);
+}
+
+/** Throws HttpError(401) when there is no valid, active, unbanned session. */
+export async function requireSession(request: Request): Promise<AuthedUser> {
+  const user = await getOptionalSession(request);
+  if (!user) throw new HttpError(401, "unauthenticated");
+  return user;
 }
 
 /** Throws 401 if not signed in, 403 if signed in with the wrong role. */
@@ -96,4 +112,34 @@ export function resolvePatientEmail(user: AuthedUser, requested: string | null |
   }
   if (wanted && wanted !== user.email) throw new HttpError(404, "not_found");
   return user.email;
+}
+
+/**
+ * Role-aware patient email resolution.
+ * - Patients: always own email (404 on mismatch).
+ * - Doctors: denied (403) when `allowDoctor` is false; otherwise requires active Doctor profile
+ *   and an active non-cancelled appointment relation when `requireDoctorRelation` is true (default).
+ * - Front desk (admin / receptionist): requires explicit email (400 email_required).
+ */
+export async function resolveAuthorizedPatientEmail(
+  user: AuthedUser,
+  requested: string | null | undefined,
+  options?: { allowDoctor?: boolean; requireDoctorRelation?: boolean }
+): Promise<string> {
+  const allowDoctor = options?.allowDoctor ?? true;
+  const requireDoctorRelation = options?.requireDoctorRelation ?? true;
+
+  if (isDoctor(user)) {
+    if (!allowDoctor) {
+      throw new HttpError(403, "forbidden");
+    }
+    const doctor = requireDoctorRelation ? await requireDoctorRecord(user) : null;
+    const target = resolvePatientEmail(user, requested);
+    if (doctor) {
+      await assertDoctorPatientRelation(doctor.id, target);
+    }
+    return target;
+  }
+
+  return resolvePatientEmail(user, requested);
 }

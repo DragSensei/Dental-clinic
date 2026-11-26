@@ -18,9 +18,10 @@ model User {
   emailVerified Boolean   @default(false)
   image         String?
   role          String    @default("patient") // "admin" | "doctor" | "receptionist" | "patient"
-  phone         String?
-  status        String    @default("active")  // "active" | "inactive"
-  banned        Boolean   @default(false)
+  phone                   String?
+  status                  String    @default("active")  // "active" | "inactive"
+  allowMedicalHistoryEdit Boolean   @default(false)
+  banned                  Boolean   @default(false)
   banReason     String?
   banExpires    DateTime?
   createdAt     DateTime  @default(now())
@@ -244,24 +245,30 @@ model Appointment {
 // ==========================================
 
 model PatientIntakeForm {
-  id                String    @id @default(uuid())
-  patientEmail      String    @unique
-  user              User      @relation(fields: [patientEmail], references: [email], onDelete: Restrict)
-  phone             String
-  emergencyContact  String
-  noChangesVerified Boolean   @default(false)
-  insuranceEnabled  Boolean   @default(false)
-  insuranceProvider String?
-  insuranceMemberId String?
-  conditions        String[]  // Postgres text[]
-  allergies         String[]  // Postgres text[]
-  medications       String?   @db.Text
-  consentSigned     Boolean   @default(false)
-  signatureDataUrl  String?   @db.Text
-  signedByName      String?
-  signedAt          DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  id                       String    @id @default(uuid())
+  patientEmail             String    @unique
+  user                     User      @relation(fields: [patientEmail], references: [email], onDelete: Restrict)
+  phone                    String
+  emergencyContact         String
+  noChangesVerified        Boolean   @default(false)
+  insuranceEnabled         Boolean   @default(false)
+  insuranceProvider        String?
+  insuranceMemberId        String?
+  conditions               String[]  // Postgres text[]
+  allergies                String[]  // Postgres text[]
+  medications              String?   @db.Text
+  receptionistNotes        String?   @db.Text
+  receptionConfirmed       Boolean   @default(false)
+  receptionConfirmedAt     DateTime?
+  receptionConfirmedByName String?
+  lastUpdatedByRole        String?   // "patient" | "receptionist" | "admin"
+  lastUpdatedByName        String?
+  consentSigned            Boolean   @default(false)
+  signatureDataUrl         String?   @db.Text
+  signedByName             String?
+  signedAt                 DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
 
   @@map("patient_intake_form")
 }
@@ -420,7 +427,29 @@ model InvoiceLineItem {
 model ClinicSettings {
   id                           String   @id @default("default")
   attendanceConfirmWindowHours Int      @default(24)
+  insuranceSectionEnabled      Boolean  @default(true)
   updatedAt                    DateTime @updatedAt
 
   @@map("clinic_settings")
+}
+
+// ==========================================
+// 9. Patient Medical Files, Scans & Reports
+// ==========================================
+
+model PatientFile {
+  id             String   @id @default(uuid())
+  patientEmail   String
+  storageKey     String   @unique
+  fileName       String
+  contentType    String
+  sizeBytes      Int
+  category       String   @default("medical_history")
+  notes          String?  @db.Text
+  uploadedById   String?
+  uploadedByRole String
+  createdAt      DateTime @default(now())
+
+  @@index([patientEmail, createdAt])
+  @@map("patient_file")
 }

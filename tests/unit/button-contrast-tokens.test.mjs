@@ -43,7 +43,20 @@ describe("primary button hover contrast tokens", () => {
     ]) {
       const fgL = extractOklchLightness(block, "--primary-foreground");
       const primaryL = extractOklchLightness(block, "--primary");
+      const actionL = extractOklchLightness(block, "--action");
+      const brandL = extractOklchLightness(block, "--brand-primary");
       const actionHoverL = extractOklchLightness(block, "--action-hover");
+
+      assert.equal(
+        primaryL,
+        brandL,
+        `${mode}: --primary (${primaryL}) must match --brand-primary (${brandL}) so all primary buttons stay unified`
+      );
+      assert.equal(
+        actionL,
+        brandL,
+        `${mode}: --action (${actionL}) must match --brand-primary (${brandL}) so accent and brand buttons stay unified`
+      );
 
       assert.ok(
         Math.abs(primaryL - fgL) >= 0.4,

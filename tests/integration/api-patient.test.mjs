@@ -187,7 +187,7 @@ test("api: /api/patient/billing GET and POST pay", async () => {
     cookie: patient.cookie,
     body: {
       invoiceId: inv.id,
-      paymentMethod: "apple_pay",
+      paymentMethod: "card",
     },
   });
   const payRes = await postBilling(payReq);

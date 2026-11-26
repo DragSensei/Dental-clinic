@@ -88,8 +88,8 @@ export function DashboardCalendarSection({
           data-slot="selected-appointment-section"
           className="scroll-mt-20"
         >
-          <Card className="rounded-2xl border border-border bg-card shadow-xs">
-            <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border pb-3">
+          <Card className="gap-0 rounded-2xl border border-border bg-card shadow-xs">
+            <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-border px-5 py-4 sm:px-6">
               <CardTitle className="text-lg font-semibold">
                 {selectedTitle}
               </CardTitle>
@@ -107,7 +107,7 @@ export function DashboardCalendarSection({
               )}
             </CardHeader>
 
-            <CardContent className="p-5">
+            <CardContent className="p-5 sm:px-6">
               {!selectedAppointment ? (
                 <p className="text-sm text-muted-foreground">{selectedPrompt}</p>
               ) : (

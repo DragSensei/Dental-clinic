@@ -85,7 +85,7 @@ test("patient dashboard feature modules derive booked consultation state via fin
   }
 });
 
-test("dashboard views never use container max-w-4xl..7xl caps that cause right-side whitespace", () => {
+test("dashboard views never use container max-w-3xl..7xl caps or capped Panels/Cards that cause right-side whitespace", () => {
   const dashboardDirs = [
     "src/features/admin",
     "src/features/doctor",
@@ -103,13 +103,20 @@ test("dashboard views never use container max-w-4xl..7xl caps that cause right-s
     }
   }
 
-  const forbiddenMaxWidth = /\bmax-w-(?:4xl|5xl|6xl|7xl|screen-xl|screen-2xl)\b/;
+  const forbiddenMaxWidth = /\bmax-w-(?:3xl|4xl|5xl|6xl|7xl|screen-xl|screen-2xl)\b/;
+  const forbiddenContainerMaxWidth =
+    /<(?:Panel|Card|Skeleton)\b[^>]*className=["'`][^"'`]*\bmax-w-(?:lg|xl|2xl|3xl|4xl|5xl|6xl|7xl)\b/;
   for (const rel of checkedFiles) {
     const content = fs.readFileSync(path.join(rootDir, rel), "utf8");
     assert.doesNotMatch(
       content,
       forbiddenMaxWidth,
       `${rel} must use w-full instead of ${forbiddenMaxWidth} container caps`
+    );
+    assert.doesNotMatch(
+      content,
+      forbiddenContainerMaxWidth,
+      `${rel} must not cap Panel/Card/Skeleton containers with max-w-{lg..7xl}`
     );
   }
 });

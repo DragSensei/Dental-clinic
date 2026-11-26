@@ -1,18 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { MotionConfig, motion } from "motion/react";
-import { ArrowDown, ArrowRight, ArrowUp, Plus, Search, ShieldCheck, Stethoscope, User, UserCheck, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Plus, ShieldCheck, Stethoscope, User, UserCheck } from "lucide-react";
 import type { Account, AccountRole, AccountStatus } from "@/data/mock/catalog";
 import { useClinic } from "@/data/use-clinic";
+import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
+import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { DataTable, type DataTableColumn, type DataTableSort } from "@/components/shared/data-table";
+import { SearchInput } from "@/components/shared/search-input";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AppCombobox } from "@/components/ui/combobox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Empty, PageTitle, Panel } from "@/features/admin/admin-ui";
 import { filterAndSortAccounts } from "@/lib/clinic-view-filters";
 
@@ -60,14 +64,38 @@ function StatusBadge({ status }: { status: AccountStatus }) {
 }
 
 export function Accounts({ initialRole = "all" }: { initialRole?: "all" | AccountRole }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const clinic = useClinic();
-  const { accounts, doctors, appointments } = clinic;
+  const { accounts, doctors, appointments, hydrateAccounts } = clinic;
+
+  useEffect(() => {
+    void hydrateAccounts();
+  }, [hydrateAccounts]);
 
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>(initialRole);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [sort, setSort] = useState<DataTableSort | null>(null);
+  const [togglingAccountId, setTogglingAccountId] = useState<string | null>(null);
+  const [medicalEditNotice, setMedicalEditNotice] = useState<string | null>(null);
+  const [medicalEditError, setMedicalEditError] = useState<string | null>(null);
+
+  const handleToggleMedicalHistoryEdit = useCallback(
+    async (account: Account, next: boolean) => {
+      setTogglingAccountId(account.id);
+      setMedicalEditNotice(null);
+      setMedicalEditError(null);
+      try {
+        await clinic.updateAccount(account.id, { allowMedicalHistoryEdit: next });
+        setMedicalEditNotice(t.admin.accounts.medicalHistoryEditUpdated);
+      } catch {
+        setMedicalEditError(t.errors.save_profile_failed);
+      } finally {
+        setTogglingAccountId(null);
+      }
+    },
+    [clinic, t.admin.accounts.medicalHistoryEditUpdated, t.errors.save_profile_failed]
+  );
 
   // Merge registered accounts with any dynamic patients from appointments
   const allAccounts = useMemo(() => {
@@ -101,9 +129,27 @@ export function Accounts({ initialRole = "all" }: { initialRole?: "all" | Accoun
   const doctorMatch = useCallback(
     (account: Account) => {
       if (account.role !== "doctor") return null;
-      return doctors.find((d) => d.id === account.id || d.name.toLowerCase() === account.name.toLowerCase());
+      return (
+        doctors.find(
+          (d) =>
+            (account.doctorId && d.id === account.doctorId) ||
+            d.userId === account.id ||
+            d.id === account.id ||
+            d.name.toLowerCase() === account.name.toLowerCase()
+        ) ?? null
+      );
     },
     [doctors]
+  );
+
+  const editHrefFor = useCallback(
+    (account: Account): string | null => {
+      const doc = doctorMatch(account);
+      if (doc) return `/admin/accounts/${doc.id}`;
+      if (account.id.startsWith("patient-apt-")) return null;
+      return `/admin/accounts/${account.id}`;
+    },
+    [doctorMatch]
   );
 
   const columns = useMemo<DataTableColumn<Account>[]>(() => [
@@ -111,7 +157,7 @@ export function Accounts({ initialRole = "all" }: { initialRole?: "all" | Accoun
       id: "account",
       header: t.admin.accounts.columns[0],
       sortKey: "name",
-      headerClassName: "w-[28%]",
+      headerClassName: "w-[22%]",
       cell: (account) => (
         <div className="flex items-center gap-3">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-xs font-semibold text-foreground">
@@ -128,20 +174,20 @@ export function Accounts({ initialRole = "all" }: { initialRole?: "all" | Accoun
       id: "role",
       header: t.admin.accounts.columns[1],
       sortKey: "role",
-      headerClassName: "w-[16%]",
+      headerClassName: "w-[13%]",
       cell: (account) => <RoleBadge role={account.role} />,
     },
     {
       id: "email",
       header: t.admin.accounts.columns[2],
-      headerClassName: "w-[22%]",
+      headerClassName: "w-[18%]",
       cellClassName: "break-all text-muted-foreground",
       cell: (account) => account.email,
     },
     {
       id: "contact",
       header: t.admin.accounts.columns[3],
-      headerClassName: "w-[18%]",
+      headerClassName: "w-[14%]",
       cell: (account) => (
         <div className="min-w-0">
           <p className="truncate tabular-nums text-foreground">{account.phone || "—"}</p>
@@ -152,10 +198,45 @@ export function Accounts({ initialRole = "all" }: { initialRole?: "all" | Accoun
       ),
     },
     {
+      id: "medicalHistory",
+      header: t.admin.accounts.medicalHistoryEditColumn,
+      headerClassName: "w-[15%]",
+      cell: (account) => {
+        const isRegisteredPatient =
+          account.role === "patient" && !account.id.startsWith("patient-apt-");
+        if (!isRegisteredPatient) {
+          return <span className="text-xs text-muted-foreground/60">—</span>;
+        }
+        const enabled = Boolean(account.allowMedicalHistoryEdit);
+        const switchId = `medical-edit-desktop-${account.id}`;
+        return (
+          <div className="flex min-h-11 items-center gap-2">
+            <Switch
+              id={switchId}
+              checked={enabled}
+              disabled={togglingAccountId === account.id}
+              onCheckedChange={(checked) => void handleToggleMedicalHistoryEdit(account, checked)}
+              aria-label={interpolate(t.admin.accounts.medicalHistoryEditToggleAria, {
+                name: account.name,
+              })}
+            />
+            <Label
+              htmlFor={switchId}
+              className="inline-flex min-h-11 cursor-pointer items-center text-xs text-muted-foreground"
+            >
+              {enabled
+                ? t.admin.accounts.medicalHistoryEditEnabled
+                : t.admin.accounts.medicalHistoryEditLocked}
+            </Label>
+          </div>
+        );
+      },
+    },
+    {
       id: "status",
       header: t.admin.accounts.columns[4],
       sortKey: "status",
-      headerClassName: "w-[10%]",
+      headerClassName: "w-[8%]",
       cell: (account) => <StatusBadge status={account.status} />,
     },
     {
@@ -164,11 +245,12 @@ export function Accounts({ initialRole = "all" }: { initialRole?: "all" | Accoun
       align: "end",
       headerClassName: "w-[10%]",
       cell: (account) => {
-        const doc = doctorMatch(account);
-        return doc ? (
+        const href = editHrefFor(account);
+        return href ? (
           <Link
             className="group/link inline-flex min-h-11 min-w-11 items-center justify-end gap-1.5 font-medium text-brand-link underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            href={`/admin/accounts/${doc.id}`}
+            href={href}
+            prefetch
           >
             <span>{t.admin.accounts.editProfile}</span>
             <ArrowRight aria-hidden="true" className="size-3.5 transition-transform duration-200 group-hover/link:translate-x-0.5 rtl:rotate-180 rtl:group-hover/link:-translate-x-0.5" />
@@ -178,7 +260,17 @@ export function Accounts({ initialRole = "all" }: { initialRole?: "all" | Accoun
         );
       },
     },
-  ], [t.admin.accounts.columns, t.admin.accounts.editProfile, doctorMatch]);
+  ], [
+    t.admin.accounts.columns,
+    t.admin.accounts.editProfile,
+    t.admin.accounts.medicalHistoryEditColumn,
+    t.admin.accounts.medicalHistoryEditEnabled,
+    t.admin.accounts.medicalHistoryEditLocked,
+    t.admin.accounts.medicalHistoryEditToggleAria,
+    editHrefFor,
+    togglingAccountId,
+    handleToggleMedicalHistoryEdit,
+  ]);
 
   const rolePills = useMemo(() => [
     { id: "all", label: t.admin.accounts.roleAll, count: allAccounts.length },
@@ -200,6 +292,7 @@ export function Accounts({ initialRole = "all" }: { initialRole?: "all" | Accoun
               className: "min-h-11 inline-flex items-center gap-2 font-semibold shadow-xs transition-transform active:scale-[0.98]",
             })}
             href="/admin/accounts/new"
+            prefetch
           >
             <Plus aria-hidden="true" className="size-4" />
             {t.admin.accounts.createAccount}
@@ -212,28 +305,13 @@ export function Accounts({ initialRole = "all" }: { initialRole?: "all" | Accoun
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_220px_200px] xl:gap-x-6">
           <div className="grid min-w-0 gap-1.5">
             <Label htmlFor="admin-accounts-search">{t.admin.accounts.search}</Label>
-            <div className="relative">
-              <Search aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                id="admin-accounts-search"
-                className="ps-10 pe-11"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t.admin.accounts.searchPlaceholder}
-              />
-              {query && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Clear search"
-                  onClick={() => setQuery("")}
-                  className="absolute end-1 top-1/2 -translate-y-1/2 rounded-full text-muted-foreground hover:text-foreground"
-                >
-                  <X aria-hidden="true" className="size-4" />
-                </Button>
-              )}
-            </div>
+            <SearchInput
+              id="admin-accounts-search"
+              value={query}
+              onValueChange={setQuery}
+              clearLabel={locale === "ar" ? "مسح البحث" : "Clear search"}
+              placeholder={t.admin.accounts.searchPlaceholder}
+            />
           </div>
 
           <AppCombobox
@@ -352,17 +430,32 @@ export function Accounts({ initialRole = "all" }: { initialRole?: "all" | Accoun
 
         {/* Accounts presentation */}
         <div className="mt-5">
+          {medicalEditError && (
+            <AlertErrorWithEverything
+              description={medicalEditError}
+              onDismiss={() => setMedicalEditError(null)}
+              dismissLabel={locale === "ar" ? "إغلاق" : "Dismiss"}
+              className="mb-4"
+            />
+          )}
+          {medicalEditNotice && (
+            <Alert role="status" aria-live="polite" className="mb-4 border-brand-border bg-brand-subtle">
+              <AlertDescription className="text-sm font-medium text-foreground">
+                {medicalEditNotice}
+              </AlertDescription>
+            </Alert>
+          )}
           <DataTable
             ariaLabel={t.admin.accounts.tableLabel}
             columns={columns}
             data={filteredAccounts}
             getRowId={(account) => account.id}
-            tableClassName="min-w-[900px] table-fixed"
+            tableClassName="min-w-[980px] table-fixed"
             sort={sort}
             onSortChange={setSort}
             emptyState={<Empty>{t.admin.accounts.empty}</Empty>}
             renderMobileCard={(account, index) => {
-              const doc = doctorMatch(account);
+              const href = editHrefFor(account);
               return (
                 <motion.article
                   key={account.id}
@@ -406,13 +499,41 @@ export function Accounts({ initialRole = "all" }: { initialRole?: "all" | Accoun
                         <StatusBadge status={account.status} />
                       </dd>
                     </div>
+                    {account.role === "patient" && !account.id.startsWith("patient-apt-") && (
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="shrink-0 text-muted-foreground">
+                          {t.admin.accounts.medicalHistoryEditColumn}:
+                        </dt>
+                        <dd className="flex items-center justify-end gap-2">
+                          <Label
+                            htmlFor={`medical-edit-mobile-${account.id}`}
+                            className="inline-flex min-h-11 cursor-pointer items-center text-xs text-muted-foreground"
+                          >
+                            {account.allowMedicalHistoryEdit
+                              ? t.admin.accounts.medicalHistoryEditEnabled
+                              : t.admin.accounts.medicalHistoryEditLocked}
+                          </Label>
+                          <Switch
+                            id={`medical-edit-mobile-${account.id}`}
+                            checked={Boolean(account.allowMedicalHistoryEdit)}
+                            disabled={togglingAccountId === account.id}
+                            onCheckedChange={(checked) =>
+                              void handleToggleMedicalHistoryEdit(account, checked)
+                            }
+                            aria-label={interpolate(t.admin.accounts.medicalHistoryEditToggleAria, {
+                              name: account.name,
+                            })}
+                          />
+                        </dd>
+                      </div>
+                    )}
                   </dl>
 
-                  {doc && (
+                  {href && (
                     <div className="mt-3 border-t border-border/60 pt-2 text-end">
                       <Link
                         className="group/link inline-flex min-h-11 items-center gap-1.5 font-medium text-brand-link underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                        href={`/admin/accounts/${doc.id}`}
+                        href={href}
                       >
                         <span>{t.admin.accounts.editProfile}</span>
                         <ArrowRight aria-hidden="true" className="size-3.5 transition-transform duration-200 group-hover/link:translate-x-0.5 rtl:rotate-180 rtl:group-hover/link:-translate-x-0.5" />

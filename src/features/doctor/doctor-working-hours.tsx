@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { motion } from "motion/react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -16,12 +17,15 @@ import {
   useHydrationSafeNow,
   type ClinicAlertSummary,
 } from "@/components/shared/clinic-big-calendar";
+import { DASHBOARD_EASE, DashboardMotionRoot } from "@/components/shared/dashboard-motion";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ClinicError, type ClinicErrorCode } from "@/lib/clinic-errors";
+import { ClinicError } from "@/lib/clinic-errors";
+import { apiJson, createTtlLoader } from "@/lib/client-api";
+import { formatCairoIsoDate, getIsoDayOfWeek } from "@/lib/clinic-time";
 import { getAllowedTransitions } from "@/lib/appointment-transitions";
 import type { Appointment, AppointmentStatus, Doctor, DoctorWorkingHour } from "@/data/mock/catalog";
 import { localizedDoctor } from "@/data/mock/localized-copy";
@@ -39,40 +43,59 @@ export type DoctorOverviewData = {
   workingHours: DoctorWorkingHourItem[];
   appointments: Appointment[];
   alertsByEmail: Record<string, ClinicAlertSummary>;
+  patientIdsByEmail: Record<string, string>;
 };
 
-export async function fetchDoctorOverview(): Promise<DoctorOverviewData> {
-  const res = await fetch("/api/doctor/overview", { credentials: "include" });
-  const body = (await res.json().catch(() => ({}))) as Partial<DoctorOverviewData> & {
-    error?: ClinicErrorCode;
-  };
-  if (!res.ok) {
-    throw new ClinicError(body.error ?? "request_failed");
-  }
-  return {
+const DOCTOR_OVERVIEW_TTL_MS = 15_000;
+let latestDoctorOverview: { data: DoctorOverviewData; fetchedAt: number } | null = null;
+
+const doctorOverviewLoader = createTtlLoader<DoctorOverviewData>(async () => {
+  const body = await apiJson<Partial<DoctorOverviewData>>("/api/doctor/overview");
+  const overview: DoctorOverviewData = {
     doctor: body.doctor as Doctor,
     workingHours: Array.isArray(body.workingHours) ? body.workingHours : [],
     appointments: Array.isArray(body.appointments) ? body.appointments : [],
     alertsByEmail: body.alertsByEmail ?? {},
+    patientIdsByEmail: body.patientIdsByEmail ?? {},
   };
+  latestDoctorOverview = { data: overview, fetchedAt: Date.now() };
+  return overview;
+}, DOCTOR_OVERVIEW_TTL_MS);
+
+export function getCachedDoctorOverview(): DoctorOverviewData | null {
+  if (
+    latestDoctorOverview &&
+    Date.now() - latestDoctorOverview.fetchedAt < DOCTOR_OVERVIEW_TTL_MS
+  ) {
+    return latestDoctorOverview.data;
+  }
+  return null;
+}
+
+export function clearDoctorOverviewCache(): void {
+  latestDoctorOverview = null;
+  doctorOverviewLoader.reset();
+}
+
+export async function fetchDoctorOverview(options?: {
+  force?: boolean;
+}): Promise<DoctorOverviewData> {
+  return doctorOverviewLoader.load(options);
 }
 
 export async function transitionDoctorAppointmentStatus(
   appointmentId: string,
   nextStatus: "in_progress" | "completed" | "no_show"
 ): Promise<Appointment> {
-  const res = await fetch(`/api/doctor/appointments/${encodeURIComponent(appointmentId)}/status`, {
-    method: "PATCH",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ nextStatus }),
-  });
-  const body = (await res.json().catch(() => ({}))) as {
-    appointment?: Appointment;
-    error?: ClinicErrorCode;
-  };
-  if (!res.ok || !body.appointment) {
-    throw new ClinicError(body.error ?? "request_failed");
+  const body = await apiJson<{ appointment?: Appointment }>(
+    `/api/doctor/appointments/${encodeURIComponent(appointmentId)}/status`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ nextStatus }),
+    }
+  );
+  if (!body.appointment) {
+    throw new ClinicError("request_failed");
   }
   return body.appointment;
 }
@@ -80,8 +103,8 @@ export async function transitionDoctorAppointmentStatus(
 export function useDoctorOverviewData() {
   const { t } = useI18n();
   const copy = t.doctor.schedule;
-  const [data, setData] = useState<DoctorOverviewData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<DoctorOverviewData | null>(() => getCachedDoctorOverview());
+  const [loading, setLoading] = useState(() => !getCachedDoctorOverview());
   const [errorMsg, setErrorMsg] = useState("");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
@@ -109,7 +132,7 @@ export function useDoctorOverviewData() {
     setLoading(true);
     setErrorMsg("");
     try {
-      const overview = await fetchDoctorOverview();
+      const overview = await fetchDoctorOverview({ force: true });
       setData(overview);
     } catch (err) {
       const key = errorKeyFrom(err, "submit_failed");
@@ -125,16 +148,18 @@ export function useDoctorOverviewData() {
       setUpdatingId(appointmentId);
       try {
         const updated = await transitionDoctorAppointmentStatus(appointmentId, nextStatus);
-        setData((prev) =>
-          prev
-            ? {
-                ...prev,
-                appointments: prev.appointments.map((item) =>
-                  item.id === updated.id ? updated : item
-                ),
-              }
-            : prev
-        );
+        setData((prev) => {
+          if (!prev) return prev;
+          const next = {
+            ...prev,
+            appointments: prev.appointments.map((item) =>
+              item.id === updated.id ? updated : item
+            ),
+          };
+          latestDoctorOverview = { data: next, fetchedAt: Date.now() };
+          doctorOverviewLoader.reset();
+          return next;
+        });
       } catch (err) {
         const key = errorKeyFrom(err, "invalid_transition");
         setErrorMsg(t.errors[key] || copy.statusUpdateFailed);
@@ -146,22 +171,24 @@ export function useDoctorOverviewData() {
   );
 
   const markCalendarSynced = useCallback((appointmentId: string, eventId?: string | null) => {
-    setData((prev) =>
-      prev
-        ? {
-            ...prev,
-            appointments: prev.appointments.map((item) =>
-              item.id === appointmentId
-                ? {
-                    ...item,
-                    calendarSynced: Boolean(eventId || item.calendarSynced),
-                    googleEventId: eventId ?? item.googleEventId,
-                  }
-                : item
-            ),
-          }
-        : prev
-    );
+    setData((prev) => {
+      if (!prev) return prev;
+      const next = {
+        ...prev,
+        appointments: prev.appointments.map((item) =>
+          item.id === appointmentId
+            ? {
+                ...item,
+                calendarSynced: Boolean(eventId || item.calendarSynced),
+                googleEventId: eventId ?? item.googleEventId,
+              }
+            : item
+        ),
+      };
+      latestDoctorOverview = { data: next, fetchedAt: Date.now() };
+      doctorOverviewLoader.reset();
+      return next;
+    });
   }, []);
 
   return {
@@ -174,19 +201,6 @@ export function useDoctorOverviewData() {
     transitionAppointment,
     markCalendarSynced,
   };
-}
-
-export function getCairoIsoDate(date: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Cairo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
-}
-
-export function getIsoDayOfWeek(isoDate: string): number {
-  return new Date(`${isoDate}T12:00:00Z`).getUTCDay();
 }
 
 export function DoctorMedicalAlertPanel({ alert }: { alert?: ClinicAlertSummary }) {
@@ -452,11 +466,17 @@ export function DoctorWorkingHoursPageContent() {
   const { mounted, now } = useHydrationSafeNow();
   const { data, loading, errorMsg, reload } = useDoctorOverviewData();
 
-  const todayDayOfWeek = mounted ? getIsoDayOfWeek(getCairoIsoDate(now)) : undefined;
+  const todayDayOfWeek = mounted ? getIsoDayOfWeek(formatCairoIsoDate(now)) : undefined;
   const doctorInfo = data?.doctor ? localizedDoctor(data.doctor, locale) : null;
 
   return (
-    <div className="w-full space-y-6">
+    <DashboardMotionRoot>
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, ease: DASHBOARD_EASE }}
+      className="w-full space-y-6"
+    >
       <header className="flex flex-col gap-2 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="eyebrow">{copy.portalTitle}</p>
@@ -495,7 +515,8 @@ export function DoctorWorkingHoursPageContent() {
           todayDayOfWeek={todayDayOfWeek}
         />
       ) : null}
-    </div>
+    </motion.div>
+    </DashboardMotionRoot>
   );
 }
 

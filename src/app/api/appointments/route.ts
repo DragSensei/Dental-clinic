@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAppointments, bookAppointment } from "@/lib/clinic-db";
-import { requireSession, requireDoctorRecord, isActiveSessionUser, HttpError } from "@/lib/authz";
-import { readJsonBody, toErrorResponse } from "@/lib/http";
-import { auth } from "@/lib/auth";
+import {
+  getOptionalSession,
+  requireSession,
+  requireDoctorRecord,
+  HttpError,
+} from "@/lib/authz";
+import { getSearchParams, readJsonBody, toErrorResponse } from "@/lib/http";
+import { addIsoDays, getCairoTodayIso } from "@/lib/clinic-time";
 import { checkRateLimitDb, getClientIp } from "@/lib/rate-limit";
 import {
   getAppointmentsQuerySchema,
@@ -13,8 +18,7 @@ import { toAppointmentDTO } from "@/lib/clinic-mappers";
 export async function GET(request: NextRequest) {
   try {
     const user = await requireSession(request);
-    const searchParams =
-      request.nextUrl?.searchParams ?? new URL(request.url).searchParams;
+    const searchParams = getSearchParams(request);
     const query = getAppointmentsQuerySchema.parse({
       email: searchParams.get("email") || undefined,
       doctorId: searchParams.get("doctorId") || undefined,
@@ -41,10 +45,8 @@ export async function GET(request: NextRequest) {
       }
       email = query.email;
       if (query.scope !== "all" && !date && !fromDate && !toDate) {
-        const now = new Date();
-        fromDate = now.toISOString().slice(0, 10);
-        const future = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
-        toDate = future.toISOString().slice(0, 10);
+        fromDate = getCairoTodayIso();
+        toDate = addIsoDays(fromDate, 30);
       }
     }
 
@@ -71,22 +73,20 @@ export async function POST(request: NextRequest) {
       throw new HttpError(429, "rate_limited");
     }
 
-    const session = await auth.api.getSession({ headers: request.headers }).catch(() => null);
-    const u = session?.user as (Record<string, unknown> | undefined);
+    const user = await getOptionalSession(request);
     const body = await readJsonBody(request);
     const parsed = bookAppointmentSchema.parse(body);
 
     let email = parsed.email;
-    if (isActiveSessionUser(u) && (u.role === "patient" || !u.role)) {
-      email = String(u.email).trim().toLowerCase();
+    if (user?.role === "patient") {
+      email = user.email;
     }
     if (!email) {
       throw new HttpError(400, "email_required");
     }
 
     const isExtendedStaffCheckup =
-      isActiveSessionUser(u) &&
-      (u.role === "admin" || u.role === "receptionist") &&
+      Boolean(user && (user.role === "admin" || user.role === "receptionist")) &&
       parsed.reasonCategory === "checkup";
 
     const appointment = await bookAppointment(
