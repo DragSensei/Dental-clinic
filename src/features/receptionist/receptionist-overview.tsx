@@ -12,11 +12,9 @@ import {
   CreditCard,
   FolderOpen,
   PhoneCall,
-  Search,
   Stethoscope,
   UserCheck,
   Users,
-  X,
 } from "lucide-react";
 import {
   useHydrationSafeNow,
@@ -26,26 +24,26 @@ import { DASHBOARD_EASE, DashboardMotionRoot } from "@/components/shared/dashboa
 import { HistoryLink } from "@/components/shared/history-link";
 import { PaginationBar } from "@/components/shared/pagination-bar";
 import { usePortalNavigation } from "@/components/shared/portal-navigation-context";
+import { SearchInput } from "@/components/shared/search-input";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AppCombobox } from "@/components/ui/combobox";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Appointment, PatientInvoice } from "@/data/mock/catalog";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
-import { interpolate } from "@/i18n/format";
+import { formatEgp, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
+import { getCairoTodayIso } from "@/lib/clinic-time";
 import { cn } from "@/lib/utils";
 import {
   fetchReceptionistAppointments,
   fetchReceptionistBilling,
   getCachedReceptionistAppointments,
   getCachedReceptionistBilling,
-  getCairoTodayIso,
   ReceptionistConfirmationBadge,
   ReceptionistMedicalHistoryBadge,
   ReceptionistPhoneLink,
@@ -392,7 +390,7 @@ export function ReceptionistOverview() {
             <div className="min-w-0">
               <p className="text-xs font-medium text-muted-foreground">{copy.kpiUnpaidBalance}</p>
               <p className="mt-1.5 truncate text-2xl font-semibold tabular-nums text-foreground">
-                {kpiStats.unpaidBalance.toLocaleString()} {copy.currencyEgp}
+                {formatEgp(kpiStats.unpaidBalance, locale, copy.currencyEgp)}
               </p>
               <p className="mt-0.5 text-[11px] text-muted-foreground">
                 {interpolate(copy.kpiUnpaidInvoicesCount, { count: kpiStats.unpaidCount })}
@@ -437,37 +435,16 @@ export function ReceptionistOverview() {
           </div>
 
           <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_240px]">
-            <div className="relative">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setQueuePage(1);
-                }}
-                placeholder={copy.searchPlaceholder}
-                aria-label={copy.searchPlaceholder}
-                className="min-h-11 ps-9 pe-11"
-              />
-              {searchQuery && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={copy.clearSearch}
-                  onClick={() => {
-                    setSearchQuery("");
-                    setQueuePage(1);
-                  }}
-                  className="absolute end-1 top-1/2 min-h-11 min-w-11 -translate-y-1/2 rounded-lg text-muted-foreground"
-                >
-                  <X aria-hidden="true" className="size-4" />
-                </Button>
-              )}
-            </div>
+            <SearchInput
+              value={searchQuery}
+              onValueChange={(value) => {
+                setSearchQuery(value);
+                setQueuePage(1);
+              }}
+              clearLabel={copy.clearSearch}
+              placeholder={copy.searchPlaceholder}
+              aria-label={copy.searchPlaceholder}
+            />
 
             <AppCombobox
               label={copy.doctorFilterLabel}

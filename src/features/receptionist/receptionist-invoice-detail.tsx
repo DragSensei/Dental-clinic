@@ -17,25 +17,18 @@ import {
   UserRound,
 } from "lucide-react";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
+import { InvoiceLineItemsTable } from "@/components/shared/invoice-line-items-table";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import type { Appointment, PatientInvoice } from "@/data/mock/catalog";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
-import { interpolate } from "@/i18n/format";
+import { formatEgp, formatShortDate, interpolate, intlLocale } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
+import { formatInvoiceShortId } from "@/lib/utils";
 import {
   DeskRecordPaymentDialog,
   DeskVoidInvoiceDialog,
@@ -124,6 +117,11 @@ export function ReceptionistInvoiceDetail({ id }: { id: string }) {
     const srv = clinic.services.find((s) => s.id === linkedAppointment.serviceId);
     return srv ? localizedService(srv, locale).title : linkedAppointment.serviceId;
   }, [clinic.services, linkedAppointment, locale]);
+
+  const formatAmount = useCallback(
+    (amount: number) => new Intl.NumberFormat(intlLocale[locale]).format(amount),
+    [locale]
+  );
 
   const formatPaymentMethod = (method?: string) => {
     if (method === "cash") return copy.paymentMethodCash;
@@ -234,7 +232,7 @@ export function ReceptionistInvoiceDetail({ id }: { id: string }) {
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
               {interpolate(copy.invoiceNumber, {
-                id: invoice.id.replace("inv-", "").slice(-6).toUpperCase(),
+                id: formatInvoiceShortId(invoice.id, 6),
               })}
             </h1>
             {isPaid ? (
@@ -244,7 +242,7 @@ export function ReceptionistInvoiceDetail({ id }: { id: string }) {
               </Badge>
             ) : isBalanceDue ? (
               <Badge variant="destructive" className="text-xs font-semibold">
-                {copy.statusBalanceDue} ({invoice.balanceEgp.toLocaleString()} {copy.currencyEgp})
+                {copy.statusBalanceDue} ({formatEgp(invoice.balanceEgp, locale, copy.currencyEgp)})
               </Badge>
             ) : (
               <Badge variant="secondary" className="text-xs font-semibold">
@@ -325,11 +323,7 @@ export function ReceptionistInvoiceDetail({ id }: { id: string }) {
                   {copy.issuedDateLabel}
                 </dt>
                 <dd className="mt-1 text-sm tabular-nums text-foreground">
-                  {formatDate(invoice.issuedDate, {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
+                  {formatShortDate(invoice.issuedDate, locale)}
                 </dd>
               </div>
               {patientPhone && (
@@ -384,17 +378,9 @@ export function ReceptionistInvoiceDetail({ id }: { id: string }) {
                 </dt>
                 <dd className="mt-1 text-sm tabular-nums text-foreground">
                   {invoice.voidedAt
-                    ? formatDate(invoice.voidedAt.slice(0, 10), {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })
+                    ? formatShortDate(invoice.voidedAt.slice(0, 10), locale)
                     : invoice.paidAt
-                    ? formatDate(invoice.paidAt.slice(0, 10), {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })
+                    ? formatShortDate(invoice.paidAt.slice(0, 10), locale)
                     : "—"}
                 </dd>
               </div>
@@ -405,11 +391,7 @@ export function ReceptionistInvoiceDetail({ id }: { id: string }) {
                 <Calendar aria-hidden="true" className="size-3.5 text-brand-primary" />
                 <span>
                   {interpolate(copy.nextInstallmentLabel, {
-                    date: formatDate(invoice.nextInstallmentDate, {
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                    }),
+                    date: formatShortDate(invoice.nextInstallmentDate, locale),
                   })}
                 </span>
               </p>
@@ -459,71 +441,28 @@ export function ReceptionistInvoiceDetail({ id }: { id: string }) {
           <CardTitle className="text-base font-semibold">{copy.invoiceItemsTitle}</CardTitle>
           <CardDescription className="text-xs">
             {interpolate(copy.issuedOn, {
-              date: formatDate(invoice.issuedDate, {
-                month: "short",
-                day: "numeric",
-                year: "numeric",
-              }),
+              date: formatShortDate(invoice.issuedDate, locale),
             })}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-4 sm:p-5">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{copy.colProcedure}</TableHead>
-                <TableHead className="sm:w-[120px]">{copy.colTooth}</TableHead>
-                <TableHead className="whitespace-nowrap text-end sm:w-[150px]">
-                  {copy.colFee}
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {invoice.items.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell className="whitespace-normal font-medium text-foreground">
-                    {item.procedure}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {item.tooth || copy.generalToothLabel}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-end font-semibold tabular-nums text-foreground">
-                    {item.feeEgp.toLocaleString()} {copy.currencyEgp}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-            <TableFooter>
-              <TableRow>
-                <TableCell colSpan={2} className="font-semibold text-foreground">
-                  {copy.totalLabel}
-                </TableCell>
-                <TableCell className="whitespace-nowrap text-end font-bold tabular-nums text-foreground">
-                  {invoice.totalFeeEgp.toLocaleString()} {copy.currencyEgp}
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell colSpan={2} className="text-muted-foreground">
-                  {copy.paidLabel}
-                </TableCell>
-                <TableCell className="whitespace-nowrap text-end font-medium tabular-nums text-brand-primary">
-                  {invoice.paidAmountEgp.toLocaleString()} {copy.currencyEgp}
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell colSpan={2} className="font-bold text-foreground">
-                  {copy.balanceDueLabel}
-                </TableCell>
-                <TableCell
-                  className={`whitespace-nowrap text-end font-bold tabular-nums ${
-                    invoice.balanceEgp > 0 ? "text-destructive" : "text-foreground"
-                  }`}
-                >
-                  {invoice.balanceEgp.toLocaleString()} {copy.currencyEgp}
-                </TableCell>
-              </TableRow>
-            </TableFooter>
-          </Table>
+          <InvoiceLineItemsTable
+            items={invoice.items}
+            totalFeeEgp={invoice.totalFeeEgp}
+            paidAmountEgp={invoice.paidAmountEgp}
+            balanceEgp={invoice.balanceEgp}
+            formatAmount={formatAmount}
+            labels={{
+              procedure: copy.colProcedure,
+              tooth: copy.colTooth,
+              fee: copy.colFee,
+              generalTooth: copy.generalToothLabel,
+              total: copy.totalLabel,
+              paid: copy.paidLabel,
+              balanceDue: copy.balanceDueLabel,
+              currency: copy.currencyEgp,
+            }}
+          />
         </CardContent>
       </Card>
 

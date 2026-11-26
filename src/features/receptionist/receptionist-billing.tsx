@@ -13,35 +13,26 @@ import {
   Lock,
   Plus,
   Receipt,
-  Search,
-  X,
 } from "lucide-react";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { DASHBOARD_EASE, DashboardMotionRoot } from "@/components/shared/dashboard-motion";
 import { HistoryLink } from "@/components/shared/history-link";
+import { InvoiceLineItemsTable } from "@/components/shared/invoice-line-items-table";
 import { PaginationBar } from "@/components/shared/pagination-bar";
+import { SearchInput } from "@/components/shared/search-input";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import type { Appointment, PatientInvoice } from "@/data/mock/catalog";
 import { localizedDoctor } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
-import { interpolate } from "@/i18n/format";
+import { formatEgp, formatShortDate, interpolate, intlLocale } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { filterActiveBillingInvoices } from "@/lib/clinic-view-filters";
+import { formatInvoiceShortId } from "@/lib/utils";
 import {
   CreateInvoiceDialog,
   DeskRecordPaymentDialog,
@@ -64,7 +55,7 @@ function ReceptionistBillingContent() {
   const initialEmailParam = searchParams.get("email") ?? "";
   const initialPatientIdParam = searchParams.get("patientId") ?? "";
 
-  const { locale, formatDate, t } = useI18n();
+  const { locale, t } = useI18n();
   const copy = t.receptionist;
   const clinic = useClinic();
 
@@ -177,7 +168,7 @@ function ReceptionistBillingContent() {
   );
 
   const kpis = useMemo(() => {
-    const activeInvoices = invoices.filter((i) => i.status === "balance_due");
+    const activeInvoices = filterActiveBillingInvoices(invoices, "");
     const outstandingEgp = activeInvoices.reduce((sum, i) => sum + i.balanceEgp, 0);
     const collectedEgp = invoices
       .filter((i) => i.status === "paid")
@@ -192,6 +183,11 @@ function ReceptionistBillingContent() {
       historyCount,
     };
   }, [invoices]);
+
+  const formatAmount = useCallback(
+    (amount: number) => new Intl.NumberFormat(intlLocale[locale]).format(amount),
+    [locale]
+  );
 
   const formatPaymentMethod = (method?: string) => {
     if (method === "cash") return copy.paymentMethodCash;
@@ -249,7 +245,7 @@ function ReceptionistBillingContent() {
           <CardContent className="p-4">
             <p className="text-xs font-medium text-muted-foreground">{copy.kpiOutstandingEgp}</p>
             <p className="mt-1.5 text-2xl font-semibold tabular-nums text-destructive">
-              {kpis.outstandingEgp.toLocaleString()} {copy.currencyEgp}
+              {formatEgp(kpis.outstandingEgp, locale, copy.currencyEgp)}
             </p>
           </CardContent>
         </Card>
@@ -257,7 +253,7 @@ function ReceptionistBillingContent() {
           <CardContent className="p-4">
             <p className="text-xs font-medium text-muted-foreground">{copy.kpiCollectedEgp}</p>
             <p className="mt-1.5 text-2xl font-semibold tabular-nums text-brand-primary">
-              {kpis.collectedEgp.toLocaleString()} {copy.currencyEgp}
+              {formatEgp(kpis.collectedEgp, locale, copy.currencyEgp)}
             </p>
           </CardContent>
         </Card>
@@ -277,39 +273,22 @@ function ReceptionistBillingContent() {
           <Label htmlFor="billing-email-filter">
             {copy.filterEmailLabel}
           </Label>
-          <div className="relative">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              id="billing-email-filter"
-              value={emailFilter || matchedPatientEmail}
-              onChange={(e) => {
-                setPatientIdFilter("");
-                setBillingPage(1);
-                setEmailFilter(e.target.value);
-              }}
-              placeholder={copy.filterEmailPlaceholder}
-              className="min-h-11 ps-9 pe-11"
-            />
-            {(emailFilter || patientIdFilter) && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={copy.clearFilterBtn}
-                onClick={() => {
-                  setPatientIdFilter("");
-                  setBillingPage(1);
-                  setEmailFilter("");
-                }}
-                className="absolute end-1 top-1/2 min-h-11 min-w-11 -translate-y-1/2 rounded-lg text-muted-foreground"
-              >
-                <X aria-hidden="true" className="size-4" />
-              </Button>
-            )}
-          </div>
+          <SearchInput
+            id="billing-email-filter"
+            value={emailFilter || matchedPatientEmail}
+            onValueChange={(value) => {
+              setPatientIdFilter("");
+              setBillingPage(1);
+              setEmailFilter(value);
+            }}
+            onClear={() => {
+              setPatientIdFilter("");
+              setBillingPage(1);
+              setEmailFilter("");
+            }}
+            clearLabel={copy.clearFilterBtn}
+            placeholder={copy.filterEmailPlaceholder}
+          />
         </div>
       </div>
 
@@ -364,7 +343,7 @@ function ReceptionistBillingContent() {
                       <div className="flex flex-wrap items-center gap-2">
                         <CardTitle className="text-base font-bold sm:text-lg">
                           {interpolate(copy.invoiceNumber, {
-                            id: inv.id.replace("inv-", "").slice(-6).toUpperCase(),
+                            id: formatInvoiceShortId(inv.id, 6),
                           })}
                         </CardTitle>
                         {isPaid ? (
@@ -374,8 +353,7 @@ function ReceptionistBillingContent() {
                           </Badge>
                         ) : isBalanceDue ? (
                           <Badge variant="destructive" className="text-xs font-semibold">
-                            {copy.statusBalanceDue} ({inv.balanceEgp.toLocaleString()}{" "}
-                            {copy.currencyEgp})
+                            {copy.statusBalanceDue} ({formatEgp(inv.balanceEgp, locale, copy.currencyEgp)})
                           </Badge>
                         ) : (
                           <Badge variant="secondary" className="text-xs font-semibold">
@@ -398,11 +376,7 @@ function ReceptionistBillingContent() {
                         <span>·</span>
                         <span>
                           {interpolate(copy.issuedOn, {
-                            date: formatDate(inv.issuedDate, {
-                              month: "short",
-                              day: "numeric",
-                              year: "numeric",
-                            }),
+                            date: formatShortDate(inv.issuedDate, locale),
                           })}
                         </span>
                         <span>·</span>
@@ -426,22 +400,14 @@ function ReceptionistBillingContent() {
                           {inv.paidAt && (
                             <span>
                               {interpolate(copy.paidAtLabel, {
-                                date: formatDate(inv.paidAt.slice(0, 10), {
-                                  month: "short",
-                                  day: "numeric",
-                                  year: "numeric",
-                                }),
+                                date: formatShortDate(inv.paidAt.slice(0, 10), locale),
                               })}
                             </span>
                           )}
                           {inv.voidedAt && (
                             <span>
                               {interpolate(copy.voidedAtLabel, {
-                                date: formatDate(inv.voidedAt.slice(0, 10), {
-                                  month: "short",
-                                  day: "numeric",
-                                  year: "numeric",
-                                }),
+                                date: formatShortDate(inv.voidedAt.slice(0, 10), locale),
                               })}
                             </span>
                           )}
@@ -490,71 +456,30 @@ function ReceptionistBillingContent() {
                 </CardHeader>
 
                 <CardContent className="space-y-3 pt-4">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>{copy.colProcedure}</TableHead>
-                        <TableHead className="w-[110px]">{copy.colTooth}</TableHead>
-                        <TableHead className="w-[140px] text-end">{copy.colFee}</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {inv.items.map((item) => (
-                        <TableRow key={item.id}>
-                          <TableCell className="font-medium text-foreground">
-                            {item.procedure}
-                          </TableCell>
-                          <TableCell className="text-muted-foreground">
-                            {item.tooth || copy.generalToothLabel}
-                          </TableCell>
-                          <TableCell className="text-end font-semibold tabular-nums text-foreground">
-                            {item.feeEgp.toLocaleString()} {copy.currencyEgp}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                    <TableFooter>
-                      <TableRow>
-                        <TableCell colSpan={2} className="font-semibold text-foreground">
-                          {copy.totalLabel}
-                        </TableCell>
-                        <TableCell className="text-end font-bold tabular-nums text-foreground">
-                          {inv.totalFeeEgp.toLocaleString()} {copy.currencyEgp}
-                        </TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell colSpan={2} className="text-muted-foreground">
-                          {copy.paidLabel}
-                        </TableCell>
-                        <TableCell className="text-end font-medium tabular-nums text-brand-primary">
-                          {inv.paidAmountEgp.toLocaleString()} {copy.currencyEgp}
-                        </TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell colSpan={2} className="font-bold text-foreground">
-                          {copy.balanceDueLabel}
-                        </TableCell>
-                        <TableCell
-                          className={`text-end font-bold tabular-nums ${
-                            inv.balanceEgp > 0 ? "text-destructive" : "text-foreground"
-                          }`}
-                        >
-                          {inv.balanceEgp.toLocaleString()} {copy.currencyEgp}
-                        </TableCell>
-                      </TableRow>
-                    </TableFooter>
-                  </Table>
+                  <InvoiceLineItemsTable
+                    items={inv.items}
+                    totalFeeEgp={inv.totalFeeEgp}
+                    paidAmountEgp={inv.paidAmountEgp}
+                    balanceEgp={inv.balanceEgp}
+                    formatAmount={formatAmount}
+                    labels={{
+                      procedure: copy.colProcedure,
+                      tooth: copy.colTooth,
+                      fee: copy.colFee,
+                      generalTooth: copy.generalToothLabel,
+                      total: copy.totalLabel,
+                      paid: copy.paidLabel,
+                      balanceDue: copy.balanceDueLabel,
+                      currency: copy.currencyEgp,
+                    }}
+                  />
 
                   {inv.nextInstallmentDate && inv.balanceEgp > 0 && (
                     <p className="flex items-center gap-1.5 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
                       <Calendar aria-hidden="true" className="size-3.5 text-brand-primary" />
                       <span>
                         {interpolate(copy.nextInstallmentLabel, {
-                          date: formatDate(inv.nextInstallmentDate, {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                          }),
+                          date: formatShortDate(inv.nextInstallmentDate, locale),
                         })}
                       </span>
                     </p>

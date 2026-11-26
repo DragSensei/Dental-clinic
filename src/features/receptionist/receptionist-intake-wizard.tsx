@@ -7,16 +7,19 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
-  FileText,
   FolderOpen,
   HeartPulse,
   Info,
-  Pill,
   Save,
   Shield,
   ShieldAlert,
   Sparkles,
 } from "lucide-react";
+import {
+  IntakeInsuranceFields,
+  IntakeMedicalFields,
+  toggleNoChangesVerified,
+} from "@/components/shared/intake-form-fields";
 import { PatientFilesManager } from "@/components/shared/patient-files-manager";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -29,22 +32,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import type { PatientIntakeForm } from "@/data/mock/catalog";
 import { errorKeyFrom } from "@/i18n/errors";
-import { interpolate } from "@/i18n/format";
+import { formatShortDate as formatLocaleShortDate, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
-import {
-  ALLERGIES_LIST,
-  MEDICAL_CONDITIONS,
-  NO_KNOWN_ALLERGIES,
-  NONE_REPORTED,
-} from "@/lib/intake-constants";
+import { NO_KNOWN_ALLERGIES, NONE_REPORTED } from "@/lib/intake-constants";
 import { cn } from "@/lib/utils";
 import { saveReceptionistIntake } from "./receptionist-shared";
 
@@ -69,7 +62,7 @@ export function ReceptionistIntakeWizard({
   insuranceSectionEnabled = true,
   onSaved,
 }: ReceptionistIntakeWizardProps) {
-  const { formatDate, t } = useI18n();
+  const { locale, t } = useI18n();
   const copy = t.receptionist;
   const intakeCopy = t.patient.intake;
 
@@ -150,22 +143,15 @@ export function ReceptionistIntakeWizard({
   };
 
   const handleNoChangesToggle = (checked: boolean) => {
-    setNoChangesVerified(checked);
-    if (checked) {
-      if (selectedConditions.length === 0) {
-        setSelectedConditions([NONE_REPORTED]);
-      }
-      if (selectedAllergies.length === 0) {
-        setSelectedAllergies([NO_KNOWN_ALLERGIES]);
-      }
-      if (!medications.trim()) {
-        setMedications(NONE_REPORTED);
-      }
-    } else {
-      setSelectedConditions((prev) => prev.filter((c) => c !== NONE_REPORTED));
-      setSelectedAllergies((prev) => prev.filter((a) => a !== NO_KNOWN_ALLERGIES));
-      setMedications((prev) => (prev === NONE_REPORTED ? "" : prev));
-    }
+    const next = toggleNoChangesVerified(checked, {
+      conditions: selectedConditions,
+      allergies: selectedAllergies,
+      medications,
+    });
+    setNoChangesVerified(next.noChangesVerified);
+    setSelectedConditions(next.conditions);
+    setSelectedAllergies(next.allergies);
+    setMedications(next.medications);
     setSaveNotice(null);
   };
 
@@ -209,10 +195,6 @@ export function ReceptionistIntakeWizard({
     }
   };
 
-  const hasMedicalAlert =
-    selectedAllergies.filter((a) => a !== NO_KNOWN_ALLERGIES).length > 0 ||
-    selectedConditions.filter((c) => c !== NONE_REPORTED).length > 0;
-
   const progressPercent = useMemo(() => {
     let score = 0;
     if (showInsurance) {
@@ -252,11 +234,7 @@ export function ReceptionistIntakeWizard({
 
   const formatShortDate = (iso?: string) => {
     if (!iso) return copy.medicalHistoryNeverUpdated;
-    return formatDate(iso.slice(0, 10), {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
+    return formatLocaleShortDate(iso.slice(0, 10), locale);
   };
 
   const statusBadge = savedForm?.receptionConfirmed ? (
@@ -488,68 +466,34 @@ export function ReceptionistIntakeWizard({
                       </div>
                     </CardHeader>
                     <CardContent className="space-y-5">
-                      <div className="flex items-start justify-between gap-4 rounded-xl bg-muted/40 p-3.5 sm:p-4">
-                        <div className="space-y-1">
-                          <Label
-                            htmlFor="receptionist-insurance-toggle"
-                            className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium leading-none"
-                          >
-                            {copy.hasInsuranceToggle}
-                          </Label>
-                          <p className="text-xs text-muted-foreground">{copy.hasInsuranceHint}</p>
-                        </div>
-                        <Switch
-                          id="receptionist-insurance-toggle"
-                          checked={insuranceEnabled}
-                          disabled={!hasAccount}
-                          onCheckedChange={(checked) => {
-                            setInsuranceEnabled(checked);
-                            setSaveNotice(null);
-                          }}
-                          aria-label={copy.hasInsuranceToggle}
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div className="space-y-2">
-                          <Label
-                            htmlFor="receptionist-insurance-provider"
-                            className="text-xs font-medium sm:text-sm"
-                          >
-                            {copy.insuranceProviderLabel}
-                          </Label>
-                          <Input
-                            id="receptionist-insurance-provider"
-                            value={insuranceProvider}
-                            disabled={!hasAccount || !insuranceEnabled}
-                            onChange={(e) => {
-                              setInsuranceProvider(e.target.value);
-                              setSaveNotice(null);
-                            }}
-                            placeholder={intakeCopy.providerPlaceholder}
-                            className="min-h-11 bg-background"
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label
-                            htmlFor="receptionist-insurance-member-id"
-                            className="text-xs font-medium sm:text-sm"
-                          >
-                            {copy.insuranceMemberIdLabel}
-                          </Label>
-                          <Input
-                            id="receptionist-insurance-member-id"
-                            value={insuranceMemberId}
-                            disabled={!hasAccount || !insuranceEnabled}
-                            onChange={(e) => {
-                              setInsuranceMemberId(e.target.value);
-                              setSaveNotice(null);
-                            }}
-                            placeholder={intakeCopy.memberIdPlaceholder}
-                            className="min-h-11 bg-background"
-                          />
-                        </div>
-                      </div>
+                      <IntakeInsuranceFields
+                        idPrefix="receptionist"
+                        enabled={insuranceEnabled}
+                        onEnabledChange={(checked) => {
+                          setInsuranceEnabled(checked);
+                          setSaveNotice(null);
+                        }}
+                        provider={insuranceProvider}
+                        onProviderChange={(value) => {
+                          setInsuranceProvider(value);
+                          setSaveNotice(null);
+                        }}
+                        memberId={insuranceMemberId}
+                        onMemberIdChange={(value) => {
+                          setInsuranceMemberId(value);
+                          setSaveNotice(null);
+                        }}
+                        disabled={!hasAccount}
+                        alwaysShowInputs
+                        labels={{
+                          hasInsuranceLabel: copy.hasInsuranceToggle,
+                          hasInsuranceHint: copy.hasInsuranceHint,
+                          providerLabel: copy.insuranceProviderLabel,
+                          providerPlaceholder: intakeCopy.providerPlaceholder,
+                          memberIdLabel: copy.insuranceMemberIdLabel,
+                          memberIdPlaceholder: intakeCopy.memberIdPlaceholder,
+                        }}
+                      />
                     </CardContent>
                     <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                       {actionButtons}
@@ -597,189 +541,45 @@ export function ReceptionistIntakeWizard({
                       </div>
                     </CardHeader>
                     <CardContent className="space-y-6">
-                      {/* No-changes shortcut */}
-                      <div className="flex items-start justify-between gap-4 rounded-xl bg-muted/40 p-3.5 sm:p-4">
-                        <div className="space-y-1">
-                          <Label
-                            htmlFor="receptionist-no-changes-toggle"
-                            className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium leading-none"
-                          >
-                            {intakeCopy.noChanges}
-                          </Label>
-                          <p className="text-xs text-muted-foreground">{intakeCopy.noChangesHint}</p>
-                        </div>
-                        <Switch
-                          id="receptionist-no-changes-toggle"
-                          checked={noChangesVerified}
-                          disabled={!hasAccount}
-                          onCheckedChange={handleNoChangesToggle}
-                          aria-label={intakeCopy.noChanges}
-                        />
-                      </div>
-
-                      {/* Medical Alert Live Banner */}
-                      {hasMedicalAlert && (
-                        <Alert className="border-border bg-destructive/10 text-foreground shadow-xs">
-                          <ShieldAlert aria-hidden="true" className="size-5 text-destructive" />
-                          <AlertTitle className="font-semibold text-destructive">
-                            {intakeCopy.medicalAlertTitle}
-                          </AlertTitle>
-                          <AlertDescription className="text-xs text-muted-foreground sm:text-sm">
-                            {intakeCopy.medicalAlertPrefix}{" "}
-                            <strong className="text-foreground">
-                              {[
-                                ...selectedAllergies
-                                  .filter((a) => a !== NO_KNOWN_ALLERGIES)
-                                  .map(translateAllergy),
-                                ...selectedConditions
-                                  .filter((c) => c !== NONE_REPORTED)
-                                  .map(translateCondition),
-                              ].join(", ")}
-                            </strong>
-                            .
-                          </AlertDescription>
-                        </Alert>
-                      )}
-
-                      {/* Medical Conditions */}
-                      <div className="space-y-3">
-                        <span
-                          id="receptionist-conditions-label"
-                          className="block text-xs font-medium text-foreground sm:text-sm"
-                        >
-                          {intakeCopy.medicalConditions}
-                        </span>
-                        <div
-                          role="group"
-                          aria-labelledby="receptionist-conditions-label"
-                          className="flex flex-wrap gap-2"
-                        >
-                          {MEDICAL_CONDITIONS.map((cond) => {
-                            const isSelected = selectedConditions.includes(cond);
-                            return (
-                              <Button
-                                key={cond}
-                                type="button"
-                                variant={isSelected ? "default" : "outline"}
-                                disabled={!hasAccount}
-                                onClick={() => handleToggleCondition(cond)}
-                                aria-pressed={isSelected}
-                                className="min-h-11 min-w-11 gap-1.5 rounded-lg px-3 py-2 text-xs font-medium sm:text-sm"
-                              >
-                                {isSelected ? (
-                                  <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
-                                ) : (
-                                  <div className="size-4 shrink-0 rounded-full border border-current opacity-40" />
-                                )}
-                                <span>{translateCondition(cond)}</span>
-                              </Button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <Separator />
-
-                      {/* Allergies */}
-                      <div className="space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span
-                            id="receptionist-allergies-label"
-                            className="block text-xs font-medium text-foreground sm:text-sm"
-                          >
-                            {intakeCopy.allergies} {intakeCopy.allergiesAlertNote}
-                          </span>
-                          <Badge variant="outline" className="text-xs text-destructive">
-                            {intakeCopy.highPriorityBadge}
-                          </Badge>
-                        </div>
-                        <div
-                          role="group"
-                          aria-labelledby="receptionist-allergies-label"
-                          className="flex flex-wrap gap-2"
-                        >
-                          {ALLERGIES_LIST.map((allergy) => {
-                            const isSelected = selectedAllergies.includes(allergy);
-                            return (
-                              <Button
-                                key={allergy}
-                                type="button"
-                                variant={isSelected ? "default" : "outline"}
-                                disabled={!hasAccount}
-                                onClick={() => handleToggleAllergy(allergy)}
-                                aria-pressed={isSelected}
-                                className={cn(
-                                  "min-h-11 min-w-11 gap-1.5 rounded-lg px-3 py-2 text-xs font-medium sm:text-sm",
-                                  isSelected &&
-                                    "border-destructive bg-destructive/15 text-destructive hover:bg-destructive/25"
-                                )}
-                              >
-                                {isSelected ? (
-                                  <ShieldAlert aria-hidden="true" className="size-4 shrink-0" />
-                                ) : (
-                                  <div className="size-4 shrink-0 rounded-full border border-current opacity-40" />
-                                )}
-                                <span>{translateAllergy(allergy)}</span>
-                              </Button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <Separator />
-
-                      {/* Medications */}
-                      <div className="space-y-2">
-                        <div className="flex items-center gap-1.5">
-                          <Pill aria-hidden="true" className="size-4 text-brand-primary" />
-                          <Label
-                            htmlFor="receptionist-medications-input"
-                            className="text-xs font-medium sm:text-sm"
-                          >
-                            {intakeCopy.medications}
-                          </Label>
-                        </div>
-                        <Textarea
-                          id="receptionist-medications-input"
-                          value={medications}
-                          disabled={!hasAccount}
-                          onChange={(e) => {
-                            setMedications(e.target.value);
-                            setSaveNotice(null);
-                          }}
-                          placeholder={intakeCopy.medicationsPlaceholder}
-                          rows={3}
-                          className="resize-none bg-background text-xs sm:text-sm"
-                        />
-                      </div>
-
-                      {/* Receptionist Notes */}
-                      <div className="space-y-2">
-                        <div className="flex items-center gap-1.5">
-                          <FileText aria-hidden="true" className="size-4 text-brand-primary" />
-                          <Label
-                            htmlFor="receptionist-notes-input"
-                            className="text-xs font-medium sm:text-sm"
-                          >
-                            {copy.receptionistNotesLabel}
-                          </Label>
-                        </div>
-                        <Textarea
-                          id="receptionist-notes-input"
-                          value={receptionistNotes}
-                          disabled={!hasAccount}
-                          onChange={(e) => {
-                            setReceptionistNotes(e.target.value);
-                            setSaveNotice(null);
-                          }}
-                          placeholder={copy.receptionistNotesPlaceholder}
-                          rows={3}
-                          className="resize-none bg-background text-xs sm:text-sm"
-                        />
-                        <p className="text-xs text-muted-foreground">
-                          {copy.receptionistNotesPatientVisibleHint}
-                        </p>
-                      </div>
+                      <IntakeMedicalFields
+                        idPrefix="receptionist"
+                        noChangesVerified={noChangesVerified}
+                        onNoChangesChange={handleNoChangesToggle}
+                        conditions={selectedConditions}
+                        onToggleCondition={handleToggleCondition}
+                        allergies={selectedAllergies}
+                        onToggleAllergy={handleToggleAllergy}
+                        medications={medications}
+                        onMedicationsChange={(value) => {
+                          setMedications(value);
+                          setSaveNotice(null);
+                        }}
+                        notes={receptionistNotes}
+                        onNotesChange={(value) => {
+                          setReceptionistNotes(value);
+                          setSaveNotice(null);
+                        }}
+                        translateCondition={translateCondition}
+                        translateAllergy={translateAllergy}
+                        disabled={!hasAccount}
+                        labels={{
+                          noChanges: intakeCopy.noChanges,
+                          noChangesHint: intakeCopy.noChangesHint,
+                          medicalAlertTitle: intakeCopy.medicalAlertTitle,
+                          medicalAlertPrefix: intakeCopy.medicalAlertPrefix,
+                          medicalConditions: intakeCopy.medicalConditions,
+                          allergies: intakeCopy.allergies,
+                          allergiesAlertNote: intakeCopy.allergiesAlertNote,
+                          highPriorityBadge: intakeCopy.highPriorityBadge,
+                          medications: intakeCopy.medications,
+                          medicationsPlaceholder: intakeCopy.medicationsPlaceholder,
+                          noneReportedLabel: intakeCopy.noneReportedLabel,
+                          noKnownAllergiesLabel: intakeCopy.noKnownAllergiesLabel,
+                          notesLabel: copy.receptionistNotesLabel,
+                          notesPlaceholder: copy.receptionistNotesPlaceholder,
+                          notesHint: copy.receptionistNotesPatientVisibleHint,
+                        }}
+                      />
                     </CardContent>
                     <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                       <div className="flex flex-wrap items-center gap-2">

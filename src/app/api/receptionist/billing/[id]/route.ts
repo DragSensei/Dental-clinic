@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/authz";
 import { getReceptionistInvoiceById, updateReceptionistInvoice } from "@/lib/clinic-db";
 import { toAppointmentDTO, toInvoiceDTO } from "@/lib/clinic-mappers";
-import { patchInvoiceSchema } from "@/lib/clinic-schemas";
+import { idParamSchema, patchInvoiceSchema } from "@/lib/clinic-schemas";
 import { readJsonBody, toErrorResponse } from "@/lib/http";
 
 export async function GET(
@@ -12,7 +12,7 @@ export async function GET(
   try {
     // Require receptionist or admin role before reading request body.
     await requireRole(request, ["receptionist", "admin"]);
-    const { id } = await context.params;
+    const id = idParamSchema.parse((await context.params).id);
     const data = await getReceptionistInvoiceById(id);
 
     return NextResponse.json({
@@ -33,7 +33,7 @@ export async function PATCH(
   try {
     // Require receptionist or admin role before reading request body.
     await requireRole(request, ["receptionist", "admin"]);
-    const { id } = await context.params;
+    const id = idParamSchema.parse((await context.params).id);
     const body = await readJsonBody(request);
     const parsed = patchInvoiceSchema.parse(body);
 

@@ -7,8 +7,8 @@ import {
   type AppointmentStatus,
 } from "@/lib/appointment-transitions";
 import { ClinicError, ClinicForbiddenError } from "@/lib/clinic-errors";
-import { minutes } from "@/server/clinic-db/shared";
-import { getAvailableSlots } from "@/server/clinic-db/availability";
+import { APPOINTMENT_WITH_RELATIONS_INCLUDE, buildDateFilter } from "@/server/clinic-db/shared";
+import { computeAvailableSlotsForDate, getAvailableSlots } from "@/server/clinic-db/availability";
 import { getClinicSettings } from "@/server/clinic-db/catalog";
 
 // 4. Appointment Booking, Cancellation, Rescheduling & Lifecycle Transitions
@@ -33,7 +33,7 @@ export async function bookAppointment(
     throw new ClinicError("invalid_contact");
   }
 
-  // 1. Server-side slot validation
+  // 1. Server-side slot pre-check
   const available = await getAvailableSlots(
     input.serviceId,
     input.doctorId,
@@ -45,35 +45,42 @@ export async function bookAppointment(
     throw new ClinicError("slot_unavailable");
   }
 
-  // 2. Concurrency: per-doctor-per-day advisory lock inside transaction
+  // 2. Concurrency: per-doctor-per-day advisory lock inside transaction with full eligibility re-verification
   return await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.doctorId} || ':' || ${input.date}))`;
 
-    const service = await tx.service.findUnique({
-      where: { id: input.serviceId },
-    });
+    const [doctor, service, clinicHours, active] = await Promise.all([
+      tx.doctor.findUnique({
+        where: { id: input.doctorId },
+        include: { services: true, workingHours: true },
+      }),
+      tx.service.findUnique({
+        where: { id: input.serviceId },
+      }),
+      tx.clinicWorkingHours.findMany({ take: 7 }),
+      tx.appointment.findMany({
+        where: {
+          doctorId: input.doctorId,
+          date: input.date,
+          status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
+        },
+        take: 100,
+      }),
+    ]);
+
     if (!service) {
       throw new ClinicError("service_clinician_mismatch");
     }
 
-    // Re-run the overlap query with tx
-    const active = await tx.appointment.findMany({
-      where: {
-        doctorId: input.doctorId,
-        date: input.date,
-        status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
-      },
-      take: 100,
+    const lockedAvailable = computeAvailableSlotsForDate({
+      service,
+      doctor,
+      clinicHours,
+      activeAppointments: active,
+      date: input.date,
+      options: { maxDaysAhead: options?.maxDaysAhead },
     });
-
-    const start = minutes(input.time);
-    const end = start + service.durationMinutes;
-    const hasConflict = active.some((item) => {
-      const otherStart = minutes(item.time);
-      const otherEnd = otherStart + (item.durationMinutes || 45);
-      return start < otherEnd && otherStart < end;
-    });
-    if (hasConflict) {
+    if (!lockedAvailable.includes(input.time)) {
       throw new ClinicError("slot_unavailable");
     }
 
@@ -91,7 +98,7 @@ export async function bookAppointment(
         reasonCategory: input.reasonCategory,
         status: "confirmed",
       },
-      include: { service: true, doctor: true },
+      include: APPOINTMENT_WITH_RELATIONS_INCLUDE,
     });
   });
 }
@@ -110,102 +117,117 @@ export function canCancelAppointment(dateStr: string, timeStr: string): { allowe
 
 export async function cancelAppointment(
   id: string,
-  actor: boolean | Role = false,
-  ownerEmail?: string
+  actor: Role | boolean = false,
+  ownerEmail?: string,
+  doctorId?: string
 ) {
   const role: Role = actor === true ? "admin" : actor === false ? "patient" : actor;
   const staff = role !== "patient";
 
-  const appointment = await prisma.appointment.findUnique({ where: { id } });
-  if (!appointment) throw new ClinicError("appointment_not_found");
-  if (!staff && ownerEmail && appointment.email.toLowerCase() !== ownerEmail.toLowerCase()) {
-    throw new ClinicError("appointment_not_found");
-  }
+  return await prisma.$transaction(async (tx) => {
+    const appointment = await tx.appointment.findUnique({ where: { id } });
+    if (!appointment) throw new ClinicError("appointment_not_found");
 
-  if (staff) {
-    const transition = resolveAppointmentTransition({
-      role,
-      currentStatus: appointment.status,
-      nextStatus: "cancelled",
-    });
-    const updated = await prisma.appointment.updateMany({
-      where: { id, status: appointment.status },
-      data: { status: transition.status },
+    if (role === "doctor") {
+      if (!doctorId || appointment.doctorId !== doctorId) {
+        throw new ClinicForbiddenError("forbidden");
+      }
+    }
+
+    if (!staff && ownerEmail && appointment.email.toLowerCase() !== ownerEmail.toLowerCase()) {
+      throw new ClinicError("appointment_not_found");
+    }
+
+    if (staff) {
+      const transition = resolveAppointmentTransition({
+        role,
+        currentStatus: appointment.status,
+        nextStatus: "cancelled",
+      });
+      const updated = await tx.appointment.updateMany({
+        where: { id, status: appointment.status },
+        data: { status: transition.status },
+      });
+      if (updated.count === 0) {
+        throw new ClinicError("invalid_transition");
+      }
+      return (await tx.appointment.findUnique({
+        where: { id },
+        include: APPOINTMENT_WITH_RELATIONS_INCLUDE,
+      }))!;
+    }
+
+    if (appointment.status !== "confirmed") {
+      throw new ClinicError("invalid_transition");
+    }
+
+    const remaining = hoursUntil(appointment.date, appointment.time);
+    if (remaining <= 0) {
+      throw new ClinicError("invalid_transition");
+    }
+
+    if (remaining < CANCEL_WINDOW_HOURS) {
+      throw new ClinicError("cancellation_window");
+    }
+
+    const updated = await tx.appointment.updateMany({
+      where: { id, status: "confirmed" },
+      data: { status: "cancelled" },
     });
     if (updated.count === 0) {
       throw new ClinicError("invalid_transition");
     }
-    return (await prisma.appointment.findUnique({
+    return (await tx.appointment.findUnique({
       where: { id },
-      include: { service: true, doctor: true },
+      include: APPOINTMENT_WITH_RELATIONS_INCLUDE,
     }))!;
-  }
-
-  if (appointment.status !== "confirmed") {
-    throw new ClinicError("invalid_transition");
-  }
-
-  const remaining = hoursUntil(appointment.date, appointment.time);
-  if (remaining <= 0) {
-    throw new ClinicError("invalid_transition");
-  }
-
-  if (remaining < CANCEL_WINDOW_HOURS) {
-    throw new ClinicError("cancellation_window");
-  }
-
-  const updated = await prisma.appointment.updateMany({
-    where: { id, status: "confirmed" },
-    data: { status: "cancelled" },
   });
-  if (updated.count === 0) {
-    throw new ClinicError("invalid_transition");
-  }
-  return (await prisma.appointment.findUnique({
-    where: { id },
-    include: { service: true, doctor: true },
-  }))!;
 }
 
 export async function rescheduleAppointment(
   id: string,
   date: string,
   time: string,
-  isStaff: boolean = false,
+  actorOrIsStaff: Role | boolean = false,
   ownerEmail?: string
 ) {
-  const appointment = await prisma.appointment.findUnique({
-    where: { id },
-  });
-  if (!appointment) throw new ClinicError("appointment_not_found");
-  if (!isStaff && ownerEmail && appointment.email.toLowerCase() !== ownerEmail.toLowerCase()) {
-    throw new ClinicError("appointment_not_found");
-  }
+  const role: Role =
+    actorOrIsStaff === true
+      ? "admin"
+      : actorOrIsStaff === false
+      ? "patient"
+      : actorOrIsStaff;
 
-  if (appointment.status !== "confirmed") {
-    throw new ClinicError("invalid_transition");
+  if (role === "doctor") {
+    throw new ClinicForbiddenError("forbidden");
   }
-
-  if (!isStaff) {
-    const remainingOld = hoursUntil(appointment.date, appointment.time);
-    if (remainingOld <= 0) {
-      throw new ClinicError("invalid_transition");
-    }
-    if (remainingOld < CANCEL_WINDOW_HOURS) {
-      throw new ClinicError("cancellation_window");
-    }
-  }
-
-  // Target slot availability check
-  const available = await getAvailableSlots(appointment.serviceId, appointment.doctorId, date, id);
-  if (!available.includes(time)) {
-    throw new ClinicError("slot_unavailable");
-  }
+  const staff = role !== "patient";
 
   return await prisma.$transaction(async (tx) => {
+    const initial = await tx.appointment.findUnique({ where: { id } });
+    if (!initial) throw new ClinicError("appointment_not_found");
+
+    if (!staff && ownerEmail && initial.email.toLowerCase() !== ownerEmail.toLowerCase()) {
+      throw new ClinicError("appointment_not_found");
+    }
+
+    if (initial.status !== "confirmed") {
+      throw new ClinicError("invalid_transition");
+    }
+
+    if (!staff) {
+      const remainingOld = hoursUntil(initial.date, initial.time);
+      if (remainingOld <= 0) {
+        throw new ClinicError("invalid_transition");
+      }
+      if (remainingOld < CANCEL_WINDOW_HOURS) {
+        throw new ClinicError("cancellation_window");
+      }
+    }
+
     // Acquire locks in sorted order to avoid deadlock
     const lockKeys = Array.from(
-      new Set([`${appointment.doctorId}:${appointment.date}`, `${appointment.doctorId}:${date}`])
+      new Set([`${initial.doctorId}:${initial.date}`, `${initial.doctorId}:${date}`])
     ).sort();
 
     for (const key of lockKeys) {
@@ -213,76 +235,105 @@ export async function rescheduleAppointment(
     }
 
     const current = await tx.appointment.findUnique({ where: { id } });
-    if (!current || current.status !== "confirmed") {
+    if (!current) {
+      throw new ClinicError("appointment_not_found");
+    }
+    if (!staff && ownerEmail && current.email.toLowerCase() !== ownerEmail.toLowerCase()) {
+      throw new ClinicError("appointment_not_found");
+    }
+    if (current.status !== "confirmed" || current.date !== initial.date) {
       throw new ClinicError("invalid_transition");
     }
 
-    const service = await tx.service.findUnique({ where: { id: current.serviceId } });
-    const duration = current.durationMinutes || service?.durationMinutes || 45;
+    const [doctor, service, clinicHours, active] = await Promise.all([
+      tx.doctor.findUnique({
+        where: { id: current.doctorId },
+        include: { services: true, workingHours: true },
+      }),
+      tx.service.findUnique({ where: { id: current.serviceId } }),
+      tx.clinicWorkingHours.findMany({ take: 7 }),
+      tx.appointment.findMany({
+        where: {
+          doctorId: current.doctorId,
+          date,
+          status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
+          id: { not: id },
+        },
+        take: 100,
+      }),
+    ]);
 
-    const active = await tx.appointment.findMany({
-      where: {
-        doctorId: current.doctorId,
-        date,
-        status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
-        id: { not: id },
-      },
-      take: 100,
+    const durationOverride = current.durationMinutes || service?.durationMinutes || 45;
+    const lockedAvailable = computeAvailableSlotsForDate({
+      service,
+      doctor,
+      clinicHours,
+      activeAppointments: active,
+      date,
+      options: { durationMinutesOverride: durationOverride },
     });
-
-    const start = minutes(time);
-    const end = start + duration;
-    const hasConflict = active.some((item) => {
-      const otherStart = minutes(item.time);
-      const otherEnd = otherStart + (item.durationMinutes || 45);
-      return start < otherEnd && otherStart < end;
-    });
-    if (hasConflict) {
+    if (!lockedAvailable.includes(time)) {
       throw new ClinicError("slot_unavailable");
     }
 
-    return await tx.appointment.update({
-      where: { id },
+    const updated = await tx.appointment.updateMany({
+      where: { id, status: "confirmed", date: initial.date },
       data: { date, time },
-      include: { service: true, doctor: true },
     });
+    if (updated.count === 0) {
+      throw new ClinicError("invalid_transition");
+    }
+
+    return (await tx.appointment.findUnique({
+      where: { id },
+      include: APPOINTMENT_WITH_RELATIONS_INCLUDE,
+    }))!;
   });
 }
 
 export async function confirmAppointmentAttendance(
   id: string,
-  caller?: { email: string; isStaff: boolean }
+  caller?: { email: string; isStaff: boolean; role?: Role }
 ) {
-  const appointment = await prisma.appointment.findUnique({ where: { id } });
-  if (!appointment) throw new ClinicError("appointment_not_found");
-  if (caller && !caller.isStaff && appointment.email.toLowerCase() !== caller.email.toLowerCase()) {
-    throw new ClinicError("appointment_not_found");
+  if (caller?.role === "doctor") {
+    throw new ClinicForbiddenError("forbidden");
   }
 
-  if (appointment.status !== "confirmed") {
-    throw new ClinicError("invalid_transition");
-  }
-
-  const remaining = hoursUntil(appointment.date, appointment.time);
-  if (remaining <= 0) {
-    throw new ClinicError("invalid_transition");
-  }
-
-  if (appointment.attendanceConfirmed) {
-    throw new ClinicError("invalid_transition");
-  }
-
-  if (!caller?.isStaff) {
-    const { attendanceConfirmWindowHours } = await getClinicSettings();
-    if (remaining > attendanceConfirmWindowHours) {
-      throw new ClinicError("confirmation_window_closed");
+  return await prisma.$transaction(async (tx) => {
+    const appointment = await tx.appointment.findUnique({ where: { id } });
+    if (!appointment) throw new ClinicError("appointment_not_found");
+    if (caller && !caller.isStaff && appointment.email.toLowerCase() !== caller.email.toLowerCase()) {
+      throw new ClinicError("appointment_not_found");
     }
-  }
 
-  return await prisma.appointment.update({
-    where: { id },
-    data: { attendanceConfirmed: true, confirmedAt: new Date() },
-    include: { service: true, doctor: true },
+    if (appointment.status !== "confirmed" || appointment.attendanceConfirmed) {
+      throw new ClinicError("invalid_transition");
+    }
+
+    const remaining = hoursUntil(appointment.date, appointment.time);
+    if (remaining <= 0) {
+      throw new ClinicError("invalid_transition");
+    }
+
+    if (!caller?.isStaff) {
+      const { attendanceConfirmWindowHours } = await getClinicSettings();
+      if (remaining > attendanceConfirmWindowHours) {
+        throw new ClinicError("confirmation_window_closed");
+      }
+    }
+
+    const updated = await tx.appointment.updateMany({
+      where: { id, status: "confirmed", attendanceConfirmed: false },
+      data: { attendanceConfirmed: true, confirmedAt: new Date() },
+    });
+    if (updated.count === 0) {
+      throw new ClinicError("invalid_transition");
+    }
+
+    return (await tx.appointment.findUnique({
+      where: { id },
+      include: APPOINTMENT_WITH_RELATIONS_INCLUDE,
+    }))!;
   });
 }
 
@@ -294,30 +345,28 @@ export async function getAppointments(filter?: {
   toDate?: string;
   status?: string;
   take?: number;
+  cursor?: string;
 }) {
-  const dateFilter = filter?.date
-    ? filter.date
-    : filter?.fromDate || filter?.toDate
-    ? {
-        gte: filter?.fromDate,
-        lte: filter?.toDate,
-      }
-    : undefined;
-
+  const dateFilter = buildDateFilter(filter);
   const boundedTake = Math.min(Math.max(1, filter?.take ?? 200), 200);
+  const orderDirection = dateFilter ? "asc" : "desc";
 
-  const rows = await prisma.appointment.findMany({
+  return await prisma.appointment.findMany({
     where: {
       email: filter?.email ? filter.email.toLowerCase() : undefined,
       doctorId: filter?.doctorId,
       date: dateFilter,
       status: filter?.status,
     },
-    include: { service: true, doctor: true },
-    take: 200,
-    orderBy: [{ date: "asc" }, { time: "asc" }],
+    include: APPOINTMENT_WITH_RELATIONS_INCLUDE,
+    take: boundedTake,
+    ...(filter?.cursor ? { cursor: { id: filter.cursor }, skip: 1 } : {}),
+    orderBy: [
+      { date: orderDirection },
+      { time: orderDirection },
+      { id: orderDirection },
+    ],
   });
-  return boundedTake < 200 ? rows.slice(0, boundedTake) : rows;
 }
 
 export async function transitionAppointmentStatus({
@@ -376,7 +425,7 @@ export async function transitionAppointmentStatus({
 
     const fresh = await tx.appointment.findUnique({
       where: { id: appointmentId },
-      include: { service: true, doctor: true },
+      include: APPOINTMENT_WITH_RELATIONS_INCLUDE,
     });
     if (!fresh) {
       throw new ClinicError("appointment_not_found");

@@ -12,14 +12,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import type { Appointment, PatientInvoice } from "@/data/mock/catalog";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
-import { interpolate } from "@/i18n/format";
+import { formatEgp, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { filterClosedHistoryInvoices } from "@/lib/clinic-view-filters";
+import { formatInvoiceShortId } from "@/lib/utils";
 import { fetchReceptionistAppointments, fetchReceptionistBilling } from "./receptionist-shared";
 
 export function ReceptionistHistory() {
   const clinic = useClinic();
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const copy = t.receptionist;
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [closedInvoices, setClosedInvoices] = useState<PatientInvoice[]>([]);
@@ -77,7 +78,7 @@ export function ReceptionistHistory() {
         cellClassName: "font-semibold text-foreground",
         cell: (inv) =>
           interpolate(copy.invoiceNumber, {
-            id: inv.id.replace("inv-", "").slice(-6).toUpperCase(),
+            id: formatInvoiceShortId(inv.id, 6),
           }),
       },
       {
@@ -117,7 +118,7 @@ export function ReceptionistHistory() {
                   : "font-semibold text-muted-foreground line-through"
               }
             >
-              {total.toLocaleString()} {copy.currencyEgp}
+              {formatEgp(total, locale, copy.currencyEgp)}
             </span>
           );
         },
@@ -141,7 +142,7 @@ export function ReceptionistHistory() {
         ),
       },
     ],
-    [copy, patientNamesByEmail]
+    [copy, locale, patientNamesByEmail]
   );
 
   return (
@@ -213,7 +214,7 @@ export function ReceptionistHistory() {
                       <div className="min-w-0">
                         <h3 className="text-sm font-bold text-foreground">
                           {interpolate(copy.invoiceNumber, {
-                            id: inv.id.replace("inv-", "").slice(-6).toUpperCase(),
+                            id: formatInvoiceShortId(inv.id, 6),
                           })}
                         </h3>
                         <p className="mt-0.5 text-xs font-medium text-muted-foreground [overflow-wrap:anywhere]">
@@ -241,7 +242,7 @@ export function ReceptionistHistory() {
                             : "text-sm font-semibold tabular-nums text-muted-foreground line-through"
                         }
                       >
-                        {total.toLocaleString()} {copy.currencyEgp}
+                        {formatEgp(total, locale, copy.currencyEgp)}
                       </p>
                       <Link
                         href={`/receptionist/billing/${encodeURIComponent(inv.id)}`}

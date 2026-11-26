@@ -27,9 +27,10 @@ import type { Appointment, PatientIntakeForm, PatientInvoice } from "@/data/mock
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
-import { interpolate } from "@/i18n/format";
+import { formatCairoTimestamp, formatEgp, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { NO_KNOWN_ALLERGIES, NONE_REPORTED } from "@/lib/intake-constants";
+import { formatInvoiceShortId } from "@/lib/utils";
 import { DeskRescheduleDialog } from "./receptionist-booking-dialog";
 import { ReceptionistIntakeWizard } from "./receptionist-intake-wizard";
 import {
@@ -136,15 +137,7 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
 
   const formatTimestamp = (iso?: string) => {
     if (!iso) return copy.notRecordedYet;
-    const parsed = new Date(iso);
-    if (Number.isNaN(parsed.getTime())) return iso;
-    return parsed.toLocaleString(locale === "ar" ? "ar-EG" : "en-US", {
-      timeZone: "Africa/Cairo",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
+    return formatCairoTimestamp(iso, locale);
   };
 
   const handleTransition = async (
@@ -492,7 +485,7 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold text-foreground">
                           {interpolate(copy.invoiceNumber, {
-                            id: inv.id.replace("inv-", "").slice(-6).toUpperCase(),
+                            id: formatInvoiceShortId(inv.id, 6),
                           })}
                         </span>
                         <Badge
@@ -513,7 +506,7 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
                         </Badge>
                       </div>
                       <p className="text-xs tabular-nums text-muted-foreground">
-                        {total.toLocaleString()} {copy.currencyEgp}
+                        {formatEgp(total, locale, copy.currencyEgp)}
                         {inv.receiptNumber ? ` · ${inv.receiptNumber}` : ""}
                       </p>
                     </div>
