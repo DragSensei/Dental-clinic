@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { HttpError, requireRole } from "@/lib/authz";
 import { updateAccount } from "@/lib/clinic-db";
 import { toAccountDTO } from "@/lib/clinic-mappers";
-import { updateAccountSchema } from "@/lib/clinic-schemas";
+import { idParamSchema, updateAccountSchema } from "@/lib/clinic-schemas";
 import { readJsonBody, toErrorResponse } from "@/lib/http";
 
 export async function PATCH(
@@ -11,7 +11,8 @@ export async function PATCH(
 ) {
   try {
     const session = await requireRole(request, ["admin"]);
-    const { id } = await params;
+    const { id: rawId } = await params;
+    const id = idParamSchema.parse(rawId);
     const body = await readJsonBody(request);
     const parsed = updateAccountSchema.parse(body);
 

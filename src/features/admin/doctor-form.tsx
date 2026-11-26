@@ -11,9 +11,7 @@ import {
   CheckCircle2,
   Clock3,
   ExternalLink,
-  Search,
   Sparkles,
-  X,
 } from "lucide-react";
 import type { Doctor, Service } from "@/data/mock/catalog";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
@@ -29,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageTitle, Panel } from "@/features/admin/admin-ui";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { DoctorExpandableCard } from "@/components/shared/doctor-expandable-card";
+import { SearchInput } from "@/components/shared/search-input";
 import {
   DoctorProfileFields,
   type DoctorProfileFieldsValue,
@@ -298,32 +297,15 @@ export function DoctorForm({
               </div>
             </div>
 
-            <div className="relative mt-4">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                type="search"
-                value={serviceFilter}
-                onChange={(e) => setServiceFilter(e.target.value)}
-                placeholder={t.admin.doctors.filterServicesPlaceholder}
-                aria-label={t.admin.doctors.filterServicesPlaceholder}
-                className="ps-10 pe-11"
-              />
-              {serviceFilter && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Clear filter"
-                  onClick={() => setServiceFilter("")}
-                  className="absolute end-1 top-1/2 -translate-y-1/2 rounded-full text-muted-foreground hover:text-foreground"
-                >
-                  <X aria-hidden="true" className="size-4" />
-                </Button>
-              )}
-            </div>
+            <SearchInput
+              type="search"
+              value={serviceFilter}
+              onValueChange={setServiceFilter}
+              clearLabel={locale === "ar" ? "مسح التصفية" : "Clear filter"}
+              placeholder={t.admin.doctors.filterServicesPlaceholder}
+              aria-label={t.admin.doctors.filterServicesPlaceholder}
+              containerClassName="mt-4"
+            />
 
             <AnimatePresence mode="wait" initial={false}>
               <motion.div

@@ -3,17 +3,18 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MotionConfig, motion } from "motion/react";
-import { ArrowDown, ArrowRight, ArrowUp, Plus, Search, ShieldCheck, Stethoscope, User, UserCheck, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Plus, ShieldCheck, Stethoscope, User, UserCheck } from "lucide-react";
 import type { Account, AccountRole, AccountStatus } from "@/data/mock/catalog";
 import { useClinic } from "@/data/use-clinic";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
+import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { DataTable, type DataTableColumn, type DataTableSort } from "@/components/shared/data-table";
+import { SearchInput } from "@/components/shared/search-input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AppCombobox } from "@/components/ui/combobox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Empty, PageTitle, Panel } from "@/features/admin/admin-ui";
@@ -63,7 +64,7 @@ function StatusBadge({ status }: { status: AccountStatus }) {
 }
 
 export function Accounts({ initialRole = "all" }: { initialRole?: "all" | AccountRole }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const clinic = useClinic();
   const { accounts, doctors, appointments, hydrateAccounts } = clinic;
 
@@ -304,28 +305,13 @@ export function Accounts({ initialRole = "all" }: { initialRole?: "all" | Accoun
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_220px_200px] xl:gap-x-6">
           <div className="grid min-w-0 gap-1.5">
             <Label htmlFor="admin-accounts-search">{t.admin.accounts.search}</Label>
-            <div className="relative">
-              <Search aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                id="admin-accounts-search"
-                className="ps-10 pe-11"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t.admin.accounts.searchPlaceholder}
-              />
-              {query && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Clear search"
-                  onClick={() => setQuery("")}
-                  className="absolute end-1 top-1/2 -translate-y-1/2 rounded-full text-muted-foreground hover:text-foreground"
-                >
-                  <X aria-hidden="true" className="size-4" />
-                </Button>
-              )}
-            </div>
+            <SearchInput
+              id="admin-accounts-search"
+              value={query}
+              onValueChange={setQuery}
+              clearLabel={locale === "ar" ? "مسح البحث" : "Clear search"}
+              placeholder={t.admin.accounts.searchPlaceholder}
+            />
           </div>
 
           <AppCombobox
@@ -445,11 +431,12 @@ export function Accounts({ initialRole = "all" }: { initialRole?: "all" | Accoun
         {/* Accounts presentation */}
         <div className="mt-5">
           {medicalEditError && (
-            <Alert variant="destructive" className="mb-4 border-destructive/30 bg-destructive/10">
-              <AlertDescription className="text-sm font-medium text-destructive">
-                {medicalEditError}
-              </AlertDescription>
-            </Alert>
+            <AlertErrorWithEverything
+              description={medicalEditError}
+              onDismiss={() => setMedicalEditError(null)}
+              dismissLabel={locale === "ar" ? "إغلاق" : "Dismiss"}
+              className="mb-4"
+            />
           )}
           {medicalEditNotice && (
             <Alert role="status" aria-live="polite" className="mb-4 border-brand-border bg-brand-subtle">
