@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "astGrep": "0.51.0",
-  "rulesHash": "6e89a130640bb19d25c1d93e1ac5c9a6c56f2c49d14fe56eff7dc6cfc01facd2",
+  "rulesHash": "fe8dae94cb81ae09275b392f065e226f1cc536369089f6b8a03f2894bbcacfae",
   "entries": [
     {
       "ruleId": "01-no-default-palette",
@@ -82,90 +82,6 @@
     },
     {
       "ruleId": "01-no-default-palette",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "AgendaEventRow",
-      "token": "bg-sky-500/12",
-      "count": 1
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "AgendaEventRow",
-      "token": "border-sky-500/40",
-      "count": 1
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "AgendaEventRow",
-      "token": "dark:text-sky-200",
-      "count": 1
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "AgendaEventRow",
-      "token": "text-sky-900",
-      "count": 1
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "MonthOrAgendaEvent",
-      "token": "dark:text-sky-300",
-      "count": 1
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "MonthOrAgendaEvent",
-      "token": "text-sky-600",
-      "count": 1
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "TransposedScheduleGrid",
-      "token": "bg-sky-500/20",
-      "count": 1
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "TransposedScheduleGrid",
-      "token": "dark:text-emerald-200",
-      "count": 1
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "TransposedScheduleGrid",
-      "token": "dark:text-sky-200",
-      "count": 1
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "TransposedScheduleGrid",
-      "token": "text-emerald-800",
-      "count": 1
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "TransposedScheduleGrid",
-      "token": "text-sky-900",
-      "count": 1
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "TransposedScheduleGrid",
-      "token": "text-white",
-      "count": 1
-    },
-    {
-      "ruleId": "01-no-default-palette",
       "file": "src/components/shared/expandable-card.tsx",
       "symbol": "ExpandableCardDialog",
       "token": "bg-black/55",
@@ -176,13 +92,6 @@
       "file": "src/components/shared/expandable-card.tsx",
       "symbol": "ExpandableCardDialog",
       "token": "hover:text-white",
-      "count": 1
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/components/site-nav-interactive.tsx",
-      "symbol": "SiteNavInteractive",
-      "token": "bg-black/50",
       "count": 1
     },
     {
@@ -401,13 +310,6 @@
       "symbol": "AdminDemoGate",
       "token": "text-white/85",
       "count": 2
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/features/booking-flow/booking-flow.tsx",
-      "symbol": "Choice",
-      "token": "text-white",
-      "count": 1
     },
     {
       "ruleId": "01-no-default-palette",
@@ -677,41 +579,6 @@
     },
     {
       "ruleId": "01-no-default-palette",
-      "file": "src/features/patient/patient-appointments.tsx",
-      "symbol": "PatientAppointmentsContent",
-      "token": "bg-sky-500/12",
-      "count": 2
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/features/patient/patient-appointments.tsx",
-      "symbol": "PatientAppointmentsContent",
-      "token": "border-sky-500/40",
-      "count": 2
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/features/patient/patient-appointments.tsx",
-      "symbol": "PatientAppointmentsContent",
-      "token": "dark:text-sky-200",
-      "count": 2
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/features/patient/patient-appointments.tsx",
-      "symbol": "PatientAppointmentsContent",
-      "token": "text-sky-900",
-      "count": 2
-    },
-    {
-      "ruleId": "01-no-default-palette",
-      "file": "src/features/patient/patient-intake-forms.tsx",
-      "symbol": "PatientIntakeForms",
-      "token": "text-white",
-      "count": 1
-    },
-    {
-      "ruleId": "01-no-default-palette",
       "file": "src/features/patient/patient-overview.tsx",
       "symbol": "PatientOverviewContent",
       "token": "bg-sky-500/12",
@@ -950,41 +817,6 @@
     },
     {
       "ruleId": "02-no-arbitrary-values",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "MiniCalendarPanel",
-      "token": "text-[11px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "MobileMonthView",
-      "token": "h-[3px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "MobileMonthView",
-      "token": "text-[11px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "TransposedScheduleGrid",
-      "token": "text-[10px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/components/shared/clinic-big-calendar.tsx",
-      "symbol": "TransposedScheduleGrid",
-      "token": "text-[11px]",
-      "count": 4
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
       "file": "src/components/shared/dashboard-sidebar.tsx",
       "symbol": "DashboardSidebar",
       "token": "md:w-[272px]",
@@ -1209,34 +1041,6 @@
     },
     {
       "ruleId": "02-no-arbitrary-values",
-      "file": "src/components/ui/switch.tsx",
-      "symbol": "Switch",
-      "token": "data-[size=default]:h-[18.4px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/components/ui/switch.tsx",
-      "symbol": "Switch",
-      "token": "data-[size=default]:w-[32px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/components/ui/switch.tsx",
-      "symbol": "Switch",
-      "token": "data-[size=sm]:h-[14px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/components/ui/switch.tsx",
-      "symbol": "Switch",
-      "token": "data-[size=sm]:w-[24px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
       "file": "src/components/ui/tabs.tsx",
       "symbol": "TabsTrigger",
       "token": "focus-visible:ring-[3px]",
@@ -1401,20 +1205,6 @@
       "file": "src/features/admin/admin-view.tsx",
       "symbol": "DoctorFallback",
       "token": "h-[28rem]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/booking-flow/booking-flow.tsx",
-      "symbol": "Choice",
-      "token": "stroke-[2.5]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/booking-flow/booking-flow.tsx",
-      "symbol": "Confirmation",
-      "token": "tracking-[0.14em]",
       "count": 1
     },
     {
@@ -1727,76 +1517,6 @@
     },
     {
       "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/patient/patient-appointments.tsx",
-      "symbol": "PatientAppointmentsContent",
-      "token": "min-h-[90px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/patient/patient-appointments.tsx",
-      "symbol": "PatientAppointmentsContent",
-      "token": "text-[11px]",
-      "count": 12
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/patient/patient-care-billing.tsx",
-      "symbol": "PatientBillingViewContent",
-      "token": "text-[11px]",
-      "count": 5
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/patient/patient-care-billing.tsx",
-      "symbol": "PatientBillingViewContent",
-      "token": "w-[120px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/patient/patient-care-billing.tsx",
-      "symbol": "PatientBillingViewContent",
-      "token": "w-[150px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/patient/patient-care-billing.tsx",
-      "symbol": "PatientCareView",
-      "token": "max-h-[90vh]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/patient/patient-care-billing.tsx",
-      "symbol": "PatientCareView",
-      "token": "min-w-[130px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/patient/patient-care-billing.tsx",
-      "symbol": "PatientCareView",
-      "token": "text-[10px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/patient/patient-care-billing.tsx",
-      "symbol": "PatientCareView",
-      "token": "text-[11px]",
-      "count": 4
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/patient/patient-intake-forms.tsx",
-      "symbol": "PatientIntakeForms",
-      "token": "text-[11px]",
-      "count": 3
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
       "file": "src/features/patient/patient-layout-shell.tsx",
       "symbol": "PatientLayoutShell",
       "token": "md:w-[272px]",
@@ -1930,37 +1650,9 @@
     },
     {
       "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/receptionist/receptionist-billing.tsx",
-      "symbol": "ReceptionistBillingContent",
-      "token": "w-[110px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/receptionist/receptionist-billing.tsx",
-      "symbol": "ReceptionistBillingContent",
-      "token": "w-[140px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
       "file": "src/features/receptionist/receptionist-booking-dialog.tsx",
       "symbol": "DeskBookAppointmentDialog",
       "token": "max-h-[90vh]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/receptionist/receptionist-invoice-detail.tsx",
-      "symbol": "ReceptionistInvoiceDetail",
-      "token": "sm:w-[120px]",
-      "count": 1
-    },
-    {
-      "ruleId": "02-no-arbitrary-values",
-      "file": "src/features/receptionist/receptionist-invoice-detail.tsx",
-      "symbol": "ReceptionistInvoiceDetail",
-      "token": "sm:w-[150px]",
       "count": 1
     },
     {
