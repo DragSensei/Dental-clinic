@@ -327,17 +327,20 @@ export async function fetchAvailabilitySlots(
   return Array.isArray(body.slots) ? body.slots : [];
 }
 
+export const MIN_LIVE_SEARCH_CHARS = 2;
+
 export async function fetchReceptionistPatients(
   query?: string,
-  options?: { force?: boolean }
+  options?: { force?: boolean; signal?: AbortSignal }
 ): Promise<ReceptionistPatientRecord[]> {
   const q = query?.trim();
-  if (!q) {
+  if (!q || q.length < MIN_LIVE_SEARCH_CHARS) {
     return patientsLoader.load(options);
   }
   const suffix = `?q=${encodeURIComponent(q)}`;
   const body = await apiJson<{ patients?: ReceptionistPatientRecord[] }>(
-    `/api/receptionist/patients${suffix}`
+    `/api/receptionist/patients${suffix}`,
+    { signal: options?.signal }
   );
   return Array.isArray(body.patients) ? body.patients : [];
 }

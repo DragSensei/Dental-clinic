@@ -16,6 +16,7 @@ import {
   invalidateReceptionistCache,
   ReceptionistPhoneLink,
   ReceptionistVisitActions,
+  MIN_LIVE_SEARCH_CHARS,
 } from "../../src/features/receptionist/receptionist-shared.tsx";
 
 const ROOT = process.cwd();
@@ -83,6 +84,31 @@ describe("Receptionist Phase 3 refactor contracts", () => {
       assert.equal(getCachedReceptionistBilling(), null);
     } finally {
       globalThis.fetch = prevFetch;
+      invalidateReceptionistCache();
+    }
+
+    // Live-search min-length and AbortSignal forwarding
+    const searchUrls = [];
+    let seenSignal = null;
+    const prevFetch2 = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      searchUrls.push(String(url));
+      seenSignal = init?.signal ?? null;
+      return new Response(
+        JSON.stringify({ patients: [{ email: "ab@example.com", name: "Ab" }] }),
+        { status: 200 }
+      );
+    };
+    try {
+      assert.equal(MIN_LIVE_SEARCH_CHARS, 2);
+      await fetchReceptionistPatients("a");
+      assert.equal(searchUrls[0], "/api/receptionist/patients");
+      const ac = new AbortController();
+      await fetchReceptionistPatients("ab", { signal: ac.signal });
+      assert.equal(searchUrls[1], "/api/receptionist/patients?q=ab");
+      assert.equal(seenSignal, ac.signal);
+    } finally {
+      globalThis.fetch = prevFetch2;
       invalidateReceptionistCache();
     }
 

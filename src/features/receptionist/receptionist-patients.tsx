@@ -35,6 +35,7 @@ import { useI18n } from "@/i18n/locale-provider";
 import {
   fetchReceptionistPatients,
   getCachedReceptionistPatients,
+  MIN_LIVE_SEARCH_CHARS,
   ReceptionistMedicalHistoryBadge,
   ReceptionistPhoneLink,
   ReceptionistStatusBadge,
@@ -68,7 +69,8 @@ export function ReceptionistPatients() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      setDebouncedQuery(query.trim());
+      const trimmed = query.trim();
+      setDebouncedQuery(trimmed.length >= MIN_LIVE_SEARCH_CHARS ? trimmed : "");
       setPage(1);
     }, 250);
     return () => clearTimeout(timer);
@@ -92,23 +94,28 @@ export function ReceptionistPatients() {
   );
 
   useEffect(() => {
-    let active = true;
-    fetchReceptionistPatients(debouncedQuery)
+    const controller = new AbortController();
+    fetchReceptionistPatients(debouncedQuery, { signal: controller.signal })
       .then((list) => {
-        if (!active) return;
+        if (controller.signal.aborted) return;
         setPatients(list);
         setErrorMsg("");
       })
       .catch((err) => {
-        if (!active) return;
+        if (
+          controller.signal.aborted ||
+          (err instanceof Error && err.name === "AbortError")
+        ) {
+          return;
+        }
         const key = errorKeyFrom(err, "submit_failed");
         setErrorMsg(t.errors[key] || copy.loadFailed);
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [debouncedQuery, copy.loadFailed, t.errors]);
 
@@ -154,9 +161,10 @@ export function ReceptionistPatients() {
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const trimmed = query.trim();
+    const effectiveQuery = trimmed.length >= MIN_LIVE_SEARCH_CHARS ? trimmed : "";
     setPage(1);
-    setDebouncedQuery(trimmed);
-    void loadPatients(trimmed);
+    setDebouncedQuery(effectiveQuery);
+    void loadPatients(effectiveQuery);
   };
 
   return (
