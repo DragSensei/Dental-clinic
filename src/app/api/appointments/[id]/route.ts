@@ -22,6 +22,7 @@ export async function PATCH(
     const body = await readJsonBody(request);
     const parsed = patchAppointmentSchema.parse(body);
 
+    let doctorId: string | undefined;
     if (user.role === "doctor") {
       const doctor = await requireDoctorRecord(user);
       const existing = await getAppointmentOwnershipInfo(id);
@@ -31,15 +32,16 @@ export async function PATCH(
       if (existing.doctorId !== doctor.id) {
         throw new HttpError(403, "forbidden");
       }
+      doctorId = doctor.id;
     }
 
     let appointment;
     if (parsed.action === "cancel") {
-      appointment = await cancelAppointment(id, user.role, user.email);
+      appointment = await cancelAppointment(id, user.role, user.email, doctorId);
     } else if (parsed.action === "reschedule") {
-      appointment = await rescheduleAppointment(id, parsed.date, parsed.time, isStaff(user), user.email);
+      appointment = await rescheduleAppointment(id, parsed.date, parsed.time, user.role, user.email);
     } else {
-      appointment = await confirmAppointmentAttendance(id, { email: user.email, isStaff: isStaff(user) });
+      appointment = await confirmAppointmentAttendance(id, { email: user.email, isStaff: isStaff(user), role: user.role });
     }
 
     return NextResponse.json({ appointment: toAppointmentDTO(appointment) });
