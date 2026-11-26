@@ -12,27 +12,25 @@ import {
   CreditCard,
   FolderOpen,
   Mail,
-  Search,
   ShieldCheck,
   UserCheck,
   UserRound,
-  X,
 } from "lucide-react";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { DASHBOARD_EASE, DashboardMotionRoot } from "@/components/shared/dashboard-motion";
 import { PaginationBar } from "@/components/shared/pagination-bar";
 import { usePortalNavigation } from "@/components/shared/portal-navigation-context";
 import { ScheduleCheckupDialog } from "@/components/shared/schedule-checkup-dialog";
+import { SearchInput } from "@/components/shared/search-input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
-import { interpolate } from "@/i18n/format";
+import { formatEgp, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import {
   fetchReceptionistPatients,
@@ -188,34 +186,22 @@ export function ReceptionistPatients() {
             onSubmit={handleSubmit}
             className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center"
           >
-            <div className="relative flex-1">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={copy.patientsSearchPlaceholder}
-                aria-label={copy.patientsSearchLabel}
-                className="min-h-11 ps-9 pe-11"
-              />
-              {query && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={copy.clearSearch}
-                  onClick={() => {
-                    setQuery("");
-                    setDebouncedQuery("");
-                  }}
-                  className="absolute end-1 top-1/2 min-h-11 min-w-11 -translate-y-1/2 rounded-lg text-muted-foreground"
-                >
-                  <X aria-hidden="true" className="size-4" />
-                </Button>
-              )}
-            </div>
+            <SearchInput
+              containerClassName="flex-1"
+              value={query}
+              onValueChange={(value) => {
+                setQuery(value);
+                setPage(1);
+              }}
+              onClear={() => {
+                setQuery("");
+                setDebouncedQuery("");
+                setPage(1);
+              }}
+              clearLabel={copy.clearSearch}
+              placeholder={copy.patientsSearchPlaceholder}
+              aria-label={copy.patientsSearchLabel}
+            />
             <Button
               type="submit"
               variant="accent"
@@ -347,7 +333,7 @@ export function ReceptionistPatients() {
                               : "text-foreground"
                           }`}
                         >
-                          {patient.unpaidBalanceEgp.toLocaleString()} {copy.currencyEgp}
+                          {formatEgp(patient.unpaidBalanceEgp, locale, copy.currencyEgp)}
                         </span>
                         {patient.unpaidInvoiceCount > 0 && (
                           <span className="ms-1.5 text-[11px] text-muted-foreground">

@@ -20,7 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { interpolate } from "@/i18n/format";
+import { formatEgp, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { NO_KNOWN_ALLERGIES, NONE_REPORTED } from "@/lib/intake-constants";
 import { ReceptionistIntakeWizard } from "./receptionist-intake-wizard";
@@ -41,7 +41,7 @@ export function ReceptionistPatientFilesFromSearchParams() {
 }
 
 export function ReceptionistPatientFilesPage({ patientId }: { patientId: string }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const copy = t.receptionist;
   const chartCopy = t.doctor.chart;
   const normalizedId = patientId.trim();
@@ -229,7 +229,7 @@ export function ReceptionistPatientFilesPage({ patientId }: { patientId: string 
                       {copy.unpaidSummaryLabel}
                     </span>
                     <span className="block text-sm font-semibold tabular-nums text-foreground">
-                      {patient.unpaidBalanceEgp.toLocaleString()} {copy.currencyEgp}
+                      {formatEgp(patient.unpaidBalanceEgp, locale, copy.currencyEgp)}
                     </span>
                   </div>
                 </div>

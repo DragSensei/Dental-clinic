@@ -1,39 +1,141 @@
 import prisma from "@/lib/prisma";
-import { clinicInstant } from "@/lib/clinic-time";
+import {
+  SLOT_STARTS,
+  addIsoDays,
+  clinicInstant,
+  getCairoTodayIso,
+  getIsoDayOfWeek,
+} from "@/lib/clinic-time";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 import { minutes } from "@/server/clinic-db/shared";
 
-const slotStarts = ["09:00", "09:45", "10:30", "11:15", "13:00", "13:45", "14:30", "15:15", "16:00"];
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const toUtcDate = (date: Date) => date.toISOString().slice(0, 10);
+function isValidIsoCalendarDate(date: string): boolean {
+  if (!ISO_DATE_RE.test(date)) return false;
+  const ms = Date.parse(`${date}T00:00:00Z`);
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === date;
+}
 
-function computeOpenDates(
+export function computeOpenDates(
   doctorWorkingHours: Array<{ dayOfWeek: number; isOff: boolean }>,
   clinicHours: Array<{ dayOfWeek: number; isClosed: boolean }>,
   maxDaysAhead = 21,
-  limit = 10
+  limit = 10,
+  nowMs: number = Date.now()
 ): string[] {
   const closedDays = new Set(clinicHours.filter((h) => h.isClosed).map((h) => h.dayOfWeek));
   // Default Friday closed if no records
   if (clinicHours.length === 0) closedDays.add(5);
 
+  const todayIso = getCairoTodayIso(nowMs);
   const dates: string[] = [];
-  const cursor = new Date();
-  cursor.setUTCHours(0, 0, 0, 0);
 
   for (let offset = 1; offset <= maxDaysAhead && dates.length < limit; offset += 1) {
-    const day = new Date(cursor);
-    day.setUTCDate(cursor.getUTCDate() + offset);
-    const dayOfWeek = day.getUTCDay();
+    const isoDate = addIsoDays(todayIso, offset);
+    const dayOfWeek = getIsoDayOfWeek(isoDate);
 
     // Check clinic and doctor day off
     if (closedDays.has(dayOfWeek)) continue;
     const docDay = doctorWorkingHours.find((h) => h.dayOfWeek === dayOfWeek);
     if (docDay?.isOff) continue;
 
-    dates.push(toUtcDate(day));
+    dates.push(isoDate);
   }
   return dates;
+}
+
+export type SlotEvaluationContext = {
+  service: { id: string; durationMinutes: number } | null;
+  doctor: {
+    id: string;
+    status: string;
+    services: ReadonlyArray<{ serviceId: string }>;
+    workingHours: ReadonlyArray<{
+      dayOfWeek: number;
+      isOff: boolean;
+      startTime?: string | null;
+      endTime?: string | null;
+    }>;
+  } | null;
+  clinicHours: ReadonlyArray<{
+    dayOfWeek: number;
+    isClosed: boolean;
+    startTime?: string | null;
+    endTime?: string | null;
+  }>;
+  activeAppointments: ReadonlyArray<{
+    time: string;
+    durationMinutes?: number | null;
+  }>;
+  date: string;
+  options?: {
+    maxDaysAhead?: number;
+    durationMinutesOverride?: number;
+    nowMs?: number;
+  };
+};
+
+/**
+ * Pure slot eligibility evaluator shared by availability queries and advisory-locked booking/reschedule transactions.
+ */
+export function computeAvailableSlotsForDate({
+  service,
+  doctor,
+  clinicHours,
+  activeAppointments,
+  date,
+  options,
+}: SlotEvaluationContext): string[] {
+  if (!isValidIsoCalendarDate(date)) return [];
+
+  const nowMs = options?.nowMs ?? Date.now();
+  const maxDaysAhead = options?.maxDaysAhead ?? 21;
+  const todayIso = getCairoTodayIso(nowMs);
+  const todayMs = Date.parse(`${todayIso}T00:00:00Z`);
+  const targetMs = Date.parse(`${date}T00:00:00Z`);
+  const diffDays = Math.round((targetMs - todayMs) / 86_400_000);
+  if (diffDays < 1 || diffDays > maxDaysAhead) return [];
+
+  if (
+    !service ||
+    !doctor ||
+    doctor.status === "inactive" ||
+    !doctor.services.some((s) => s.serviceId === service.id)
+  ) {
+    return [];
+  }
+
+  const dayOfWeek = getIsoDayOfWeek(date);
+  const closedDays = new Set(clinicHours.filter((h) => h.isClosed).map((h) => h.dayOfWeek));
+  if (clinicHours.length === 0) closedDays.add(5);
+  if (closedDays.has(dayOfWeek)) return [];
+
+  const docDay = doctor.workingHours.find((h) => h.dayOfWeek === dayOfWeek);
+  const clinicDay = clinicHours.find((h) => h.dayOfWeek === dayOfWeek);
+  if (docDay?.isOff || clinicDay?.isClosed) return [];
+
+  const durationMinutes = options?.durationMinutesOverride ?? service.durationMinutes;
+  const startBound = minutes(docDay?.startTime || clinicDay?.startTime || "09:00");
+  const endBound = minutes(docDay?.endTime || clinicDay?.endTime || "16:45");
+  const slotStep = Math.min(durationMinutes, 45);
+
+  return SLOT_STARTS.filter((time) => {
+    // Reject slots in the past even if today
+    if (clinicInstant(date, time) <= nowMs) {
+      return false;
+    }
+    const start = minutes(time);
+    if (start < startBound || start + slotStep > endBound) {
+      return false;
+    }
+    const end = start + durationMinutes;
+    return !activeAppointments.some((item) => {
+      const otherStart = minutes(item.time);
+      const otherEnd = otherStart + (item.durationMinutes || 45);
+      return start < otherEnd && otherStart < end;
+    });
+  });
 }
 
 /**
@@ -79,16 +181,16 @@ export async function getAvailableSlots(
   excludeId?: string,
   options?: { maxDaysAhead?: number }
 ): Promise<string[]> {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return [];
+  if (!isValidIsoCalendarDate(date)) return [];
 
+  const nowMs = Date.now();
   const maxDaysAhead = options?.maxDaysAhead ?? 21;
-  const cursor = new Date();
-  cursor.setUTCHours(0, 0, 0, 0);
+  const todayIso = getCairoTodayIso(nowMs);
+  const todayMs = Date.parse(`${todayIso}T00:00:00Z`);
   const targetMs = Date.parse(`${date}T00:00:00Z`);
-  const diffDays = Math.round((targetMs - cursor.getTime()) / 86_400_000);
+  const diffDays = Math.round((targetMs - todayMs) / 86_400_000);
   if (diffDays < 1 || diffDays > maxDaysAhead) return [];
 
-  const dayOfWeek = new Date(targetMs).getUTCDay();
   const [doctor, service, clinicHours, active] = await Promise.all([
     prisma.doctor.findUnique({
       where: { id: doctorId },
@@ -106,42 +208,13 @@ export async function getAvailableSlots(
       take: 100,
     }),
   ]);
-  if (
-    !service ||
-    !doctor ||
-    doctor.status === "inactive" ||
-    !doctor.services.some((s) => s.serviceId === serviceId)
-  ) {
-    return [];
-  }
 
-  const closedDays = new Set(clinicHours.filter((h) => h.isClosed).map((h) => h.dayOfWeek));
-  if (clinicHours.length === 0) closedDays.add(5);
-  if (closedDays.has(dayOfWeek)) return [];
-
-  const docDay = doctor.workingHours.find((h) => h.dayOfWeek === dayOfWeek);
-  const clinicDay = clinicHours.find((h) => h.dayOfWeek === dayOfWeek);
-  if (docDay?.isOff || clinicDay?.isClosed) return [];
-
-  const startBound = minutes(docDay?.startTime || clinicDay?.startTime || "09:00");
-  const endBound = minutes(docDay?.endTime || clinicDay?.endTime || "16:45");
-  const slotStep = Math.min(service.durationMinutes, 45);
-  const now = Date.now();
-
-  return slotStarts.filter((time) => {
-    // Reject slots in the past even if today
-    if (clinicInstant(date, time) <= now) {
-      return false;
-    }
-    const start = minutes(time);
-    if (start < startBound || start + slotStep > endBound) {
-      return false;
-    }
-    const end = start + service.durationMinutes;
-    return !active.some((item) => {
-      const otherStart = minutes(item.time);
-      const otherEnd = otherStart + (item.durationMinutes || 45);
-      return start < otherEnd && otherStart < end;
-    });
+  return computeAvailableSlotsForDate({
+    service,
+    doctor,
+    clinicHours,
+    activeAppointments: active,
+    date,
+    options: { maxDaysAhead, nowMs },
   });
 }

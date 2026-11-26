@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/authz";
 import { getReceptionistAppointmentById } from "@/lib/clinic-db";
 import { toAppointmentDTO, toIntakeDTO, toInvoiceDTO } from "@/lib/clinic-mappers";
+import { idParamSchema } from "@/lib/clinic-schemas";
 import { toErrorResponse } from "@/lib/http";
 
 export async function GET(
@@ -11,7 +12,7 @@ export async function GET(
   try {
     // Require receptionist or admin role before loading appointment detail.
     await requireRole(request, ["receptionist", "admin"]);
-    const { id } = await context.params;
+    const id = idParamSchema.parse((await context.params).id);
     const data = await getReceptionistAppointmentById(id);
 
     return NextResponse.json({

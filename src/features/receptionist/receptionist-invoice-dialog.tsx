@@ -27,18 +27,20 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import type {
-  Appointment,
-  PatientInvoice,
-  TreatmentPhase,
-  TreatmentPlan,
+import {
+  DESK_PAYMENT_METHODS,
+  type Appointment,
+  type DeskPaymentMethod,
+  type PatientInvoice,
+  type TreatmentPhase,
+  type TreatmentPlan,
 } from "@/data/mock/catalog";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
-import { interpolate } from "@/i18n/format";
+import { formatEgp, interpolate, intlLocale } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
-import { cn } from "@/lib/utils";
+import { cn, formatInvoiceShortId } from "@/lib/utils";
 import {
   createReceptionistInvoice,
   fetchPatientTreatmentPlanOptional,
@@ -53,8 +55,6 @@ type DraftLineItem = {
   tooth: string;
   feeEgp: number;
 };
-
-const DESK_PAYMENT_METHODS = ["cash", "card", "other"] as const;
 
 export function CreateInvoiceDialog({
   open,
@@ -325,7 +325,7 @@ export function CreateInvoiceDialog({
                           <p className="truncate font-semibold text-foreground">{phase.title}</p>
                           <p className="text-muted-foreground tabular-nums">
                             {phase.toothNumber ? `#${phase.toothNumber} · ` : ""}
-                            {fee.toLocaleString()} {copy.currencyEgp}
+                            {formatEgp(fee, locale, copy.currencyEgp)}
                           </p>
                         </div>
                         <Button
@@ -424,7 +424,7 @@ export function CreateInvoiceDialog({
                 {copy.draftItemsTitle}
               </span>
               <span className="text-foreground tabular-nums">
-                {copy.draftTotalLabel}: {draftTotal.toLocaleString()} {copy.currencyEgp}
+                {copy.draftTotalLabel}: {formatEgp(draftTotal, locale, copy.currencyEgp)}
               </span>
             </div>
 
@@ -452,7 +452,7 @@ export function CreateInvoiceDialog({
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="font-semibold tabular-nums text-foreground">
-                        {item.feeEgp.toLocaleString()} {copy.currencyEgp}
+                        {formatEgp(item.feeEgp, locale, copy.currencyEgp)}
                       </span>
                       <Button
                         type="button"
@@ -528,19 +528,19 @@ export function DeskRecordPaymentDialog({
   onOpenChange: (open: boolean) => void;
   onPaid: (updated: PatientInvoice) => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const copy = t.receptionist;
-  const [method, setMethod] = useState<"cash" | "card" | "other">("cash");
+  const [method, setMethod] = useState<DeskPaymentMethod>("cash");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  const methodLabels: Record<(typeof DESK_PAYMENT_METHODS)[number], string> = {
+  const methodLabels: Record<DeskPaymentMethod, string> = {
     cash: copy.paymentMethodCash,
     card: copy.paymentMethodCard,
     other: copy.paymentMethodOther,
   };
 
-  const methodIcons: Record<(typeof DESK_PAYMENT_METHODS)[number], typeof Banknote> = {
+  const methodIcons: Record<DeskPaymentMethod, typeof Banknote> = {
     cash: Banknote,
     card: CreditCard,
     other: Wallet,
@@ -576,8 +576,8 @@ export function DeskRecordPaymentDialog({
           <DialogDescription className="text-xs sm:text-sm">
             {invoice
               ? interpolate(copy.recordPaymentDesc, {
-                  id: invoice.id.slice(-6).toUpperCase(),
-                  amount: invoice.balanceEgp.toLocaleString(),
+                  id: formatInvoiceShortId(invoice.id, 6),
+                  amount: new Intl.NumberFormat(intlLocale[locale]).format(invoice.balanceEgp),
                 })
               : ""}
           </DialogDescription>
@@ -591,7 +591,7 @@ export function DeskRecordPaymentDialog({
             <RadioGroup
               aria-labelledby="desk-payment-method-label"
               value={method}
-              onValueChange={(v) => setMethod(v as "cash" | "card" | "other")}
+              onValueChange={(v) => setMethod(v as DeskPaymentMethod)}
               className="grid gap-2"
             >
               {DESK_PAYMENT_METHODS.map((opt) => {
@@ -660,7 +660,7 @@ export function DeskVoidInvoiceDialog({
   onOpenChange: (open: boolean) => void;
   onVoided: (updated: PatientInvoice) => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const copy = t.receptionist;
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -692,8 +692,8 @@ export function DeskVoidInvoiceDialog({
           <DialogDescription className="text-xs leading-relaxed sm:text-sm">
             {invoice
               ? interpolate(copy.voidInvoiceDesc, {
-                  id: invoice.id.slice(-6).toUpperCase(),
-                  amount: invoice.balanceEgp.toLocaleString(),
+                  id: formatInvoiceShortId(invoice.id, 6),
+                  amount: new Intl.NumberFormat(intlLocale[locale]).format(invoice.balanceEgp),
                 })
               : ""}
           </DialogDescription>

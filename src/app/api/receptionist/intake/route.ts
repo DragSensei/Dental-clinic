@@ -5,20 +5,30 @@ import {
   upsertReceptionistPatientIntake,
 } from "@/lib/clinic-db";
 import { toIntakeDTO } from "@/lib/clinic-mappers";
-import { receptionistIntakeInputSchema } from "@/lib/clinic-schemas";
-import { readJsonBody, toErrorResponse } from "@/lib/http";
+import {
+  idParamSchema,
+  patientIdQuerySchema,
+  receptionistIntakeInputSchema,
+} from "@/lib/clinic-schemas";
+import { getSearchParams, readJsonBody, toErrorResponse } from "@/lib/http";
 
 export async function GET(request: NextRequest) {
   try {
     await requireRole(request, ["receptionist", "admin"]);
-    const searchParams =
-      request.nextUrl?.searchParams ?? new URL(request.url).searchParams;
-    const patientId = searchParams.get("patientId")?.trim() || undefined;
-    const appointmentId = searchParams.get("appointmentId")?.trim() || undefined;
+    const searchParams = getSearchParams(request);
+    const rawPatientId = searchParams.get("patientId")?.trim() || undefined;
+    const rawAppointmentId = searchParams.get("appointmentId")?.trim() || undefined;
 
-    if (!patientId && !appointmentId) {
+    if (!rawPatientId && !rawAppointmentId) {
       throw new HttpError(400, "invalid_input");
     }
+
+    const patientId = rawPatientId
+      ? patientIdQuerySchema.parse({ patientId: rawPatientId }).patientId
+      : undefined;
+    const appointmentId = rawAppointmentId
+      ? idParamSchema.parse(rawAppointmentId)
+      : undefined;
 
     const data = await getReceptionistPatientIntake({ patientId, appointmentId });
     return NextResponse.json({

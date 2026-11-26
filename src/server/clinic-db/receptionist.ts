@@ -1,11 +1,17 @@
 import prisma from "@/lib/prisma";
-import { clinicInstant } from "@/lib/clinic-time";
+import { clinicInstant, getCairoTodayIso } from "@/lib/clinic-time";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 import { ClinicError } from "@/lib/clinic-errors";
+import { HttpError } from "@/lib/authz";
+import { type DeskPaymentMethod } from "@/data/mock/catalog";
 import { getClinicSettings } from "@/server/clinic-db/catalog";
 import {
+  APPOINTMENT_WITH_RELATIONS_INCLUDE,
+  INVOICE_WITH_ITEMS_INCLUDE,
+  buildDateFilter,
+  enrichAppointmentsWithPatientMeta,
   loadPatientAlertsByEmail,
-  loadPatientIdsByEmail,
+  recordInvoicePaymentTx,
   resolvePatientEmailFromId,
 } from "@/server/clinic-db/shared";
 
@@ -16,66 +22,54 @@ export async function getReceptionistAppointments(filter?: {
   fromDate?: string;
   toDate?: string;
   status?: string;
+  limit?: number;
+  cursor?: string;
 }) {
-  const dateFilter = filter?.date
-    ? filter.date
-    : filter?.fromDate || filter?.toDate
-    ? {
-        ...(filter?.fromDate ? { gte: filter.fromDate } : {}),
-        ...(filter?.toDate ? { lte: filter.toDate } : {}),
-      }
-    : undefined;
+  const dateFilter = buildDateFilter(filter);
+  const limit = Math.min(Math.max(1, filter?.limit ?? 200), 200);
+  const orderDirection = dateFilter ? "asc" : "desc";
 
-  const appointments = await prisma.appointment.findMany({
+  const rows = await prisma.appointment.findMany({
     where: {
       ...(filter?.doctorId ? { doctorId: filter.doctorId } : {}),
       ...(dateFilter ? { date: dateFilter } : {}),
       ...(filter?.status ? { status: filter.status } : {}),
     },
-    include: { service: true, doctor: true },
-    take: 200,
-    orderBy: [{ date: "asc" }, { time: "asc" }],
+    include: APPOINTMENT_WITH_RELATIONS_INCLUDE,
+    take: limit + 1,
+    ...(filter?.cursor ? { cursor: { id: filter.cursor }, skip: 1 } : {}),
+    orderBy: [
+      { date: orderDirection },
+      { time: orderDirection },
+      { id: orderDirection },
+    ],
   });
 
-  const guestFallbackMap = new Map<string, string>();
-  for (const appt of appointments) {
-    const emailKey = appt.email.trim().toLowerCase();
-    if (emailKey && !guestFallbackMap.has(emailKey)) {
-      guestFallbackMap.set(emailKey, appt.id);
-    }
-  }
+  const hasMore = rows.length > limit;
+  const appointments = hasMore ? rows.slice(0, limit) : rows;
+  const nextCursor = hasMore ? appointments[appointments.length - 1]?.id ?? null : null;
 
-  const [alertsByEmail, patientIdsByEmail] = await Promise.all([
-    loadPatientAlertsByEmail(appointments.map((a) => a.email)),
-    loadPatientIdsByEmail(
-      appointments.map((a) => a.email),
-      guestFallbackMap
-    ),
-  ]);
+  const { alertsByEmail, patientIdsByEmail } = await enrichAppointmentsWithPatientMeta(appointments);
 
-  return { appointments, alertsByEmail, patientIdsByEmail };
+  return { appointments, alertsByEmail, patientIdsByEmail, nextCursor };
 }
 
 export async function getReceptionistAppointmentById(appointmentId: string) {
   const appointment = await prisma.appointment.findUnique({
     where: { id: appointmentId },
-    include: { service: true, doctor: true },
+    include: APPOINTMENT_WITH_RELATIONS_INCLUDE,
   });
   if (!appointment) {
     throw new ClinicError("appointment_not_found");
   }
 
   const normalizedEmail = appointment.email.trim().toLowerCase();
-  const [alertsByEmail, patientIdsByEmail, invoices, intakeForm, patientUser, settings] =
+  const [{ alertsByEmail, patientIdsByEmail }, invoices, intakeForm, patientUser, settings] =
     await Promise.all([
-      loadPatientAlertsByEmail([appointment.email]),
-      loadPatientIdsByEmail(
-        [appointment.email],
-        new Map([[normalizedEmail, appointment.id]])
-      ),
+      enrichAppointmentsWithPatientMeta([appointment]),
       prisma.patientInvoice.findMany({
         where: { appointmentId },
-        include: { doctor: true, items: true },
+        include: INVOICE_WITH_ITEMS_INCLUDE,
         take: 20,
         orderBy: [{ issuedDate: "desc" }, { createdAt: "desc" }],
       }),
@@ -118,16 +112,26 @@ export async function getReceptionistPatientIntake(target: {
     patientEmail = appt.email.trim().toLowerCase();
     apptMeta = { id: appt.id, patientName: appt.patientName, phone: appt.phone };
   } else if (target.patientId) {
-    patientEmail = await resolvePatientEmailFromId(target.patientId);
-    if (target.patientId.startsWith("guest-")) {
-      const apptId = target.patientId.slice(6);
+    const trimmed = target.patientId.trim();
+    if (!trimmed || trimmed.length > 128 || trimmed.includes("@")) {
+      throw new HttpError(400, "invalid_input");
+    }
+    if (trimmed.startsWith("guest-")) {
+      const apptId = trimmed.slice(6);
+      if (!apptId) {
+        throw new HttpError(400, "invalid_input");
+      }
       const appt = await prisma.appointment.findUnique({
         where: { id: apptId },
-        select: { id: true, patientName: true, phone: true },
+        select: { id: true, email: true, patientName: true, phone: true },
       });
-      if (appt) {
-        apptMeta = { id: appt.id, patientName: appt.patientName, phone: appt.phone };
+      if (!appt) {
+        throw new HttpError(404, "not_found");
       }
+      patientEmail = appt.email.trim().toLowerCase();
+      apptMeta = { id: appt.id, patientName: appt.patientName, phone: appt.phone };
+    } else {
+      patientEmail = await resolvePatientEmailFromId(trimmed);
     }
   } else {
     throw new ClinicError("invalid_reference");
@@ -282,8 +286,13 @@ export async function upsertReceptionistPatientIntake(input: {
   });
 }
 
-export async function getReceptionistPatients(query?: string) {
+export async function getReceptionistPatients(
+  query?: string,
+  options?: { limit?: number; cursor?: string }
+) {
   const q = query?.trim() ?? "";
+  const limit = Math.min(Math.max(1, options?.limit ?? 200), 200);
+  const directoryFetchCap = 200;
 
   const [users, apptsForDirectory] = await Promise.all([
     prisma.user.findMany({
@@ -300,7 +309,7 @@ export async function getReceptionistPatients(query?: string) {
           : {}),
       },
       select: { id: true, name: true, email: true, phone: true, status: true, createdAt: true },
-      take: 200,
+      take: directoryFetchCap,
       orderBy: { createdAt: "desc" },
     }),
     prisma.appointment.findMany({
@@ -314,7 +323,7 @@ export async function getReceptionistPatients(query?: string) {
           }
         : undefined,
       select: { id: true, email: true, patientName: true, phone: true },
-      take: 200,
+      take: directoryFetchCap,
       orderBy: [{ date: "desc" }, { time: "desc" }],
     }),
   ]);
@@ -349,72 +358,111 @@ export async function getReceptionistPatients(query?: string) {
     }
   }
 
-  const emails = Array.from(directoryMap.keys()).slice(0, 200);
+  const allEmails = Array.from(directoryMap.keys());
+  const cursorEmail = options?.cursor?.trim().toLowerCase();
+  const startIndex = cursorEmail
+    ? Math.max(
+        0,
+        allEmails.findIndex((email) => {
+          const entry = directoryMap.get(email);
+          return email === cursorEmail || entry?.patientId.toLowerCase() === cursorEmail;
+        }) + 1
+      )
+    : 0;
+  const pageSlice = allEmails.slice(startIndex, startIndex + limit + 1);
+  const hasMore = pageSlice.length > limit;
+  const emails = hasMore ? pageSlice.slice(0, limit) : pageSlice;
+  const nextCursor = hasMore ? emails[emails.length - 1] ?? null : null;
+
   if (emails.length === 0) {
-    return { patients: [] };
+    return { patients: [], nextCursor: null };
   }
 
-  const [alertsByEmail, patientAppointments, patientInvoices] = await Promise.all([
-    loadPatientAlertsByEmail(emails),
-    prisma.appointment.findMany({
-      where: { email: { in: emails } },
-      select: {
-        id: true,
-        email: true,
-        date: true,
-        time: true,
-        status: true,
-        doctorId: true,
-        serviceId: true,
-      },
-      take: 500,
-      orderBy: [{ date: "asc" }, { time: "asc" }],
-    }),
-    prisma.patientInvoice.findMany({
-      where: { patientEmail: { in: emails } },
-      select: { id: true, patientEmail: true, status: true, balanceEgp: true },
-      take: 500,
-    }),
-  ]);
+  const todayIso = getCairoTodayIso();
+  const perEmailBound = Math.min(emails.length * 10, 2000);
 
-  const apptsByEmail = new Map<string, typeof patientAppointments>();
-  for (const appt of patientAppointments) {
-    const key = appt.email.toLowerCase();
-    const list = apptsByEmail.get(key) ?? [];
-    list.push(appt);
-    apptsByEmail.set(key, list);
-  }
-
-  const invoicesByEmail = new Map<string, typeof patientInvoices>();
-  for (const inv of patientInvoices) {
-    const key = inv.patientEmail.toLowerCase();
-    const list = invoicesByEmail.get(key) ?? [];
-    list.push(inv);
-    invoicesByEmail.set(key, list);
-  }
+  const [alertsByEmail, upcomingAppointments, recentAppointments, unpaidInvoiceStats] =
+    await Promise.all([
+      loadPatientAlertsByEmail(emails),
+      prisma.appointment.findMany({
+        where: {
+          email: { in: emails },
+          date: { gte: todayIso },
+          status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
+        },
+        select: {
+          id: true,
+          email: true,
+          date: true,
+          time: true,
+          status: true,
+          doctorId: true,
+          serviceId: true,
+        },
+        take: perEmailBound,
+        orderBy: [{ date: "asc" }, { time: "asc" }],
+      }),
+      prisma.appointment.findMany({
+        where: {
+          email: { in: emails },
+          OR: [
+            { status: "completed" },
+            { date: { lte: todayIso }, status: { not: "cancelled" } },
+          ],
+        },
+        select: {
+          id: true,
+          email: true,
+          date: true,
+          time: true,
+          status: true,
+          doctorId: true,
+          serviceId: true,
+        },
+        take: perEmailBound,
+        orderBy: [{ date: "desc" }, { time: "desc" }],
+      }),
+      prisma.patientInvoice.groupBy({
+        by: ["patientEmail"],
+        where: { patientEmail: { in: emails }, status: "balance_due" },
+        _sum: { balanceEgp: true },
+        _count: { _all: true },
+      }),
+    ]);
 
   const nowMs = Date.now();
+  const nextVisitByEmail = new Map<string, (typeof upcomingAppointments)[number]>();
+  for (const appt of upcomingAppointments) {
+    const key = appt.email.toLowerCase();
+    if (!nextVisitByEmail.has(key) && clinicInstant(appt.date, appt.time) >= nowMs) {
+      nextVisitByEmail.set(key, appt);
+    }
+  }
+
+  const latestVisitByEmail = new Map<string, (typeof recentAppointments)[number]>();
+  for (const appt of recentAppointments) {
+    const key = appt.email.toLowerCase();
+    if (
+      !latestVisitByEmail.has(key) &&
+      (appt.status === "completed" || clinicInstant(appt.date, appt.time) < nowMs)
+    ) {
+      latestVisitByEmail.set(key, appt);
+    }
+  }
+
+  const unpaidByEmail = new Map<string, { balanceEgp: number; count: number }>();
+  for (const row of unpaidInvoiceStats) {
+    unpaidByEmail.set(row.patientEmail.toLowerCase(), {
+      balanceEgp: row._sum.balanceEgp ?? 0,
+      count: row._count._all,
+    });
+  }
+
   const patients = emails.map((email) => {
     const base = directoryMap.get(email)!;
-    const appts = apptsByEmail.get(email) ?? [];
-    const invoices = invoicesByEmail.get(email) ?? [];
-
-    const nextVisit =
-      appts.find(
-        (a) =>
-          (ACTIVE_APPOINTMENT_STATUSES as readonly string[]).includes(a.status) &&
-          clinicInstant(a.date, a.time) >= nowMs
-      ) ?? null;
-
-    const pastCandidates = appts.filter(
-      (a) =>
-        a.status === "completed" ||
-        (a.status !== "cancelled" && clinicInstant(a.date, a.time) < nowMs)
-    );
-    const latestVisit = pastCandidates.length > 0 ? pastCandidates[pastCandidates.length - 1] : null;
-
-    const unpaidInvoices = invoices.filter((inv) => inv.status === "balance_due");
-    const unpaidBalanceEgp = unpaidInvoices.reduce((sum, inv) => sum + inv.balanceEgp, 0);
+    const nextVisit = nextVisitByEmail.get(email) ?? null;
+    const latestVisit = latestVisitByEmail.get(email) ?? null;
+    const unpaid = unpaidByEmail.get(email);
 
     return {
       ...base,
@@ -446,31 +494,39 @@ export async function getReceptionistPatients(query?: string) {
             serviceId: nextVisit.serviceId,
           }
         : null,
-      unpaidBalanceEgp,
-      unpaidInvoiceCount: unpaidInvoices.length,
+      unpaidBalanceEgp: unpaid?.balanceEgp ?? 0,
+      unpaidInvoiceCount: unpaid?.count ?? 0,
     };
   });
 
-  return { patients };
+  return { patients, nextCursor };
 }
 
 export async function getReceptionistBillingData(filter?: {
   patientEmail?: string;
   status?: string;
+  limit?: number;
+  cursor?: string;
 }) {
-  const invoices = await prisma.patientInvoice.findMany({
+  const limit = Math.min(Math.max(1, filter?.limit ?? 200), 200);
+
+  const rows = await prisma.patientInvoice.findMany({
     where: {
       ...(filter?.patientEmail ? { patientEmail: filter.patientEmail.trim().toLowerCase() } : {}),
       ...(filter?.status ? { status: filter.status } : {}),
     },
     include: {
-      doctor: true,
-      items: true,
+      ...INVOICE_WITH_ITEMS_INCLUDE,
       user: { select: { name: true, email: true } },
     },
-    take: 200,
-    orderBy: [{ issuedDate: "desc" }, { createdAt: "desc" }],
+    take: limit + 1,
+    ...(filter?.cursor ? { cursor: { id: filter.cursor }, skip: 1 } : {}),
+    orderBy: [{ issuedDate: "desc" }, { createdAt: "desc" }, { id: "desc" }],
   });
+
+  const hasMore = rows.length > limit;
+  const invoices = hasMore ? rows.slice(0, limit) : rows;
+  const nextCursor = hasMore ? invoices[invoices.length - 1]?.id ?? null : null;
 
   const patientNamesByEmail: Record<string, string> = {};
   for (const inv of invoices) {
@@ -479,17 +535,16 @@ export async function getReceptionistBillingData(filter?: {
     }
   }
 
-  return { invoices, patientNamesByEmail };
+  return { invoices, patientNamesByEmail, nextCursor };
 }
 
 export async function getReceptionistInvoiceById(invoiceId: string) {
   const invoice = await prisma.patientInvoice.findUnique({
     where: { id: invoiceId },
     include: {
-      doctor: true,
-      items: true,
+      ...INVOICE_WITH_ITEMS_INCLUDE,
       user: { select: { name: true, email: true, phone: true } },
-      appointment: { include: { service: true, doctor: true } },
+      appointment: { include: APPOINTMENT_WITH_RELATIONS_INCLUDE },
     },
   });
   if (!invoice) {
@@ -595,7 +650,7 @@ export async function createReceptionistInvoice(input: {
     }
 
     const totalFeeEgp = input.items.reduce((sum, item) => sum + item.feeEgp, 0);
-    const issuedDate = input.issuedDate || new Date().toISOString().slice(0, 10);
+    const issuedDate = input.issuedDate || getCairoTodayIso();
 
     return await tx.patientInvoice.create({
       data: {
@@ -617,7 +672,7 @@ export async function createReceptionistInvoice(input: {
           })),
         },
       },
-      include: { doctor: true, items: true },
+      include: INVOICE_WITH_ITEMS_INCLUDE,
     });
   });
 }
@@ -625,61 +680,40 @@ export async function createReceptionistInvoice(input: {
 export async function updateReceptionistInvoice(
   invoiceId: string,
   action:
-    | { action: "record_payment"; paymentMethod: "cash" | "card" | "other" }
+    | { action: "record_payment"; paymentMethod: DeskPaymentMethod }
     | { action: "void" }
 ) {
   return await prisma.$transaction(async (tx) => {
+    if (action.action === "record_payment") {
+      return await recordInvoicePaymentTx(tx, {
+        invoiceId,
+        paymentMethod: action.paymentMethod,
+      });
+    }
+
     const existing = await tx.patientInvoice.findUnique({ where: { id: invoiceId } });
     if (!existing) {
       throw new ClinicError("invoice_not_found");
-    }
-
-    if (existing.status === "paid") {
-      throw new ClinicError(
-        action.action === "record_payment" ? "already_paid" : "invalid_transition"
-      );
     }
 
     if (existing.status !== "balance_due") {
       throw new ClinicError("invalid_transition");
     }
 
-    if (action.action === "void") {
-      const r = await tx.patientInvoice.updateMany({
-        where: { id: invoiceId, status: "balance_due" },
-        data: {
-          status: "void",
-          voidedAt: new Date(),
-        },
-      });
-      if (r.count === 0) {
-        throw new ClinicError("invalid_transition");
-      }
-    } else {
-      const receiptNumber = `REC-${Date.now().toString().slice(-6)}`;
-      const r = await tx.patientInvoice.updateMany({
-        where: { id: invoiceId, status: "balance_due" },
-        data: {
-          paidAmountEgp: existing.totalFeeEgp,
-          balanceEgp: 0,
-          status: "paid",
-          paymentMethod: action.paymentMethod,
-          receiptNumber,
-          paidAt: new Date(),
-        },
-      });
-      if (r.count === 0) {
-        const latest = await tx.patientInvoice.findUnique({ where: { id: invoiceId } });
-        if (latest?.status === "paid") {
-          throw new ClinicError("already_paid");
-        }
-        throw new ClinicError("invalid_transition");
-      }
+    const r = await tx.patientInvoice.updateMany({
+      where: { id: invoiceId, status: "balance_due" },
+      data: {
+        status: "void",
+        voidedAt: new Date(),
+      },
+    });
+    if (r.count === 0) {
+      throw new ClinicError("invalid_transition");
     }
 
     return (await tx.patientInvoice.findUnique({
       where: { id: invoiceId },
-      include: { doctor: true, items: true },
+      include: INVOICE_WITH_ITEMS_INCLUDE,
     }))!;
   });
 }
