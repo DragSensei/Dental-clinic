@@ -54,7 +54,11 @@ export function buildClinicMapUrls(rawQuery: string): {
   externalUrl: string;
   embedUrl: string;
 } {
-  const trimmed = rawQuery.trim() || DEFAULT_VISIT_INFO.mapQuery;
+  const rawTrimmed = rawQuery.trim();
+  const hasUnsafeScheme =
+    /^[a-z][a-z0-9+.-]*:/i.test(rawTrimmed) && !/^https?:\/\//i.test(rawTrimmed);
+  const trimmed =
+    !rawTrimmed || hasUnsafeScheme ? DEFAULT_VISIT_INFO.mapQuery : rawTrimmed;
   let embedQuery = trimmed;
   let externalUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(trimmed)}`;
 

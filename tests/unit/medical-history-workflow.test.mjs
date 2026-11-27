@@ -44,6 +44,25 @@ describe("medical history workflow contracts", () => {
     const urlMap = buildClinicMapUrls("https://www.google.com/maps/search/?api=1&query=30.0561,31.3301");
     assert.ok(urlMap.embedUrl.includes("q=30.0561%2C31.3301"));
 
+    const jsMap = buildClinicMapUrls("javascript:alert(1)");
+    assert.ok(
+      jsMap.embedUrl.includes(`q=${encodeURIComponent(DEFAULT_VISIT_INFO.mapQuery)}`),
+      `Expected javascript: scheme to fall back to default location; got ${jsMap.embedUrl}`
+    );
+    assert.ok(
+      jsMap.externalUrl.includes(`query=${encodeURIComponent(DEFAULT_VISIT_INFO.mapQuery)}`),
+      `Expected externalUrl to fall back to default location; got ${jsMap.externalUrl}`
+    );
+    assert.ok(!jsMap.embedUrl.toLowerCase().includes("javascript"));
+    assert.ok(!jsMap.externalUrl.toLowerCase().includes("javascript"));
+
+    const evilUrlMap = buildClinicMapUrls("https://evil.example/?q=x");
+    assert.ok(
+      evilUrlMap.embedUrl.startsWith("https://maps.google.com/maps?"),
+      `Expected non-Google URL to still produce a Google Maps embed URL; got ${evilUrlMap.embedUrl}`
+    );
+    assert.ok(!evilUrlMap.embedUrl.includes("evil.example"));
+
     assert.throws(() => clinicSettingsSchema.parse({}));
   });
 
