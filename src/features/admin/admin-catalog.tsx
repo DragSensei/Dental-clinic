@@ -37,34 +37,38 @@ export function Doctors({ doctors }: { doctors: readonly Doctor[] }) {
               whileHover={{ y: -3 }}
               className="h-full"
             >
-              <Panel className="group flex h-full flex-col justify-between gap-4 transition-[border-color,box-shadow] duration-200 hover:border-primary/45 hover:shadow-md">
-                <div>
-                  <h2 className="text-lg font-semibold transition-colors duration-200 group-hover:text-brand-primary">
-                    {copy.name}
-                  </h2>
-                  <p className="mt-1 text-sm text-muted-foreground">{copy.specialty}</p>
-                  <p className="mt-4 text-sm leading-6">{copy.bio}</p>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
-                  <p className="text-xs text-muted-foreground tabular-nums">
-                    {interpolate(t.admin.doctors.linked, { count: doctor.serviceIds.length })}
-                  </p>
-                  <Link
-                    className={buttonVariants({
-                      variant: "outline",
-                      className: "group/btn min-h-11 inline-flex items-center gap-1.5 transition-colors group-hover:border-primary/40",
-                    })}
-                    href={`/admin/doctors/${doctor.id}`}
-                    prefetch
-                  >
-                    <span>{t.admin.doctors.editProfile}</span>
-                    <ArrowRight
-                      aria-hidden="true"
-                      className="size-3.5 transition-transform duration-200 group-hover/btn:translate-x-0.5 rtl:rotate-180 rtl:group-hover/btn:-translate-x-0.5"
-                    />
-                  </Link>
-                </div>
-              </Panel>
+              <Link
+                href={`/admin/doctors/${doctor.id}`}
+                prefetch
+                className="block h-full rounded-2xl focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <Panel className="group flex h-full cursor-pointer flex-col justify-between gap-4 transition-[border-color,box-shadow] duration-200 hover:border-primary/45 hover:shadow-md">
+                  <div>
+                    <h2 className="text-lg font-semibold transition-colors duration-200 group-hover:text-brand-primary">
+                      {copy.name}
+                    </h2>
+                    <p className="mt-1 text-sm text-muted-foreground">{copy.specialty}</p>
+                    <p className="mt-4 text-sm leading-6">{copy.bio}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      {interpolate(t.admin.doctors.linked, { count: doctor.serviceIds.length })}
+                    </p>
+                    <span
+                      className={buttonVariants({
+                        variant: "outline",
+                        className: "group/btn min-h-11 inline-flex items-center gap-1.5 transition-colors group-hover:border-primary/40",
+                      })}
+                    >
+                      <span>{t.admin.doctors.editProfile}</span>
+                      <ArrowRight
+                        aria-hidden="true"
+                        className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5"
+                      />
+                    </span>
+                  </div>
+                </Panel>
+              </Link>
             </motion.div>
           );
         })}
@@ -294,62 +298,66 @@ export function Services({ services, doctors = [] }: { services: readonly Servic
                   whileHover={{ y: -4 }}
                   className="h-full"
                 >
-                  <Panel className="group flex h-full flex-col justify-between gap-4 transition-[border-color,box-shadow] duration-200 hover:border-primary/45 hover:shadow-md">
-                    <div className="flex items-start gap-4">
-                      {service.image ? (
-                        <div className="hidden size-20 shrink-0 overflow-hidden rounded-xl border border-border bg-muted sm:block">
-                          <img
-                            src={service.image}
-                            alt=""
-                            className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
-                          />
-                        </div>
-                      ) : null}
-                      <div className="min-w-0 flex-1">
-                        <div className="mb-2 flex flex-wrap items-center gap-2">
-                          <Badge variant="accent" className="rounded-full font-semibold">
-                            {copy.categoryLabel}
-                          </Badge>
-                          <Badge variant="outline" className="rounded-full bg-muted/50 text-[11px] text-muted-foreground">
-                            {serviceLanguageBadge(service, t)}
-                          </Badge>
-                        </div>
-                        <h2 className="text-lg font-semibold leading-snug transition-colors duration-200 group-hover:text-brand-primary">
-                          {copy.title}
-                        </h2>
-                        {secondaryTitle ? (
-                          <p className="mt-0.5 text-xs text-muted-foreground" dir={locale === "ar" ? "ltr" : "rtl"}>
-                            {secondaryTitle}
-                          </p>
+                  <Link
+                    href={`/admin/services/${service.id}`}
+                    prefetch
+                    className="block h-full rounded-2xl focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <Panel className="group flex h-full cursor-pointer flex-col justify-between gap-4 transition-[border-color,box-shadow] duration-200 hover:border-primary/45 hover:shadow-md">
+                      <div className="flex items-start gap-4">
+                        {service.image ? (
+                          <div className="hidden size-20 shrink-0 overflow-hidden rounded-xl border border-border bg-muted sm:block">
+                            <img
+                              src={service.image}
+                              alt=""
+                              className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
+                            />
+                          </div>
                         ) : null}
-                        <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{copy.description}</p>
+                        <div className="min-w-0 flex-1">
+                          <div className="mb-2 flex flex-wrap items-center gap-2">
+                            <Badge variant="accent" className="rounded-full font-semibold">
+                              {copy.categoryLabel}
+                            </Badge>
+                            <Badge variant="outline" className="rounded-full bg-muted/50 text-[11px] text-muted-foreground">
+                              {serviceLanguageBadge(service, t)}
+                            </Badge>
+                          </div>
+                          <h2 className="text-lg font-semibold leading-snug transition-colors duration-200 group-hover:text-brand-primary">
+                            {copy.title}
+                          </h2>
+                          {secondaryTitle ? (
+                            <p className="mt-0.5 text-xs text-muted-foreground" dir={locale === "ar" ? "ltr" : "rtl"}>
+                              {secondaryTitle}
+                            </p>
+                          ) : null}
+                          <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{copy.description}</p>
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 tabular-nums">
-                          <Clock3 aria-hidden="true" className="size-3.5" />
-                          {interpolate(t.admin.services.minutes, { count: service.durationMinutes })}
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 tabular-nums">
-                          <Stethoscope aria-hidden="true" className="size-3.5" />
-                          {assignedCount}
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 tabular-nums">
+                            <Clock3 aria-hidden="true" className="size-3.5" />
+                            {interpolate(t.admin.services.minutes, { count: service.durationMinutes })}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 tabular-nums">
+                            <Stethoscope aria-hidden="true" className="size-3.5" />
+                            {assignedCount}
+                          </span>
+                        </div>
+                        <span
+                          className={buttonVariants({
+                            variant: "outline",
+                            className: "group/btn min-h-11 inline-flex items-center gap-1.5 transition-colors group-hover:border-primary/40",
+                          })}
+                        >
+                          <span>{t.admin.services.editService}</span>
+                          <ArrowRight aria-hidden="true" className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5" />
                         </span>
                       </div>
-                      <Link
-                        className={buttonVariants({
-                          variant: "outline",
-                          className: "group/btn min-h-11 inline-flex items-center gap-1.5 transition-colors group-hover:border-primary/40",
-                        })}
-                        href={`/admin/services/${service.id}`}
-                        prefetch
-                      >
-                        <span>{t.admin.services.editService}</span>
-                        <ArrowRight aria-hidden="true" className="size-3.5 transition-transform duration-200 group-hover/btn:translate-x-0.5 rtl:rotate-180 rtl:group-hover/btn:-translate-x-0.5" />
-                      </Link>
-                    </div>
-                  </Panel>
+                    </Panel>
+                  </Link>
                 </motion.div>
               );
             })}

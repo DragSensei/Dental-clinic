@@ -428,6 +428,7 @@ model ClinicSettings {
   id                           String   @id @default("default")
   attendanceConfirmWindowHours Int      @default(24)
   insuranceSectionEnabled      Boolean  @default(true)
+  visitInfo                    Json?
   updatedAt                    DateTime @updatedAt
 
   @@map("clinic_settings")

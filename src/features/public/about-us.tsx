@@ -1,5 +1,7 @@
 "use client";
+/* eslint-disable @next/next/no-img-element */
 
+import { useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -8,6 +10,7 @@ import {
   Users,
   ArrowRight,
 } from "lucide-react";
+import { DOCTOR_FALLBACK_IMAGES } from "@/components/shared/doctor-expandable-card";
 import { useClinic } from "@/data/use-clinic";
 import { localizedDoctor } from "@/data/mock/localized-copy";
 import {
@@ -19,8 +22,12 @@ import { useI18n } from "@/i18n/locale-provider";
 import { buttonVariants } from "@/components/ui/button";
 
 export function AboutUs() {
-  const { doctors } = useClinic();
+  const { doctors, hydrateClinicData } = useClinic();
   const { locale } = useI18n();
+
+  useEffect(() => {
+    void hydrateClinicData();
+  }, [hydrateClinicData]);
 
   return (
     <main className="page-shell min-h-[70vh] py-12">
@@ -119,16 +126,25 @@ export function AboutUs() {
         </div>
 
         <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {doctors.map((doctor) => {
+          {doctors.map((doctor, index) => {
             const copy = localizedDoctor(doctor, locale);
+            const imageSrc =
+              copy.image || DOCTOR_FALLBACK_IMAGES[index % DOCTOR_FALLBACK_IMAGES.length];
             return (
-              <div
+              <Link
                 key={doctor.id}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-brand-border bg-card p-6 shadow-xs transition-all hover:shadow-md"
+                href={`/doctors?doctorId=${encodeURIComponent(doctor.id)}`}
+                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-brand-border bg-card p-6 shadow-xs transition-all hover:border-brand-primary/60 hover:shadow-md focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <div>
-                  <div className="flex size-16 items-center justify-center rounded-2xl bg-brand-subtle text-2xl font-bold text-brand-primary shadow-xs">
-                    {copy.name.slice(0, 2)}
+                  <div className="relative aspect-4/3 w-full overflow-hidden rounded-xl border border-brand-border bg-muted">
+                    <img
+                      src={imageSrc}
+                      alt={copy.name}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
+                    />
                   </div>
                   <h3 className="mt-5 text-xl font-bold text-foreground group-hover:text-brand-primary transition-colors">
                     {copy.name}
@@ -140,12 +156,16 @@ export function AboutUs() {
                     {copy.bio}
                   </p>
                 </div>
-                <div className="mt-6 border-t border-brand-border/60 pt-4">
+                <div className="mt-6 flex items-center justify-between gap-2 border-t border-brand-border/60 pt-4">
                   <span className="text-xs text-muted-foreground">
                     Covers {doctor.serviceIds.length} specialty procedures
                   </span>
+                  <ArrowRight
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-brand-primary rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
+                  />
                 </div>
-              </div>
+              </Link>
             );
           })}
         </div>

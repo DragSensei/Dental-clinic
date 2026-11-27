@@ -82,6 +82,9 @@ export function NavigationProgressProvider({ children }: { children: ReactNode }
   } | null>(null);
 
   const currentFullHref = `${pathname}${search}`;
+  if (pendingNav && pendingNav.startedAtUrl !== currentFullHref) {
+    setPendingNav(null);
+  }
   const pendingTarget =
     pendingNav && pendingNav.startedAtUrl === currentFullHref ? pendingNav.target : null;
 

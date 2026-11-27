@@ -145,8 +145,10 @@ export function TransposedScheduleGrid({
                     isToday ? "bg-primary/10" : "bg-card"
                   )}
                 >
-                  <button
-                    type="button"
+                  {
+                    // ast-grep-ignore: 09-no-raw-interactive-elements -- custom sticky calendar day cell layout
+                    <button
+                      type="button"
                     onClick={() => ctx?.onRequestViewChange?.("day", dayDate)}
                     className="flex min-h-11 w-full flex-col items-start justify-center rounded-xl px-1.5 py-1 text-start transition-colors hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring"
                   >
@@ -173,7 +175,8 @@ export function TransposedScheduleGrid({
                     >
                       {dayDateFmt.format(dayDate)}
                     </span>
-                  </button>
+                    </button>
+                  }
                 </div>
 
                 {/* Horizontal Timeline Track */}
@@ -220,6 +223,7 @@ export function TransposedScheduleGrid({
                     const appt = meta.appointment;
                     const isSelected = selectedId ? selectedId === appt.id : meta.isSelected;
                     return (
+                      // ast-grep-ignore: 09-no-raw-interactive-elements -- positioned calendar appointment block
                       <button
                         key={event.id}
                         type="button"

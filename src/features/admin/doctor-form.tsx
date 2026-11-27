@@ -138,7 +138,7 @@ export function DoctorForm({
                 variant: "outline",
                 className: "min-h-11 inline-flex items-center gap-2",
               })}
-              href={`/doctors/${doctor.id}`}
+              href={`/doctors?doctorId=${encodeURIComponent(doctor.id)}`}
             >
               <ExternalLink aria-hidden="true" className="size-4" />
               {t.admin.doctors.viewPublicProfile}

@@ -95,6 +95,7 @@ export function MiniCalendarPanel({
           const isToday = mounted && iso === todayIso;
           const hasEvents = appointmentDates.has(iso);
           return (
+            // ast-grep-ignore: 09-no-raw-interactive-elements -- compact mini-calendar day cell
             <button
               key={iso}
               type="button"

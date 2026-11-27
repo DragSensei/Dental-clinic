@@ -485,15 +485,30 @@ export const availabilityQuerySchema = z.object({
   extended: z.enum(["1", "true"]).optional(),
 });
 
+export const visitInfoSchema = z.object({
+  locationTitle: z.string().trim().min(1).max(200),
+  locationAddress: z.string().trim().min(1).max(400),
+  mapQuery: z.string().trim().min(1).max(500),
+  phonePrimary: z.string().trim().min(1).max(100),
+  phoneWhatsapp: z.string().trim().min(1).max(100),
+  hoursPrimary: z.string().trim().min(1).max(200),
+  hoursSecondary: z.string().trim().min(1).max(200),
+  hoursNote: z.string().trim().min(1).max(200),
+  email: emailSchema,
+  emergencyPhone: z.string().trim().min(1).max(120),
+});
+
 export const clinicSettingsSchema = z
   .object({
     attendanceConfirmWindowHours: z.number().int().min(0).max(168).optional(),
     insuranceSectionEnabled: z.boolean().optional(),
+    visitInfo: visitInfoSchema.optional(),
   })
   .refine(
     (data) =>
       data.attendanceConfirmWindowHours !== undefined ||
-      data.insuranceSectionEnabled !== undefined,
+      data.insuranceSectionEnabled !== undefined ||
+      data.visitInfo !== undefined,
     { message: "At least one clinic setting field is required" }
   );
 

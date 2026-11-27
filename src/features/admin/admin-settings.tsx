@@ -1,15 +1,17 @@
 "use client";
 import { useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { Clock, LogOut, Shield } from "lucide-react";
+import { Clock, LogOut, MapPin, Shield } from "lucide-react";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { useClinic } from "@/data/use-clinic";
 import { useI18n } from "@/i18n/locale-provider";
+import type { VisitInfo } from "@/lib/visit-info";
 import { PageTitle, Panel } from "@/features/admin/admin-ui";
 import { useAdminSidebar } from "./admin-sidebar-context";
 
@@ -24,8 +26,35 @@ export function AdminSettings({ clinic }: { clinic: ReturnType<typeof useClinic>
   const [savingInsurance, setSavingInsurance] = useState(false);
   const [insuranceSaved, setInsuranceSaved] = useState(false);
   const [insuranceError, setInsuranceError] = useState("");
+  const [visitDraft, setVisitDraft] = useState<VisitInfo | null>(null);
+  const [savingVisit, setSavingVisit] = useState(false);
+  const [visitSaved, setVisitSaved] = useState(false);
+  const [visitError, setVisitError] = useState("");
 
   const displayedWindowHours = windowHoursInput ?? String(clinic.attendanceConfirmWindowHours);
+  const displayedVisit = visitDraft ?? clinic.visitInfo;
+
+  const updateVisitField = (field: keyof VisitInfo, value: string) => {
+    setVisitDraft({ ...displayedVisit, [field]: value });
+    setVisitSaved(false);
+    setVisitError("");
+  };
+
+  const handleSaveVisit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setVisitError("");
+    setVisitSaved(false);
+    setSavingVisit(true);
+    try {
+      await clinic.updateClinicSettings({ visitInfo: displayedVisit });
+      setVisitDraft(null);
+      setVisitSaved(true);
+    } catch {
+      setVisitError(t.admin.settings.visitInfoError);
+    } finally {
+      setSavingVisit(false);
+    }
+  };
 
   const handleSaveWindow = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -201,6 +230,164 @@ export function AdminSettings({ clinic }: { clinic: ReturnType<typeof useClinic>
                 <Alert role="status" aria-live="polite" className="border-brand-border bg-brand-subtle">
                   <AlertDescription className="text-sm font-medium text-foreground">
                     {t.admin.settings.insuranceSectionSaved}
+                  </AlertDescription>
+                </Alert>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </Panel>
+
+        <Panel>
+          <div className="flex items-center gap-2">
+            <MapPin aria-hidden="true" className="size-5 text-primary" />
+            <h2 className="text-lg font-semibold">{t.admin.settings.visitInfoTitle}</h2>
+          </div>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+            {t.admin.settings.visitInfoDesc}
+          </p>
+          <form onSubmit={handleSaveVisit} className="mt-5 space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="visit-location-title">{t.admin.settings.visitLocationTitle}</Label>
+                <Input
+                  id="visit-location-title"
+                  required
+                  value={displayedVisit.locationTitle}
+                  onChange={(e) => updateVisitField("locationTitle", e.target.value)}
+                  className="min-h-11"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="visit-email">{t.admin.settings.visitEmail}</Label>
+                <Input
+                  id="visit-email"
+                  type="email"
+                  required
+                  value={displayedVisit.email}
+                  onChange={(e) => updateVisitField("email", e.target.value)}
+                  className="min-h-11"
+                />
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label htmlFor="visit-location-address">{t.admin.settings.visitLocationAddress}</Label>
+                <Textarea
+                  id="visit-location-address"
+                  required
+                  rows={2}
+                  value={displayedVisit.locationAddress}
+                  onChange={(e) => updateVisitField("locationAddress", e.target.value)}
+                />
+              </div>
+              <div className="space-y-2 sm:col-span-2">
+                <Label htmlFor="visit-map-query">{t.admin.settings.visitMapQuery}</Label>
+                <Input
+                  id="visit-map-query"
+                  required
+                  value={displayedVisit.mapQuery}
+                  onChange={(e) => updateVisitField("mapQuery", e.target.value)}
+                  className="min-h-11"
+                />
+                <p className="text-xs text-muted-foreground">{t.admin.settings.visitMapHint}</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="visit-phone-primary">{t.admin.settings.visitPhonePrimary}</Label>
+                <Input
+                  id="visit-phone-primary"
+                  required
+                  value={displayedVisit.phonePrimary}
+                  onChange={(e) => updateVisitField("phonePrimary", e.target.value)}
+                  className="min-h-11"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="visit-phone-whatsapp">{t.admin.settings.visitPhoneWhatsapp}</Label>
+                <Input
+                  id="visit-phone-whatsapp"
+                  required
+                  value={displayedVisit.phoneWhatsapp}
+                  onChange={(e) => updateVisitField("phoneWhatsapp", e.target.value)}
+                  className="min-h-11"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="visit-hours-primary">{t.admin.settings.visitHoursPrimary}</Label>
+                <Input
+                  id="visit-hours-primary"
+                  required
+                  value={displayedVisit.hoursPrimary}
+                  onChange={(e) => updateVisitField("hoursPrimary", e.target.value)}
+                  className="min-h-11"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="visit-hours-secondary">{t.admin.settings.visitHoursSecondary}</Label>
+                <Input
+                  id="visit-hours-secondary"
+                  required
+                  value={displayedVisit.hoursSecondary}
+                  onChange={(e) => updateVisitField("hoursSecondary", e.target.value)}
+                  className="min-h-11"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="visit-hours-note">{t.admin.settings.visitHoursNote}</Label>
+                <Input
+                  id="visit-hours-note"
+                  required
+                  value={displayedVisit.hoursNote}
+                  onChange={(e) => updateVisitField("hoursNote", e.target.value)}
+                  className="min-h-11"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="visit-emergency-phone">{t.admin.settings.visitEmergencyPhone}</Label>
+                <Input
+                  id="visit-emergency-phone"
+                  required
+                  value={displayedVisit.emergencyPhone}
+                  onChange={(e) => updateVisitField("emergencyPhone", e.target.value)}
+                  className="min-h-11"
+                />
+              </div>
+            </div>
+            <Button
+              type="submit"
+              variant="accent"
+              disabled={savingVisit}
+              className="min-h-11 font-semibold shadow-xs transition-transform active:scale-[0.98]"
+            >
+              {t.admin.settings.visitInfoSave}
+            </Button>
+          </form>
+          <AnimatePresence initial={false}>
+            {visitError && (
+              <motion.div
+                key="visit-error"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: "easeOut" }}
+                className="mt-4"
+              >
+                <AlertErrorWithEverything
+                  description={visitError}
+                  onDismiss={() => setVisitError("")}
+                  dismissLabel={locale === "ar" ? "إغلاق" : "Dismiss"}
+                />
+              </motion.div>
+            )}
+            {visitSaved && (
+              <motion.div
+                key="visit-saved"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: "easeOut" }}
+                className="mt-4"
+              >
+                <Alert role="status" aria-live="polite" className="border-brand-border bg-brand-subtle">
+                  <AlertDescription className="text-sm font-medium text-foreground">
+                    {t.admin.settings.visitInfoSaved}
                   </AlertDescription>
                 </Alert>
               </motion.div>

@@ -143,12 +143,13 @@ export function ServiceMetadataSection({
             {SERVICE_IMAGE_PRESETS.map((preset) => {
               const selected = image.trim() === preset.url;
               return (
-                <button
+                <Button
                   key={preset.url}
                   type="button"
+                  variant="ghost"
                   aria-pressed={selected}
                   onClick={() => onPatchDraft({ image: preset.url })}
-                  className={`group relative min-h-11 overflow-hidden rounded-xl border text-start transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+                  className={`group relative block min-h-11 overflow-hidden rounded-xl border p-0 text-start whitespace-normal transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
                     selected
                       ? "border-primary ring-2 ring-ring"
                       : "border-border hover:border-brand-primary/50"
@@ -171,7 +172,7 @@ export function ServiceMetadataSection({
                       <Check aria-hidden="true" className="size-3" />
                     </span>
                   )}
-                </button>
+                </Button>
               );
             })}
           </div>

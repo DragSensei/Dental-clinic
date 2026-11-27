@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Clock,
@@ -21,6 +21,8 @@ import { AppCombobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useClinic } from "@/data/use-clinic";
+import { buildClinicMapUrls } from "@/lib/visit-info";
 
 const DEPARTMENT_OPTIONS = [
   { value: "General Consultation", label: "General Check-up & Consultation" },
@@ -32,6 +34,7 @@ const DEPARTMENT_OPTIONS = [
 ];
 
 export function ContactUs() {
+  const { visitInfo, hydrateClinicData } = useClinic();
   const [submitted, setSubmitted] = useState(false);
   const [formData, setFormData] = useState({
     name: "",
@@ -40,6 +43,12 @@ export function ContactUs() {
     department: "General Consultation",
     message: "",
   });
+
+  useEffect(() => {
+    void hydrateClinicData();
+  }, [hydrateClinicData]);
+
+  const { externalUrl, embedUrl } = buildClinicMapUrls(visitInfo.mapQuery);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,11 +85,11 @@ export function ContactUs() {
                     <span>Clinic Location</span>
                   </div>
                   <h2 className="mt-1 text-2xl font-bold text-foreground">
-                    Synapsys Office, Nasr City
+                    {visitInfo.locationTitle}
                   </h2>
                 </div>
                 <a
-                  href="https://www.google.com/maps/search/?api=1&query=Synapsys+Nasr+City+Cairo+Egypt"
+                  href={externalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className={buttonVariants({
@@ -93,15 +102,15 @@ export function ContactUs() {
                 </a>
               </div>
               <p className="mt-3 text-sm text-muted-foreground">
-                Makram Ebeid / Abbas El Akkad District, Nasr City, Cairo Governorate, Egypt. Convenient parking and wheelchair accessible.
+                {visitInfo.locationAddress}
               </p>
             </div>
 
             {/* Embedded Google Maps Frame */}
             <div className="relative h-80 sm:h-96 w-full border-t border-brand-border bg-muted">
               <iframe
-                title="Synapsys Office Nasr City Location"
-                src="https://maps.google.com/maps?q=Nasr+City,+Cairo,+Egypt&t=&z=15&ie=UTF8&iwloc=&output=embed"
+                title={visitInfo.locationTitle}
+                src={embedUrl}
                 className="h-full w-full border-0"
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
@@ -118,8 +127,8 @@ export function ContactUs() {
               <h3 className="mt-4 font-semibold text-foreground">Phone & WhatsApp</h3>
               <p className="mt-2 text-sm text-muted-foreground">Direct lines for consultations and bookings:</p>
               <div className="mt-3 space-y-1 text-sm font-medium text-brand-primary">
-                <p>+20 2 2270 9988</p>
-                <p>+20 100 456 7890</p>
+                <p>{visitInfo.phonePrimary}</p>
+                <p>{visitInfo.phoneWhatsapp}</p>
               </div>
             </div>
 
@@ -129,9 +138,9 @@ export function ContactUs() {
               </div>
               <h3 className="mt-4 font-semibold text-foreground">Clinic Hours</h3>
               <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
-                <li><strong className="text-foreground">Sat – Thu:</strong> 9:00 AM – 8:00 PM</li>
-                <li><strong className="text-foreground">Friday:</strong> Emergency on-call only</li>
-                <li className="text-xs text-brand-primary mt-2">Appointments prioritized</li>
+                <li>{visitInfo.hoursPrimary}</li>
+                <li>{visitInfo.hoursSecondary}</li>
+                <li className="text-xs text-brand-primary mt-2">{visitInfo.hoursNote}</li>
               </ul>
             </div>
 
@@ -142,7 +151,7 @@ export function ContactUs() {
               <h3 className="mt-4 font-semibold text-foreground">Email Inquiries</h3>
               <p className="mt-2 text-sm text-muted-foreground">Send medical records or inquiries to:</p>
               <p className="mt-2 text-sm font-medium text-brand-primary break-all">
-                contact@bluehavendental.com
+                {visitInfo.email}
               </p>
             </div>
 
@@ -155,7 +164,7 @@ export function ContactUs() {
                 For severe tooth pain, accidents, or knocked-out teeth, our on-call dental surgeon is available:
               </p>
               <p className="mt-2 text-sm font-bold text-destructive">
-                +20 122 000 9988 (24/7)
+                {visitInfo.emergencyPhone}
               </p>
             </div>
           </div>

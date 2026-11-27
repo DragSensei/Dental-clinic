@@ -216,12 +216,13 @@ export function SiteNavInteractive() {
                         const Icon = CATEGORY_ICONS[cat] || ShieldCheck;
                         const isSelected = cat === activeCategory;
                         return (
-                          <button
+                          <Button
                             key={cat}
                             type="button"
+                            variant="ghost"
                             onMouseEnter={() => setSelectedCategory(cat)}
                             onClick={() => setSelectedCategory(cat)}
-                            className={`flex w-full min-h-11 items-center gap-2.5 rounded-xl px-2.5 py-2 text-start text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                            className={`flex w-full min-h-11 items-center justify-start gap-2.5 rounded-xl px-2.5 py-2 text-start text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                               isSelected
                                 ? "bg-secondary font-semibold text-foreground shadow-xs"
                                 : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
@@ -229,7 +230,7 @@ export function SiteNavInteractive() {
                           >
                             <Icon className="size-4 shrink-0 text-primary" />
                             <span className="truncate">{cat}</span>
-                          </button>
+                          </Button>
                         );
                       })}
                     </div>
@@ -254,11 +255,12 @@ export function SiteNavInteractive() {
                         {(categorizedServices.get(activeCategory) || []).map((service) => {
                           const copy = localizedService(service, locale);
                           return (
-                            <button
+                            <Button
                               key={service.id}
                               type="button"
+                              variant="ghost"
                               onClick={(e) => handleServiceClick(service, e.currentTarget)}
-                              className="group flex w-full min-h-11 items-center justify-between rounded-xl px-2.5 py-1.5 text-start transition-colors hover:bg-secondary/70 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              className="group flex w-full min-h-11 items-center justify-between rounded-xl px-2.5 py-1.5 text-start whitespace-normal transition-colors hover:bg-secondary/70 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                               <div className="min-w-0 pe-2">
                                 <h4 className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors">
@@ -271,7 +273,7 @@ export function SiteNavInteractive() {
                               <span className="shrink-0 text-[11px] text-muted-foreground bg-secondary px-2 py-0.5 rounded-full font-mono">
                                 {service.durationMinutes}m
                               </span>
-                            </button>
+                            </Button>
                           );
                         })}
                       </div>

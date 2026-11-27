@@ -15,6 +15,7 @@ export function useClinic() {
     invoices,
     attendanceConfirmWindowHours,
     insuranceSectionEnabled,
+    visitInfo,
     hydratedPatientEmails,
   } = useSyncExternalStore(
     repository.subscribe,
@@ -33,6 +34,7 @@ export function useClinic() {
     invoices,
     attendanceConfirmWindowHours,
     insuranceSectionEnabled,
+    visitInfo,
     hydratedPatientEmails,
     bookAppointment: repository.bookAppointment,
     cancelAppointment: repository.cancelAppointment,

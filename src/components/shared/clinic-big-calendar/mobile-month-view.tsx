@@ -74,6 +74,7 @@ export function MobileMonthView({
               const isSelected = iso === selectedIso;
               const weekend = day.getDay() === 0 || day.getDay() === 6;
               return (
+                // ast-grep-ignore: 09-no-raw-interactive-elements -- calendar month grid day cell
                 <button
                   key={iso}
                   type="button"
@@ -126,8 +127,10 @@ export function MobileMonthView({
           const meta = ev.resource;
           return (
             <li key={ev.id}>
-              <button
-                type="button"
+              {
+                // ast-grep-ignore: 09-no-raw-interactive-elements -- calendar day agenda appointment item
+                <button
+                  type="button"
                 onClick={() => onSelectAppointment?.(meta.appointment)}
                 className={cn(
                   "flex min-h-11 w-full items-center gap-3 rounded-xl bg-muted/50 px-3 py-2.5 text-start",
@@ -159,6 +162,7 @@ export function MobileMonthView({
                   />
                 )}
               </button>
+              }
             </li>
           );
         })}

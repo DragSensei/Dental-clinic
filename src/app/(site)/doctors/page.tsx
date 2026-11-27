@@ -1,5 +1,13 @@
-import { AboutUs } from "@/features/public/about-us";
+import { Suspense } from "react";
+import {
+  DoctorProfileFallback,
+  DoctorsDirectoryOrProfile,
+} from "@/features/public/doctor-profile";
 
 export default function Page() {
-  return <AboutUs />;
+  return (
+    <Suspense fallback={<DoctorProfileFallback />}>
+      <DoctorsDirectoryOrProfile />
+    </Suspense>
+  );
 }

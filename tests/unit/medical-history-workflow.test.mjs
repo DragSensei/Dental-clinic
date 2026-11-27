@@ -13,6 +13,10 @@ import {
   NO_KNOWN_ALLERGIES,
   NONE_REPORTED,
 } from "../../src/lib/intake-constants.ts";
+import {
+  DEFAULT_VISIT_INFO,
+  buildClinicMapUrls,
+} from "../../src/lib/visit-info.ts";
 
 describe("medical history workflow contracts", () => {
   it("exports canonical conditions and allergies constants", () => {
@@ -28,6 +32,17 @@ describe("medical history workflow contracts", () => {
 
     const windowOnly = clinicSettingsSchema.parse({ attendanceConfirmWindowHours: 12 });
     assert.equal(windowOnly.attendanceConfirmWindowHours, 12);
+
+    const visitOnly = clinicSettingsSchema.parse({ visitInfo: DEFAULT_VISIT_INFO });
+    assert.equal(visitOnly.visitInfo?.email, DEFAULT_VISIT_INFO.email);
+
+    const plainMap = buildClinicMapUrls("Synapsys Nasr City Cairo Egypt");
+    assert.ok(plainMap.embedUrl.includes("q=Synapsys%20Nasr%20City%20Cairo%20Egypt"));
+    assert.ok(!plainMap.embedUrl.includes("iwloc="));
+    assert.ok(plainMap.externalUrl.includes("query=Synapsys%20Nasr%20City%20Cairo%20Egypt"));
+
+    const urlMap = buildClinicMapUrls("https://www.google.com/maps/search/?api=1&query=30.0561,31.3301");
+    assert.ok(urlMap.embedUrl.includes("q=30.0561%2C31.3301"));
 
     assert.throws(() => clinicSettingsSchema.parse({}));
   });

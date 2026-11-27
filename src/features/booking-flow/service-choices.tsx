@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Check, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { Service } from "@/data/mock/catalog";
 import { localizedService } from "@/data/mock/localized-copy";
 import { interpolate } from "@/i18n/format";
@@ -19,11 +20,12 @@ function Choice({
   detail: string;
 }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
       aria-pressed={selected}
       onClick={onClick}
-      className={`group relative min-h-20 rounded-2xl border p-4 text-start transition-all motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring ${
+      className={`group relative block min-h-20 rounded-2xl border p-4 text-start whitespace-normal transition-all motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring ${
         selected
           ? "border-brand-primary bg-brand-subtle ring-1 ring-brand-primary/50 shadow-xs"
           : "border-border bg-background hover:bg-muted/70"
@@ -46,7 +48,7 @@ function Choice({
         )}
       </div>
       <span className="mt-1.5 block text-sm leading-6 text-muted-foreground">{detail}</span>
-    </button>
+    </Button>
   );
 }
 

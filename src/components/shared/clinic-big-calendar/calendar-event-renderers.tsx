@@ -73,6 +73,7 @@ export function AgendaEventRow({ event }: EventProps<ClinicCalendarEvent>) {
 
 export function CustomDateHeader({ label, onDrillDown, isOffRange }: DateHeaderProps) {
   return (
+    // ast-grep-ignore: 09-no-raw-interactive-elements -- react-big-calendar custom date header cell
     <button
       type="button"
       onClick={onDrillDown}

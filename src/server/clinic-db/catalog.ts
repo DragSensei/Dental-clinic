@@ -1,6 +1,7 @@
 import { hashPassword } from "better-auth/crypto";
 import prisma from "@/lib/prisma";
 import { DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS } from "@/lib/clinic-time";
+import { normalizeVisitInfo, type VisitInfo } from "@/lib/visit-info";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 import { ClinicError } from "@/lib/clinic-errors";
 import { countR2ImageReferences, findAccountByUserId, minutes, provisionDoctorProfileTx } from "@/server/clinic-db/shared";
@@ -68,21 +69,25 @@ export async function updateClinicWorkingHours(
 export async function getClinicSettings(): Promise<{
   attendanceConfirmWindowHours: number;
   insuranceSectionEnabled: boolean;
+  visitInfo: VisitInfo;
 }> {
   const row = await prisma.clinicSettings.findUnique({ where: { id: "default" } });
   return {
     attendanceConfirmWindowHours:
       row?.attendanceConfirmWindowHours ?? DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS,
     insuranceSectionEnabled: row?.insuranceSectionEnabled ?? true,
+    visitInfo: normalizeVisitInfo(row?.visitInfo),
   };
 }
 
 export async function updateClinicSettings(input: {
   attendanceConfirmWindowHours?: number;
   insuranceSectionEnabled?: boolean;
+  visitInfo?: VisitInfo;
 }): Promise<{
   attendanceConfirmWindowHours: number;
   insuranceSectionEnabled: boolean;
+  visitInfo: VisitInfo;
 }> {
   const row = await prisma.clinicSettings.upsert({
     where: { id: "default" },
@@ -93,17 +98,24 @@ export async function updateClinicSettings(input: {
       ...(input.insuranceSectionEnabled !== undefined
         ? { insuranceSectionEnabled: input.insuranceSectionEnabled }
         : {}),
+      ...(input.visitInfo !== undefined
+        ? { visitInfo: normalizeVisitInfo(input.visitInfo) }
+        : {}),
     },
     create: {
       id: "default",
       attendanceConfirmWindowHours:
         input.attendanceConfirmWindowHours ?? DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS,
       insuranceSectionEnabled: input.insuranceSectionEnabled ?? true,
+      ...(input.visitInfo !== undefined
+        ? { visitInfo: normalizeVisitInfo(input.visitInfo) }
+        : {}),
     },
   });
   return {
     attendanceConfirmWindowHours: row.attendanceConfirmWindowHours,
     insuranceSectionEnabled: row.insuranceSectionEnabled,
+    visitInfo: normalizeVisitInfo(row.visitInfo),
   };
 }
 

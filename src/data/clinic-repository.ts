@@ -30,6 +30,7 @@ import {
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 import { apiJson, createTtlLoader, type TtlLoader } from "@/lib/client-api";
 import { ClinicError, type ClinicErrorCode } from "@/lib/clinic-errors";
+import { DEFAULT_VISIT_INFO, normalizeVisitInfo, type VisitInfo } from "@/lib/visit-info";
 
 export { ClinicError, type ClinicErrorCode };
 
@@ -55,6 +56,7 @@ type ClinicSnapshot = Readonly<{
   workingHours: readonly ClinicWorkingHoursDTO[];
   attendanceConfirmWindowHours: number;
   insuranceSectionEnabled: boolean;
+  visitInfo: VisitInfo;
   hydratedPatientEmails: Readonly<Record<string, boolean>>;
 }>;
 
@@ -82,6 +84,7 @@ const initialSnapshot: ClinicSnapshot = Object.freeze({
   ],
   attendanceConfirmWindowHours: DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS,
   insuranceSectionEnabled: true,
+  visitInfo: DEFAULT_VISIT_INFO,
   hydratedPatientEmails: Object.freeze({}),
 });
 let snapshot = initialSnapshot;
@@ -112,6 +115,7 @@ const clinicLoader = createTtlLoader(async () => {
     settings?: {
       attendanceConfirmWindowHours?: number;
       insuranceSectionEnabled?: boolean;
+      visitInfo?: VisitInfo;
     };
   }>("/api/clinic");
 
@@ -136,6 +140,9 @@ const clinicLoader = createTtlLoader(async () => {
       typeof data.settings?.insuranceSectionEnabled === "boolean"
         ? data.settings.insuranceSectionEnabled
         : snapshot.insuranceSectionEnabled,
+    visitInfo: data.settings?.visitInfo
+      ? normalizeVisitInfo(data.settings.visitInfo)
+      : snapshot.visitInfo,
   });
 }, HYDRATION_TTL_MS);
 
@@ -571,14 +578,17 @@ export function canConfirmAttendance(
 export async function updateClinicSettings(input: {
   attendanceConfirmWindowHours?: number;
   insuranceSectionEnabled?: boolean;
+  visitInfo?: VisitInfo;
 }): Promise<{
   attendanceConfirmWindowHours: number;
   insuranceSectionEnabled: boolean;
+  visitInfo: VisitInfo;
 }> {
   const data = await apiJson<{
     settings: {
       attendanceConfirmWindowHours: number;
       insuranceSectionEnabled: boolean;
+      visitInfo: VisitInfo;
     };
   }>("/api/admin/settings", {
     method: "PUT",
@@ -588,6 +598,7 @@ export async function updateClinicSettings(input: {
     ...snapshot,
     attendanceConfirmWindowHours: data.settings.attendanceConfirmWindowHours,
     insuranceSectionEnabled: data.settings.insuranceSectionEnabled,
+    visitInfo: normalizeVisitInfo(data.settings.visitInfo),
   });
   return data.settings;
 }

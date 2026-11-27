@@ -35,6 +35,21 @@
 
 > Archived October/November 2026 resolved triage entries (`BUG-2026-ADMIN-LOGIN-REDIRECT`, `BUG-2026-CTA-NAV`, `BUG-2026-001`, `BUG-2026-002`) live in [docs/state-archive/2026-10.md](docs/state-archive/2026-10.md) and [docs/state-archive/2026-11.md](docs/state-archive/2026-11.md).
 
+### BUG-2026-010 — Browser Back Navigation Resurrects Stale Route Skeleton
+- STATUS: RESOLVED
+- ROOT CAUSE: `NavigationProgressProvider` in `src/components/shared/portal-navigation-context.tsx` derived `pendingTarget` from `pendingNav.startedAtUrl === currentFullHref`, so when forward navigation completed, `pendingTarget` became `null` without clearing `pendingNav` in state. Pressing browser Back (`popstate`) returned `currentFullHref` to `pendingNav.startedAtUrl`, resurrecting the skeleton until the 15s timeout or a full refresh.
+- CANONICAL OWNER: src/components/shared/portal-navigation-context.tsx
+- PREVENTION CLASS: RUNTIME_JOURNEY
+- VERIFICATION OWNER: `npx tsc --noEmit`, `npm run lint`, `npm run test:unit`
+
+### BUG-2026-009 — `/visit` Embedded Map Missing Red Pin & Opening District Instead of Clinic
+- STATUS: GUARDED
+- ROOT CAUSE: `src/features/public/contact-us.tsx` hardcoded `q=Nasr+City,+Cairo,+Egypt` with `&iwloc=&output=embed` on the Google Maps `<iframe>` while the external "Open in Google Maps" link used `Synapsys+Nasr+City+Cairo+Egypt`, causing the district-level embed to omit the red place marker and its internal "Open in Maps" button to open generic Nasr City. Also moved `/visit` contact, hours, emergency, and location info to `ClinicSettings.visitInfo` manageable from `/admin/settings`.
+- CANONICAL OWNER: src/lib/visit-info.ts, src/features/public/contact-us.tsx, src/features/admin/admin-settings.tsx, src/server/clinic-db/catalog.ts, src/data/clinic-repository.ts
+- PREVENTION CLASS: TEST
+- GUARD / TEST PATH: tests/unit/medical-history-workflow.test.mjs#supports partial clinicSettingsSchema updates and rejects empty payloads
+- VERIFICATION OWNER: `npx tsc --noEmit`, `npm run lint`, `npm run test:unit`, and browser visual check on `/visit` and `/admin/settings`
+
 ### BUG-2026-008 — Frozen Navigation Clicks Without Route Skeletons (`GUARD_ESCAPE` on `BUG-2026-006`)
 - STATUS: GUARDED
 - ROOT CAUSE: Despite `BUG-2026-006` adding `experimental.staleTimes` and sidebar `<Link prefetch>`, (1) only root `src/app/loading.tsx` existed—none of `(app)/`, `(app)/{admin,doctor,receptionist,patient}/`, `(app)/doctor/patients/`, `(app)/receptionist/patients/files/`, or `(site)/` had segment `loading.tsx` boundaries below shared layouts; (2) clickable queue/directory cards (`router.push`) and sidebar links lacked instant click-time transition state (`useLinkStatus`, `NavigationProgressProvider` + `PortalMainContent`, and hover/mount `router.prefetch`); (3) `/doctor/patients` and `/receptionist/patients/files` awaited dynamic `searchParams` on the server per `?patientId=` instead of sharing static App Shells + `useSearchParams()`; and (4) `src/lib/auth.ts` lacked `session.cookieCache`, forcing PostgreSQL `getSession` queries on every non-cached RSC navigation through `src/proxy.ts`.
