@@ -1,0 +1,12 @@
+{
+  "lastReviewedCommit": "fb3917c99bfaa57a3534e8a71e4efb5205bff5b4",
+  "lastRunDate": "2026-11-29",
+  "deepDiveIndex": 1,
+  "findingTypeCounts": {
+    "unwired-pagination-truncation": 1,
+    "uncached-duplicate-ssr-queries": 1,
+    "dead-exported-component": 1,
+    "dead-noop-stub": 1,
+    "duplicated-drifted-fallback-copy": 1
+  }
+}

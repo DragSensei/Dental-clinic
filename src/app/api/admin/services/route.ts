@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/authz";
 import { readJsonBody, toErrorResponse } from "@/lib/http";
 import { createServiceSchema } from "@/lib/clinic-schemas";
 import { toServiceDTO, fromServiceInput } from "@/lib/clinic-mappers";
+import { invalidateClinicCatalogCache } from "@/server/public-cache";
 
 export async function GET(request: NextRequest) {
   try {
@@ -40,6 +41,7 @@ export async function POST(request: NextRequest) {
       aftercare: serviceInput.aftercare,
       aftercareAr: serviceInput.aftercareAr,
     });
+    invalidateClinicCatalogCache();
     return NextResponse.json({ service: toServiceDTO(service) }, { status: 201 });
   } catch (err: unknown) {
     return toErrorResponse(err);

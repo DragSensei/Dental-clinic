@@ -859,7 +859,7 @@ export async function createAccount(
     createdAt?: string;
     password?: string;
   }
-): Promise<Account> {
+): Promise<Account & { temporaryPassword?: string }> {
   const name = accountInput.name.trim();
   const email = accountInput.email.trim().toLowerCase();
   const phone = accountInput.phone.trim();
@@ -883,7 +883,7 @@ export async function createAccount(
     serviceIds: accountInput.serviceIds,
   };
 
-  const data = await apiJson<{ account: Account }>("/api/admin/accounts", {
+  const data = await apiJson<{ account: Account; temporaryPassword?: string }>("/api/admin/accounts", {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -902,7 +902,9 @@ export async function createAccount(
     await hydrateClinicData().catch(() => {});
   }
 
-  return createdAccount;
+  return data.temporaryPassword
+    ? { ...createdAccount, temporaryPassword: data.temporaryPassword }
+    : createdAccount;
 }
 
 export async function savePatientIntakeForm(

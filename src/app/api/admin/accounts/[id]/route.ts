@@ -4,6 +4,7 @@ import { updateAccount } from "@/lib/clinic-db";
 import { toAccountDTO } from "@/lib/clinic-mappers";
 import { idParamSchema, updateAccountSchema } from "@/lib/clinic-schemas";
 import { readJsonBody, toErrorResponse } from "@/lib/http";
+import { invalidateClinicCatalogCache } from "@/server/public-cache";
 
 export async function PATCH(
   request: NextRequest,
@@ -21,6 +22,7 @@ export async function PATCH(
     }
 
     const updated = await updateAccount(id, parsed);
+    invalidateClinicCatalogCache();
     return NextResponse.json({ account: toAccountDTO(updated) });
   } catch (err: unknown) {
     return toErrorResponse(err);

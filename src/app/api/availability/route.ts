@@ -4,6 +4,7 @@ import { isActiveSessionUser } from "@/lib/authz";
 import { getAvailableDates, getAvailableSlots } from "@/lib/clinic-db";
 import { toErrorResponse } from "@/lib/http";
 import { availabilityQuerySchema } from "@/lib/clinic-schemas";
+import { getCachedAvailability } from "@/server/public-cache";
 
 export const PUBLIC_ROUTE = "public appointment slot availability lookup for guest and patient booking";
 
@@ -31,22 +32,27 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    if (parsed.date) {
-      const slots = await getAvailableSlots(
-        parsed.serviceId,
-        parsed.doctorId,
-        parsed.date,
-        undefined,
-        { maxDaysAhead }
-      );
-      return NextResponse.json({ slots });
-    }
+    const cacheKey = `${parsed.doctorId}:${parsed.serviceId}:${parsed.date ?? "dates"}:${maxDaysAhead}`;
+    const payload = await getCachedAvailability(cacheKey, async () => {
+      if (parsed.date) {
+        const slots = await getAvailableSlots(
+          parsed.serviceId,
+          parsed.doctorId,
+          parsed.date,
+          undefined,
+          { maxDaysAhead }
+        );
+        return { slots };
+      }
 
-    const dates = await getAvailableDates(parsed.serviceId, parsed.doctorId, {
-      maxDaysAhead,
-      limit: maxDaysAhead > 21 ? 90 : 10,
+      const dates = await getAvailableDates(parsed.serviceId, parsed.doctorId, {
+        maxDaysAhead,
+        limit: maxDaysAhead > 21 ? 90 : 10,
+      });
+      return { dates };
     });
-    return NextResponse.json({ dates });
+
+    return NextResponse.json(payload);
   } catch (error) {
     return toErrorResponse(error);
   }

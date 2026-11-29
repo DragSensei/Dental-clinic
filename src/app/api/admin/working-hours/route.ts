@@ -6,6 +6,7 @@ import {
 import { requireRole } from "@/lib/authz";
 import { readJsonBody, toErrorResponse } from "@/lib/http";
 import { workingHoursBodySchema } from "@/lib/clinic-schemas";
+import { invalidateClinicCatalogCache } from "@/server/public-cache";
 
 export async function GET(request: NextRequest) {
   try {
@@ -25,6 +26,7 @@ export async function PUT(request: NextRequest) {
     const items = workingHoursBodySchema.parse(body);
 
     const workingHours = await updateClinicWorkingHours(items);
+    invalidateClinicCatalogCache();
     return NextResponse.json({ workingHours });
   } catch (err: unknown) {
     return toErrorResponse(err);

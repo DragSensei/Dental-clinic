@@ -29,6 +29,7 @@
 
 ## Known Constraints & Next Recommended Phase
 - **Known Constraints:** `scale-gate.mjs` emits `REVIEW_REQUIRED` notices for dynamic bounds in `src/server/clinic-db/` and raw SQL PK upsert in `src/lib/rate-limit.ts` (covered by integration tests); external Unsplash image presets in `src/data/mock/catalog.ts` receive `NotSameOrigin` in headless Chromium on `/admin/services`; `GET /api/patient/treatment-plan` returns `200 { treatmentPlan: null }` before a patient has a plan; guest patients without a `User` account cannot be charted or billed directly (`422 invalid_reference`).
+- **Known Gaps:** Forgot password is not implemented (sendResetPassword configured in auth.ts, no route or UI).
 - **Next Recommended Phase:** Push `agent-workflows` `main` (`f78208d`), pin `AGENT_WORKFLOWS_REF` in `.github/workflows/ci.yml`, run PostgreSQL integration tests (`test:integration` with `TEST_DATABASE_URL`) and Playwright visual audit, merge `refactor/integration` into `master`, and then proceed to the portable Next.js core template in `agent-workflows` and Promptfoo AI workflow eval setup.
 
 ## BUG TRIAGE LOG

@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/authz";
 import { readJsonBody, toErrorResponse } from "@/lib/http";
 import { idParamSchema, updateServiceSchema } from "@/lib/clinic-schemas";
 import { toServiceDTO, fromServiceInput } from "@/lib/clinic-mappers";
+import { invalidateClinicCatalogCache } from "@/server/public-cache";
 
 export async function PATCH(
   request: NextRequest,
@@ -19,6 +20,7 @@ export async function PATCH(
 
     const flattened = fromServiceInput(parsed);
     const service = await updateService(id, flattened);
+    invalidateClinicCatalogCache();
 
     return NextResponse.json({ service: toServiceDTO(service) });
   } catch (err: unknown) {

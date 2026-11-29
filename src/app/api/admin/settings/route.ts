@@ -3,6 +3,7 @@ import { getClinicSettings, updateClinicSettings } from "@/lib/clinic-db";
 import { requireRole } from "@/lib/authz";
 import { readJsonBody, toErrorResponse } from "@/lib/http";
 import { clinicSettingsSchema } from "@/lib/clinic-schemas";
+import { invalidateClinicCatalogCache } from "@/server/public-cache";
 
 export async function GET(request: NextRequest) {
   try {
@@ -21,6 +22,7 @@ export async function PUT(request: NextRequest) {
     const body = await readJsonBody(request);
     const parsed = clinicSettingsSchema.parse(body);
     const settings = await updateClinicSettings(parsed);
+    invalidateClinicCatalogCache();
     return NextResponse.json({ settings });
   } catch (error) {
     return toErrorResponse(error);

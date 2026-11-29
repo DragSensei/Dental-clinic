@@ -1,11 +1,26 @@
+import type { Metadata } from "next";
 import { ServiceDetail, ServiceDetailFallback } from "@/features/public/service-detail";
 import { services } from "@/data/mock/catalog";
+import { dictionaries } from "@/i18n/dictionaries";
+import { interpolate } from "@/i18n/format";
+import { defaultLocale } from "@/i18n/locales";
 import { findPublicServiceById } from "@/server/public-catalog";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 export function generateStaticParams() {
   return services.map(({ id }) => ({ id }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const { service } = await findPublicServiceById(id);
+  const pages = dictionaries[defaultLocale].meta.pages;
+  if (!service) return pages.services;
+  return {
+    title: interpolate(pages.serviceDetail.title, { title: service.title }),
+    description: service.description || interpolate(pages.serviceDetail.description, { title: service.title }),
+  };
 }
 
 async function ResolvedServicePage({ params }: { params: Promise<{ id: string }> }) {

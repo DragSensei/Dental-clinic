@@ -171,6 +171,7 @@ model DoctorService {
   service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
 
   @@id([doctorId, serviceId])
+  @@index([serviceId])
   @@map("doctor_service")
 }
 
@@ -237,6 +238,7 @@ model Appointment {
 
   @@index([doctorId, date, status])
   @@index([email])
+  @@index([serviceId])
   @@map("appointment")
 }
 
@@ -293,6 +295,7 @@ model TreatmentPlan {
   teeth            ToothRecord[]
   phases           TreatmentPhase[]
 
+  @@index([doctorId])
   @@map("treatment_plan")
 }
 
@@ -332,6 +335,9 @@ model TreatmentPhase {
 
   invoiceLineItems       InvoiceLineItem[]
 
+  @@index([treatmentPlanId])
+  @@index([serviceId])
+  @@index([scheduledAppointmentId])
   @@map("treatment_phase")
 }
 
@@ -358,6 +364,8 @@ model VisitCareSummary {
 
   @@index([patientEmail])
   @@index([appointmentId])
+  @@index([doctorId])
+  @@index([serviceId])
   @@map("visit_care_summary")
 }
 
@@ -371,6 +379,7 @@ model PrescriptionItem {
   durationDays       Int
   instructions       String
 
+  @@index([visitCareSummaryId])
   @@map("prescription_item")
 }
 
@@ -403,6 +412,7 @@ model PatientInvoice {
 
   @@index([patientEmail])
   @@index([appointmentId])
+  @@index([doctorId])
   @@map("patient_invoice")
 }
 
@@ -416,6 +426,7 @@ model InvoiceLineItem {
   tooth            String?
   feeEgp           Int
 
+  @@index([invoiceId])
   @@index([treatmentPhaseId])
   @@map("invoice_line_item")
 }

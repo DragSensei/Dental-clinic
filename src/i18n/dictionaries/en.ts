@@ -8,6 +8,44 @@ export const en = {
   meta: {
     title: "Dental care, made easier",
     description: "A welcoming preview of a simpler dental appointment booking experience.",
+    pages: {
+      home: {
+        title: "BlueHaven Dental | Dental care, made easier",
+        description: "Experience calm, unhurried dental care and book your visit online at BlueHaven Dental.",
+      },
+      about: {
+        title: "About Us | BlueHaven Dental",
+        description: "Learn about BlueHaven Dental's philosophy, calm clinical environment, and commitment to patient comfort.",
+      },
+      book: {
+        title: "Book an Appointment | BlueHaven Dental",
+        description: "Schedule your dental visit online by selecting a service, doctor, and convenient time slot.",
+      },
+      contact: {
+        title: "Contact Us | BlueHaven Dental",
+        description: "Reach BlueHaven Dental for clinic hours, location details, phone support, and appointment questions.",
+      },
+      doctors: {
+        title: "Our Doctors | BlueHaven Dental",
+        description: "Meet the dental specialists at BlueHaven Dental and explore their specialties and clinical focus.",
+      },
+      doctorDetail: {
+        title: "{name} | BlueHaven Dental",
+        description: "{name}, {specialty} at BlueHaven Dental.",
+      },
+      services: {
+        title: "Dental Services | BlueHaven Dental",
+        description: "Explore preventive, restorative, cosmetic, and orthodontic dental treatments at BlueHaven Dental.",
+      },
+      serviceDetail: {
+        title: "{title} | BlueHaven Dental",
+        description: "Learn about {title} at BlueHaven Dental, including procedure details and care guidance.",
+      },
+      visit: {
+        title: "Visit & Location | BlueHaven Dental",
+        description: "Plan your visit to BlueHaven Dental with directions, clinic hours, and helpful first-visit details.",
+      },
+    },
   },
   brand: {
     name: "BlueHaven Dental",
@@ -779,6 +817,10 @@ export const en = {
       passwordOptionalHint: "Optional — if left blank, a default password is assigned (min 8 chars if provided).",
       createAnother: "Create another account",
       createdBody: "{name} has been added to the clinic accounts list.",
+      temporaryPasswordLabel: "Temporary password",
+      temporaryPasswordNote: "Shown once. Copy and share this password with the user securely.",
+      copyPassword: "Copy",
+      copiedPassword: "Copied",
       requiredFieldsError: "Please fill in required fields.",
       doctorSpecialtyError: "Please provide a specialty for the doctor.",
       passwordMinLengthError: "Password must be at least 8 characters when provided.",

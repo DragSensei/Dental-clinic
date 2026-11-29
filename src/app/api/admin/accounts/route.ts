@@ -8,6 +8,7 @@ import { getSearchParams, readJsonBody, toErrorResponse } from "@/lib/http";
 import { auth } from "@/lib/auth";
 import { createAccountSchema, paginationQuerySchema } from "@/lib/clinic-schemas";
 import { toAccountDTO } from "@/lib/clinic-mappers";
+import { invalidateClinicCatalogCache } from "@/server/public-cache";
 
 export async function GET(request: NextRequest) {
   try {
@@ -34,12 +35,14 @@ export async function POST(request: NextRequest) {
     const body = await readJsonBody(request);
     const parsed = createAccountSchema.parse(body);
 
-    const configuredSeedPassword = process.env.SEED_DEMO_PASSWORD?.trim();
     let password = parsed.password;
+    let temporaryPassword: string | undefined;
     if (!password) {
       if (process.env.NODE_ENV === "production") {
-        password = configuredSeedPassword || crypto.randomBytes(18).toString("base64url");
+        password = crypto.randomBytes(18).toString("base64url");
+        temporaryPassword = password;
       } else {
+        const configuredSeedPassword = process.env.SEED_DEMO_PASSWORD?.trim();
         if (!configuredSeedPassword) {
           throw new Error(
             "SEED_DEMO_PASSWORD must be configured in non-production environments when creating an account without a password."
@@ -96,6 +99,7 @@ export async function POST(request: NextRequest) {
         serviceIds: parsed.serviceIds ? Array.from(new Set(parsed.serviceIds)) : undefined,
         status: parsed.status,
       });
+      invalidateClinicCatalogCache();
     }
 
     const createdRecord = await findAccountByUserId(user.id);
@@ -110,7 +114,13 @@ export async function POST(request: NextRequest) {
       createdAt: new Date().toISOString().slice(0, 10),
     });
 
-    return NextResponse.json({ account: accountDTO }, { status: 201 });
+    return NextResponse.json(
+      temporaryPassword ? { account: accountDTO, temporaryPassword } : { account: accountDTO },
+      {
+        status: 201,
+        headers: temporaryPassword ? { "Cache-Control": "no-store" } : undefined,
+      }
+    );
   } catch (err) {
     return toErrorResponse(err);
   }

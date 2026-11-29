@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { ArrowLeft, CheckCircle2, ShieldCheck, Stethoscope, User, UserCheck } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Copy, ShieldCheck, Stethoscope, User, UserCheck } from "lucide-react";
 import type { AccountRole, AccountStatus } from "@/data/mock/catalog";
 import { localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
@@ -79,6 +79,10 @@ export function AccountCreator() {
   const [saved, setSaved] = useState<boolean>(false);
   const [pending, setPending] = useState<boolean>(false);
   const [createdName, setCreatedName] = useState<string>("");
+  const [temporaryPassword, setTemporaryPassword] = useState<string | null>(null);
+  const [copiedPassword, setCopiedPassword] = useState<boolean>(false);
+
+  useEffect(() => () => setTemporaryPassword(null), []);
 
   function resetForm() {
     setName("");
@@ -91,6 +95,8 @@ export function AccountCreator() {
     setPassword("");
     setStatus("active");
     setSaved(false);
+    setTemporaryPassword(null);
+    setCopiedPassword(false);
     setError("");
   }
 
@@ -116,7 +122,7 @@ export function AccountCreator() {
 
     setPending(true);
     try {
-      await createAccount({
+      const created = await createAccount({
         name: name.trim(),
         email: email.trim().toLowerCase(),
         phone: phone.trim(),
@@ -141,6 +147,8 @@ export function AccountCreator() {
         serviceIds: role === "doctor" ? serviceIds : undefined,
       });
       setCreatedName(name.trim());
+      setTemporaryPassword(created.temporaryPassword ?? null);
+      setCopiedPassword(false);
       setSaved(true);
     } catch (err) {
       const key = errorKeyFrom(err, "submit_failed");
@@ -187,6 +195,42 @@ export function AccountCreator() {
               <p className="mt-2 text-sm text-muted-foreground">
                 {interpolate(t.admin.accounts.createdBody, { name: createdName })}
               </p>
+              {temporaryPassword ? (
+                <div className="mx-auto mt-5 max-w-md rounded-xl border border-border bg-muted/40 p-4 text-start">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    {t.admin.accounts.temporaryPasswordLabel}
+                  </p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <code
+                      dir="ltr"
+                      className="flex-1 select-all rounded-md border border-border bg-background px-3 py-2 font-mono text-sm"
+                    >
+                      {temporaryPassword}
+                    </code>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-11 shrink-0 gap-1.5"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(temporaryPassword).then(
+                          () => setCopiedPassword(true),
+                          () => {},
+                        );
+                      }}
+                    >
+                      {copiedPassword ? (
+                        <Check aria-hidden="true" className="size-4" />
+                      ) : (
+                        <Copy aria-hidden="true" className="size-4" />
+                      )}
+                      {copiedPassword ? t.admin.accounts.copiedPassword : t.admin.accounts.copyPassword}
+                    </Button>
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {t.admin.accounts.temporaryPasswordNote}
+                  </p>
+                </div>
+              ) : null}
               <div className="mt-6 flex flex-wrap justify-center gap-3">
                 <Link
                   className={buttonVariants({ variant: "accent", className: "min-h-11 font-semibold shadow-xs" })}

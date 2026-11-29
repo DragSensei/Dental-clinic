@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "astGrep": "0.51.0",
-  "rulesHash": "7cf081d5da1c15c2cad3542910b67fc8e93b67436e9b748921cd015f803bd4aa",
+  "rulesHash": "3d8d4e40059e83b5562d2e5405a5c450bdc2386ece2a16486e6ae087133346d0",
   "entries": [
     {
       "ruleId": "01-no-default-palette",
