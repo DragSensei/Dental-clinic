@@ -13,7 +13,7 @@ import type {
   Appointment,
   AppointmentStatus,
   Account,
-} from "@/data/mock/catalog";
+} from "@/data/clinic-contracts";
 
 function toIsoOrUndefined(value?: Date | string | null): string | undefined {
   if (value instanceof Date) return value.toISOString();

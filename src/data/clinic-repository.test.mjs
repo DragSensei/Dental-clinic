@@ -97,6 +97,83 @@ test.after(() => {
 const repository = await import("./clinic-repository.ts");
 const { services, doctors } = await import("./mock/catalog.ts");
 
+test("clinic contracts are available independently of demo records and through the compatibility barrel", async () => {
+  const contract = await import("./clinic-contracts.ts");
+  const fixture = await import("./mock/catalog.ts");
+  assert.equal(fixture.ROLES, contract.ROLES);
+  assert.equal(fixture.fdiToothNumbers, contract.fdiToothNumbers);
+  assert.equal(fixture.buildFdiTeeth, contract.buildFdiTeeth);
+  assert.equal(contract.buildFdiTeeth({ 36: { status: "urgent" } }).find((row) => row.toothNumber === 36)?.status, "urgent");
+  assert.equal("doctors" in contract, false);
+  assert.equal("demoAccounts" in contract, false);
+});
+
+test("reset discards an in-flight private read even when it resolves successfully", async () => {
+  repository.resetDemo();
+  const prevFetch = globalThis.fetch;
+  const prevWindow = globalThis.window;
+  const pending = Promise.withResolvers();
+  globalThis.window = globalThis;
+  globalThis.fetch = () => pending.promise;
+  try {
+    const hydration = repository.hydrateAccounts();
+    repository.resetDemo();
+    pending.resolve(Response.json({ accounts: [{ id: "stale-admin" }] }));
+    await hydration;
+    assert.ok(!repository.getSnapshot().accounts.some((row) => row.id === "stale-admin"));
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+    repository.resetDemo();
+  }
+});
+
+test("role change and sign-out clear private reads while keeping the public catalog", async () => {
+  repository.resetDemo();
+  const prevFetch = globalThis.fetch;
+  const prevWindow = globalThis.window;
+  let appointmentRequests = 0;
+  globalThis.window = globalThis;
+  globalThis.fetch = async (url) => {
+    switch (url) {
+      case "/api/clinic":
+        return Response.json({ services: [{ ...services[0], id: "live-service" }] });
+      case "/api/admin/accounts":
+        return Response.json({ accounts: [{ id: "private-admin" }] });
+      case "/api/appointments?scope=all":
+        appointmentRequests += 1;
+        return Response.json({ appointments: [{ id: "visible-booking-" + appointmentRequests }] });
+      default:
+        throw new Error("Unexpected call " + url);
+    }
+  };
+  try {
+    const email = "role-change@example.test";
+    repository.setClinicReadScope(email, "admin");
+    await repository.hydrateClinicData();
+    await repository.hydrateAccounts();
+    await repository.hydrateAppointments();
+    assert.equal(repository.getSnapshot().accounts[0].id, "private-admin");
+    assert.equal(repository.getSnapshot().appointments[0].id, "visible-booking-1");
+
+    repository.setClinicReadScope(email, "patient");
+    assert.ok(!repository.getSnapshot().accounts.some((row) => row.id === "private-admin"));
+    assert.deepEqual(repository.getSnapshot().appointments, []);
+    await repository.hydrateAppointments();
+    assert.equal(repository.getSnapshot().appointments[0].id, "visible-booking-2");
+
+    repository.setClinicReadScope(null, null);
+    assert.deepEqual(repository.getSnapshot().appointments, []);
+    assert.equal(repository.getSnapshot().services[0].id, "live-service");
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+    repository.resetDemo();
+  }
+});
+
 test("availability is generated from today and excludes Friday", () => {
   const dates = repository.getAvailableDates(services[0].id, doctors[0].id);
   assert.ok(dates.length > 0);

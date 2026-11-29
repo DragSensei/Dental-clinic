@@ -3,7 +3,7 @@ import { clinicInstant, getCairoTodayIso } from "@/lib/clinic-time";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 import { ClinicError } from "@/lib/clinic-errors";
 import { HttpError } from "@/lib/authz";
-import { type DeskPaymentMethod } from "@/data/mock/catalog";
+import { type DeskPaymentMethod } from "@/data/clinic-contracts";
 import { getClinicSettings } from "@/server/clinic-db/catalog";
 import { readPatientDirectoryPage } from "@/server/clinic-db/patient-directory";
 import {

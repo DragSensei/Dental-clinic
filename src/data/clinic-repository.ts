@@ -7,20 +7,25 @@ import {
   doctors,
   lastCleaningDateByEmail,
   services,
-  type Account,
-  type Appointment,
-  type BookingDetails,
-  type Doctor,
-  type PatientIntakeForm,
-  type PatientInvoice,
-  type Service,
-  type TreatmentPlan,
-  type VisitCareSummary,
   createDefaultIntakeForm,
   createDefaultInvoice,
   createDefaultTreatmentPlan,
   createDefaultVisitSummary,
 } from "@/data/mock/catalog";
+import type {
+  Account,
+  Appointment,
+  BookingDetails,
+  ClinicWorkingHoursDTO,
+  Doctor,
+  PatientIntakeForm,
+  PatientInvoice,
+  Role,
+  Service,
+  TreatmentPlan,
+  VisitCareSummary,
+} from "@/data/clinic-contracts";
+import { applyPatientWorkflows, readAdminAccounts, readPatientWorkflows, readSessionAppointments } from "@/data/clinic-role-reads";
 import {
   hoursUntil,
   CANCEL_WINDOW_HOURS,
@@ -33,16 +38,9 @@ import { ClinicError, type ClinicErrorCode } from "@/lib/clinic-errors";
 import { DEFAULT_VISIT_INFO, normalizeVisitInfo, type VisitInfo } from "@/lib/visit-info";
 
 export { ClinicError, type ClinicErrorCode };
+export type { ClinicWorkingHoursDTO } from "@/data/clinic-contracts";
 
 type Listener = () => void;
-
-export type ClinicWorkingHoursDTO = {
-  dayOfWeek: number;
-  isClosed: boolean;
-  startTime?: string;
-  endTime?: string;
-  slotIntervalMinutes?: number;
-};
 
 type ClinicSnapshot = Readonly<{
   appointments: readonly Appointment[];
@@ -64,15 +62,19 @@ const HYDRATION_TTL_MS = 15_000;
 const listeners = new Set<Listener>();
 const pendingBookings = new Map<string, Promise<Appointment>>();
 const patientLoaders = new Map<string, TtlLoader<void>>();
-const initialSnapshot: ClinicSnapshot = Object.freeze({
+const initialRoleReads = Object.freeze({
   appointments: [],
-  services,
-  doctors,
   accounts: demoAccounts,
   intakeForms: demoIntakeForms,
   treatmentPlans: demoTreatmentPlans,
   visitSummaries: demoVisitSummaries,
   invoices: demoInvoices,
+  hydratedPatientEmails: Object.freeze({}),
+});
+const initialSnapshot: ClinicSnapshot = Object.freeze({
+  ...initialRoleReads,
+  services,
+  doctors,
   workingHours: [
     { dayOfWeek: 0, isClosed: false },
     { dayOfWeek: 1, isClosed: false },
@@ -85,9 +87,10 @@ const initialSnapshot: ClinicSnapshot = Object.freeze({
   attendanceConfirmWindowHours: DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS,
   insuranceSectionEnabled: true,
   visitInfo: DEFAULT_VISIT_INFO,
-  hydratedPatientEmails: Object.freeze({}),
 });
 let snapshot = initialSnapshot;
+let roleReadScope: string | null = null;
+let roleReadEpoch = 0;
 
 function publish(next: ClinicSnapshot) {
   snapshot = Object.freeze(next);
@@ -156,14 +159,9 @@ export async function hydrateClinicData(options?: { force?: boolean }): Promise<
 }
 
 const appointmentsLoader = createTtlLoader(async () => {
-  const data = await apiJson<{ appointments?: Appointment[] }>("/api/appointments?scope=all");
-  if (!Array.isArray(data.appointments)) {
-    throw new ClinicError("request_failed");
-  }
-  publish({
-    ...snapshot,
-    appointments: data.appointments,
-  });
+  const epoch = roleReadEpoch;
+  const appointments = await readSessionAppointments();
+  if (epoch === roleReadEpoch) publish({ ...snapshot, appointments });
 }, HYDRATION_TTL_MS);
 
 export async function hydrateAppointments(options?: { force?: boolean }): Promise<void> {
@@ -176,14 +174,9 @@ export async function hydrateAppointments(options?: { force?: boolean }): Promis
 }
 
 const accountsLoader = createTtlLoader(async () => {
-  const data = await apiJson<{ accounts?: Account[] }>("/api/admin/accounts");
-  if (!Array.isArray(data.accounts)) {
-    throw new ClinicError("request_failed");
-  }
-  publish({
-    ...snapshot,
-    accounts: data.accounts.map((a) => Object.freeze(a)),
-  });
+  const epoch = roleReadEpoch;
+  const accounts = await readAdminAccounts();
+  if (epoch === roleReadEpoch) publish({ ...snapshot, accounts });
 }, HYDRATION_TTL_MS);
 
 export async function hydrateAccounts(options?: { force?: boolean }): Promise<void> {
@@ -200,80 +193,11 @@ function getPatientLoader(cleanEmail: string): TtlLoader<void> {
   if (existing) return existing;
 
   const loader = createTtlLoader(async () => {
-    const [intakeRes, planRes, careRes, billingRes] = await Promise.allSettled([
-      apiJson<{ intakeForm?: PatientIntakeForm | null }>(
-        `/api/patient/intake?email=${encodeURIComponent(cleanEmail)}`
-      ),
-      apiJson<{ treatmentPlan?: TreatmentPlan | null }>(
-        `/api/patient/treatment-plan?email=${encodeURIComponent(cleanEmail)}`
-      ),
-      apiJson<{ careSummaries?: VisitCareSummary[] }>(
-        `/api/patient/care?email=${encodeURIComponent(cleanEmail)}`
-      ),
-      apiJson<{ invoices?: PatientInvoice[] }>(
-        `/api/patient/billing?email=${encodeURIComponent(cleanEmail)}`
-      ),
-    ]);
-
-    let nextForms = snapshot.intakeForms;
-    let nextPlans = snapshot.treatmentPlans;
-    let nextSummaries = snapshot.visitSummaries;
-    let nextInvoices = snapshot.invoices;
-
-    if (intakeRes.status === "fulfilled") {
-      nextForms = nextForms.filter((f) => f.patientEmail.toLowerCase() !== cleanEmail);
-      if (intakeRes.value.intakeForm) {
-        nextForms = [...nextForms, Object.freeze(intakeRes.value.intakeForm)];
-      }
-    }
-
-    const planNotFound =
-      planRes.status === "rejected" &&
-      planRes.reason instanceof ClinicError &&
-      planRes.reason.code === "not_found";
-
-    if (planRes.status === "fulfilled") {
-      nextPlans = nextPlans.filter((p) => p.patientEmail.toLowerCase() !== cleanEmail);
-      if (planRes.value.treatmentPlan) {
-        nextPlans = [...nextPlans, Object.freeze(planRes.value.treatmentPlan)];
-      }
-    } else if (planNotFound) {
-      nextPlans = nextPlans.filter((p) => p.patientEmail.toLowerCase() !== cleanEmail);
-    }
-
-    if (careRes.status === "fulfilled" && Array.isArray(careRes.value.careSummaries)) {
-      nextSummaries = [
-        ...nextSummaries.filter((s) => s.patientEmail.toLowerCase() !== cleanEmail),
-        ...careRes.value.careSummaries.map((s) => Object.freeze(s)),
-      ];
-    }
-
-    if (billingRes.status === "fulfilled" && Array.isArray(billingRes.value.invoices)) {
-      nextInvoices = [
-        ...nextInvoices.filter((i) => i.patientEmail.toLowerCase() !== cleanEmail),
-        ...billingRes.value.invoices.map((i) => Object.freeze(i)),
-      ];
-    }
-
-    // Only mark patient hydrated when all required patient workflow endpoints succeed.
-    const allHydrated =
-      intakeRes.status === "fulfilled" &&
-      (planRes.status === "fulfilled" || planNotFound) &&
-      careRes.status === "fulfilled" &&
-      billingRes.status === "fulfilled";
-
-    const nextHydrated = allHydrated
-      ? Object.freeze({ ...snapshot.hydratedPatientEmails, [cleanEmail]: true })
-      : snapshot.hydratedPatientEmails;
-
-    publish({
-      ...snapshot,
-      intakeForms: nextForms,
-      treatmentPlans: nextPlans,
-      visitSummaries: nextSummaries,
-      invoices: nextInvoices,
-      hydratedPatientEmails: nextHydrated,
-    });
+    const epoch = roleReadEpoch;
+    const reads = await readPatientWorkflows(cleanEmail);
+    if (epoch !== roleReadEpoch) return;
+    const { allHydrated, ...updates } = applyPatientWorkflows(snapshot, cleanEmail, reads);
+    publish({ ...snapshot, ...updates });
 
     if (!allHydrated) {
       throw new ClinicError("request_failed");
@@ -1058,12 +982,26 @@ export function getLastCleaningDate(email: string): string {
   return lastCleaningDateByEmail[clean] || "2026-04-15";
 }
 
-export function resetDemo() {
-  pendingBookings.clear();
-  clinicLoader.reset();
+function resetRoleLoaders() {
+  roleReadEpoch += 1;
   appointmentsLoader.reset();
   accountsLoader.reset();
   patientLoaders.forEach((loader) => loader.reset());
   patientLoaders.clear();
+}
+
+export function setClinicReadScope(email: string | null, role: Role | null) {
+  const cleanEmail = email?.trim().toLowerCase();
+  const nextScope = cleanEmail && role ? role + ":" + cleanEmail : null;
+  if (nextScope === roleReadScope) return;
+  roleReadScope = nextScope;
+  resetRoleLoaders();
+  publish({ ...snapshot, ...initialRoleReads });
+}
+
+export function resetDemo() {
+  pendingBookings.clear();
+  clinicLoader.reset();
+  resetRoleLoaders();
   publish(initialSnapshot);
 }

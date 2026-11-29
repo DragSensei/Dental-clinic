@@ -1,6 +1,8 @@
 "use client";
 
-import type { AccountRole } from "@/data/mock/catalog";
+import { useLayoutEffect } from "react";
+import { ROLES, type AccountRole } from "@/data/clinic-contracts";
+import { setClinicReadScope } from "@/data/clinic-repository";
 import { authClient } from "@/lib/auth-client";
 
 export type SessionState = {
@@ -9,8 +11,6 @@ export type SessionState = {
   name?: string | null;
   isPending?: boolean;
 };
-
-const VALID_ROLES: readonly AccountRole[] = ["admin", "doctor", "receptionist", "patient"];
 
 /**
  * Resolves the appropriate dashboard route depending on the user's role.
@@ -53,7 +53,7 @@ export function useSession() {
   const email = isActive ? (user?.email as string) || null : null;
   const rawRole = typeof user?.role === "string" ? user.role : null;
   const role: AccountRole | null = isActive
-    ? VALID_ROLES.includes(rawRole as AccountRole)
+    ? ROLES.includes(rawRole as AccountRole)
       ? (rawRole as AccountRole)
       : email
         ? "patient"
@@ -62,6 +62,10 @@ export function useSession() {
   const name = isActive ? (user?.name as string) || null : null;
   const image = isActive && typeof user?.image === "string" && user.image.trim() ? user.image : null;
   const dashboardRoute = getDashboardRoute(role);
+
+  useLayoutEffect(() => {
+    if (!isPending) setClinicReadScope(email, role);
+  }, [email, role, isPending]);
 
   return {
     signedInEmail: email,
@@ -89,7 +93,8 @@ export function useSession() {
     },
     signOut: async () => {
       try {
-        await authClient.signOut();
+        const result = await authClient.signOut();
+        if (!result.error) setClinicReadScope(null, null);
       } catch (err) {
         console.error("Failed to sign out:", err);
       }

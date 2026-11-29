@@ -9,7 +9,7 @@ import {
   ROLES,
   VISIT_REASON_CATEGORIES,
   fdiToothNumbers,
-} from "@/data/mock/catalog";
+} from "@/data/clinic-contracts";
 import {
   MAX_COMPRESSED_UPLOAD_BYTES,
   PATIENT_FILE_CATEGORIES,

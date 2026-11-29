@@ -2,7 +2,7 @@ import prisma from "@/lib/prisma";
 import { assertDoctorPatientRelation } from "@/lib/authz";
 import { ClinicError, ClinicForbiddenError } from "@/lib/clinic-errors";
 import { addIsoDays, getCairoTodayIso } from "@/lib/clinic-time";
-import { fdiToothLabels } from "@/data/mock/catalog";
+import { fdiToothLabels } from "@/data/clinic-contracts";
 import {
   APPOINTMENT_WITH_RELATIONS_INCLUDE,
   TREATMENT_PLAN_INCLUDE,
