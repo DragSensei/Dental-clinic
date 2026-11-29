@@ -358,7 +358,7 @@ export function ExpandableCard({
             <p className="line-clamp-2 text-xs sm:text-sm font-medium leading-relaxed text-muted-foreground">
               {description}
             </p>
-            <h3 className="mt-1.5 font-bold text-base sm:text-lg lg:text-xl text-foreground transition-colors group-hover:text-brand-primary">
+            <h3 className="mt-1.5 font-bold text-base sm:text-lg lg:text-xl text-foreground group-hover:text-brand-primary">
               {title}
             </h3>
           </motion.div>

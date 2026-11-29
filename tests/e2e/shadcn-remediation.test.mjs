@@ -166,6 +166,10 @@ async function checkLayout(page, label, { checkTouch = false, checkDenseButtons 
 
 async function runAxeAudit(page, label) {
   await page.addScriptTag({ path: axePath });
+  // Let unrelated hover and navigation transitions finish before sampling the page.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => !(animation instanceof CSSTransition))
+  );
   const results = await page.evaluate(async () => {
     return await window.axe.run(document, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
@@ -190,6 +194,18 @@ async function runAxeAudit(page, label) {
     `${label}: critical/serious axe violations: ${JSON.stringify(severe, null, 2)}`
   );
   return { ...results, severe };
+}
+
+async function checkPublicThemeSwitch(page) {
+  const fadingActions = await page.evaluate(() =>
+    document.getAnimations()
+      .filter((animation) => animation instanceof CSSTransition
+        && ["color", "background-color"].includes(animation.transitionProperty))
+      .map((animation) => animation.effect.target)
+      .filter((target) => target?.matches('a[href="/book"], #care a[href="/services"], #next-step a[href="/visit"], #advanced-care a'))
+      .map((target) => target.textContent.trim())
+  );
+  assert.deepEqual(fadingActions, [], "Public action colors changed at different times during the theme switch");
 }
 
 async function maybeScreenshot(page, name) {
@@ -236,8 +252,8 @@ describe("shadcn/ui behavioral E2E, desktop density & axe accessibility suite", 
     }
   });
 
-  it("enforces ToggleGroup semantics, inert panels, and WCAG compliance on public routes & /login", async () => {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  it("enforces ToggleGroup semantics, inert panels, and WCAG compliance on public routes & /login", async (t) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
     const page = await context.newPage();
     const pageErrors = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
@@ -246,9 +262,35 @@ describe("shadcn/ui behavioral E2E, desktop density & axe accessibility suite", 
     await checkLayout(page, "/ desktop", { checkDenseButtons: true });
     await runAxeAudit(page, "/ desktop");
 
-    await page.evaluate(() => document.documentElement.classList.add("dark"));
-    await runAxeAudit(page, "/ desktop dark");
-    await page.evaluate(() => document.documentElement.classList.remove("dark"));
+    await t.test("applies dark contrast with a forced class", async () => {
+      await page.evaluate(() => document.documentElement.classList.add("dark"));
+      try {
+        await checkPublicThemeSwitch(page);
+        await runAxeAudit(page, "/ desktop forced dark");
+      } finally {
+        await page.evaluate(() => document.documentElement.classList.remove("dark"));
+      }
+    });
+
+    await t.test("retains dark contrast after choosing the theme with the keyboard", async () => {
+      const toggle = page.getByRole("button", { name: "Switch to dark mode" });
+      await toggle.press("Enter");
+      const lightToggle = page.getByRole("button", { name: "Switch to light mode" });
+      try {
+        await lightToggle.waitFor();
+        assert.equal(await page.evaluate(() => localStorage.getItem("dental-demo-theme")), "dark");
+        await checkPublicThemeSwitch(page);
+        await runAxeAudit(page, "/ desktop dark after theme toggle");
+
+        await gotoReady(page, `${BASE_URL}/`, "main");
+        await lightToggle.waitFor();
+        assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+        await runAxeAudit(page, "/ desktop dark after reload");
+      } finally {
+        await lightToggle.press("Enter");
+        await toggle.waitFor();
+      }
+    });
 
     await gotoReady(page, `${BASE_URL}/services`, "main");
     await checkLayout(page, "/services desktop", { checkDenseButtons: true });
