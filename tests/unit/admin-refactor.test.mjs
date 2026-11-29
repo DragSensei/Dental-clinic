@@ -56,7 +56,7 @@ describe("Phase 3 admin refactor contracts", () => {
     const catalogSrc = readSrc("src/server/clinic-db/catalog.ts");
     assert.match(
       catalogSrc,
-      /export async function updateService[\s\S]*?prisma\.\$transaction\(async \(tx\) => \{[\s\S]*?pg_advisory_xact_lock[\s\S]*?duration_overlap/
+      /export async function updateService[\s\S]*?prisma\.\$transaction\(async \(tx\) => \{[\s\S]*?lockServiceSchedule\(tx, id, "exclusive"\)[\s\S]*?verifyServiceDuration\(tx, id, nextDuration\)/
     );
     assert.match(
       catalogSrc,

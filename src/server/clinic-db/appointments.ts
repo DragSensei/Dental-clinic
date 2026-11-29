@@ -2,14 +2,14 @@ import prisma from "@/lib/prisma";
 import { hoursUntil, CANCEL_WINDOW_HOURS } from "@/lib/clinic-time";
 import { type Role } from "@/lib/authz";
 import {
-  ACTIVE_APPOINTMENT_STATUSES,
   resolveAppointmentTransition,
   type AppointmentStatus,
 } from "@/lib/appointment-transitions";
 import { ClinicError, ClinicForbiddenError } from "@/lib/clinic-errors";
 import { APPOINTMENT_WITH_RELATIONS_INCLUDE, buildDateFilter } from "@/server/clinic-db/shared";
-import { computeAvailableSlotsForDate, getAvailableSlots } from "@/server/clinic-db/availability";
+import { getAvailableSlots, readSlotEligibility } from "@/server/clinic-db/availability";
 import { getClinicSettings } from "@/server/clinic-db/catalog";
+import { lockDoctorDays, lockServiceSchedule } from "@/server/clinic-db/scheduling";
 
 // 4. Appointment Booking, Cancellation, Rescheduling & Lifecycle Transitions
 export async function bookAppointment(
@@ -45,42 +45,22 @@ export async function bookAppointment(
     throw new ClinicError("slot_unavailable");
   }
 
-  // 2. Concurrency: per-doctor-per-day advisory lock inside transaction with full eligibility re-verification
+  // 2. Recheck eligibility after locking the service and doctor/day.
   return await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.doctorId} || ':' || ${input.date}))`;
-
-    const [doctor, service, clinicHours, active] = await Promise.all([
-      tx.doctor.findUnique({
-        where: { id: input.doctorId },
-        include: { services: true, workingHours: true },
-      }),
-      tx.service.findUnique({
-        where: { id: input.serviceId },
-      }),
-      tx.clinicWorkingHours.findMany({ take: 7 }),
-      tx.appointment.findMany({
-        where: {
-          doctorId: input.doctorId,
-          date: input.date,
-          status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
-        },
-        take: 100,
-      }),
-    ]);
+    await lockServiceSchedule(tx, input.serviceId, "shared");
+    await lockDoctorDays(tx, input.doctorId, [input.date]);
+    const { service, slots } = await readSlotEligibility(tx, {
+      serviceId: input.serviceId,
+      doctorId: input.doctorId,
+      date: input.date,
+      maxDaysAhead: options?.maxDaysAhead,
+    });
 
     if (!service) {
       throw new ClinicError("service_clinician_mismatch");
     }
 
-    const lockedAvailable = computeAvailableSlotsForDate({
-      service,
-      doctor,
-      clinicHours,
-      activeAppointments: active,
-      date: input.date,
-      options: { maxDaysAhead: options?.maxDaysAhead },
-    });
-    if (!lockedAvailable.includes(input.time)) {
+    if (!slots.includes(input.time)) {
       throw new ClinicError("slot_unavailable");
     }
 
@@ -225,14 +205,8 @@ export async function rescheduleAppointment(
       }
     }
 
-    // Acquire locks in sorted order to avoid deadlock
-    const lockKeys = Array.from(
-      new Set([`${initial.doctorId}:${initial.date}`, `${initial.doctorId}:${date}`])
-    ).sort();
-
-    for (const key of lockKeys) {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
-    }
+    await lockServiceSchedule(tx, initial.serviceId, "shared");
+    await lockDoctorDays(tx, initial.doctorId, [initial.date, date]);
 
     const current = await tx.appointment.findUnique({ where: { id } });
     if (!current) {
@@ -245,34 +219,14 @@ export async function rescheduleAppointment(
       throw new ClinicError("invalid_transition");
     }
 
-    const [doctor, service, clinicHours, active] = await Promise.all([
-      tx.doctor.findUnique({
-        where: { id: current.doctorId },
-        include: { services: true, workingHours: true },
-      }),
-      tx.service.findUnique({ where: { id: current.serviceId } }),
-      tx.clinicWorkingHours.findMany({ take: 7 }),
-      tx.appointment.findMany({
-        where: {
-          doctorId: current.doctorId,
-          date,
-          status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
-          id: { not: id },
-        },
-        take: 100,
-      }),
-    ]);
-
-    const durationOverride = current.durationMinutes || service?.durationMinutes || 45;
-    const lockedAvailable = computeAvailableSlotsForDate({
-      service,
-      doctor,
-      clinicHours,
-      activeAppointments: active,
+    const { slots } = await readSlotEligibility(tx, {
+      serviceId: current.serviceId,
+      doctorId: current.doctorId,
       date,
-      options: { durationMinutesOverride: durationOverride },
+      excludeId: id,
+      durationMinutes: current.durationMinutes,
     });
-    if (!lockedAvailable.includes(time)) {
+    if (!slots.includes(time)) {
       throw new ClinicError("slot_unavailable");
     }
 

@@ -195,8 +195,9 @@ describe("Receptionist Phase 3 refactor contracts", () => {
 
   it("receptionist server modules and API routes enforce shared DB helpers, locks, and param schemas", () => {
     const apptDbSrc = readSrc("src/server/clinic-db/appointments.ts");
-    assert.ok(apptDbSrc.includes("pg_advisory_xact_lock"));
-    assert.ok(apptDbSrc.includes("computeAvailableSlotsForDate"));
+    assert.ok(apptDbSrc.includes("lockServiceSchedule"));
+    assert.ok(apptDbSrc.includes("lockDoctorDays"));
+    assert.ok(apptDbSrc.includes("readSlotEligibility"));
     assert.ok(apptDbSrc.includes("APPOINTMENT_WITH_RELATIONS_INCLUDE"));
     assert.ok(apptDbSrc.includes("attendanceConfirmed: false"));
 

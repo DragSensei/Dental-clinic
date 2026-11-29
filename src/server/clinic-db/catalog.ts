@@ -4,7 +4,8 @@ import { DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS } from "@/lib/clinic-time";
 import { normalizeVisitInfo, type VisitInfo } from "@/lib/visit-info";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 import { ClinicError } from "@/lib/clinic-errors";
-import { countR2ImageReferences, findAccountByUserId, minutes, provisionDoctorProfileTx } from "@/server/clinic-db/shared";
+import { countR2ImageReferences, findAccountByUserId, provisionDoctorProfileTx } from "@/server/clinic-db/shared";
+import { lockServiceSchedule, verifyServiceDuration } from "@/server/clinic-db/scheduling";
 import { deleteImageFromR2, extractConfiguredR2Key } from "@/server/r2";
 
 async function cleanupUnreferencedR2Image(imageUrl: string | null | undefined) {
@@ -206,7 +207,7 @@ export async function updateService(
   }
 ) {
   const { updated, previousImage, nextImage } = await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`service:${id}`}))`;
+    await lockServiceSchedule(tx, id, "exclusive");
 
     const existing = await tx.service.findUnique({ where: { id } });
     if (!existing) throw new ClinicError("service_not_found");
@@ -249,57 +250,8 @@ export async function updateService(
       throw new ClinicError("invalid_service");
     }
 
-    // Duration overlap check with existing active appointments inside the locked transaction
     if (existing.durationMinutes !== nextDuration) {
-      const affectedInitial = await tx.appointment.findMany({
-        where: { serviceId: id, status: { in: [...ACTIVE_APPOINTMENT_STATUSES] } },
-        select: { doctorId: true, date: true },
-        take: 100,
-      });
-
-      if (affectedInitial.length > 0) {
-        const lockKeys = Array.from(
-          new Set(affectedInitial.map((a) => `${a.doctorId}:${a.date}`))
-        ).sort();
-        for (const key of lockKeys) {
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
-        }
-
-        const affected = await tx.appointment.findMany({
-          where: { serviceId: id, status: { in: [...ACTIVE_APPOINTMENT_STATUSES] } },
-          include: { service: true },
-          take: 100,
-        });
-        if (affected.length > 0) {
-          const doctorIds = [...new Set(affected.map((a) => a.doctorId))];
-          const dates = [...new Set(affected.map((a) => a.date))];
-          const allDoctorAppointments = await tx.appointment.findMany({
-            where: {
-              doctorId: { in: doctorIds },
-              date: { in: dates },
-              status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
-            },
-            include: { service: true },
-            take: 500,
-          });
-
-          for (const app of affected) {
-            const start = minutes(app.time);
-            const end = start + nextDuration;
-            const otherApps = allDoctorAppointments.filter(
-              (o) => o.id !== app.id && o.doctorId === app.doctorId && o.date === app.date
-            );
-            const conflict = otherApps.some((other) => {
-              const otherStart = minutes(other.time);
-              const otherDuration =
-                other.serviceId === id ? nextDuration : other.durationMinutes || other.service.durationMinutes;
-              const otherEnd = otherStart + otherDuration;
-              return start < otherEnd && otherStart < end;
-            });
-            if (conflict) throw new ClinicError("duration_overlap");
-          }
-        }
-      }
+      await verifyServiceDuration(tx, id, nextDuration);
     }
 
     const nextOverviewAr =

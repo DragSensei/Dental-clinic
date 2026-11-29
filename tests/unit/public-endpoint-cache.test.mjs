@@ -50,7 +50,7 @@ test("/api/clinic caches catalog and invalidates on admin service update", async
     },
     clinicWorkingHours: { findMany: async () => [] },
     clinicSettings: { findUnique: async () => null },
-    appointment: { findMany: async () => [] },
+    appointment: { groupBy: async () => [] },
     $transaction: async (fn) => fn(prisma),
     $executeRaw: async () => 0,
   });

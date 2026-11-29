@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import {
   SLOT_STARTS,
   addIsoDays,
@@ -6,8 +7,8 @@ import {
   getCairoTodayIso,
   getIsoDayOfWeek,
 } from "@/lib/clinic-time";
-import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 import { minutes } from "@/server/clinic-db/shared";
+import { rangesOverlap, readActiveAppointmentBatches } from "@/server/clinic-db/scheduling";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -133,7 +134,7 @@ export function computeAvailableSlotsForDate({
     return !activeAppointments.some((item) => {
       const otherStart = minutes(item.time);
       const otherEnd = otherStart + (item.durationMinutes || 45);
-      return start < otherEnd && otherStart < end;
+      return rangesOverlap({ start, end }, { start: otherStart, end: otherEnd });
     });
   });
 }
@@ -191,30 +192,44 @@ export async function getAvailableSlots(
   const diffDays = Math.round((targetMs - todayMs) / 86_400_000);
   if (diffDays < 1 || diffDays > maxDaysAhead) return [];
 
-  const [doctor, service, clinicHours, active] = await Promise.all([
-    prisma.doctor.findUnique({
+  const { slots } = await readSlotEligibility(prisma, {
+    serviceId, doctorId, date, excludeId, maxDaysAhead, nowMs,
+  });
+  return slots;
+}
+
+export async function readSlotEligibility(
+  db: Prisma.TransactionClient,
+  { serviceId, doctorId, date, excludeId, durationMinutes, maxDaysAhead, nowMs }: {
+    serviceId: string;
+    doctorId: string;
+    date: string;
+    excludeId?: string;
+    durationMinutes?: number;
+    maxDaysAhead?: number;
+    nowMs?: number;
+  }
+) {
+  const [doctor, service, clinicHours] = await Promise.all([
+    db.doctor.findUnique({
       where: { id: doctorId },
       include: { services: true, workingHours: true },
     }),
-    prisma.service.findUnique({ where: { id: serviceId } }),
-    prisma.clinicWorkingHours.findMany({ take: 7 }),
-    prisma.appointment.findMany({
-      where: {
-        doctorId,
-        date,
-        status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
-        id: excludeId ? { not: excludeId } : undefined,
-      },
-      take: 100,
-    }),
+    db.service.findUnique({ where: { id: serviceId }, select: { id: true, durationMinutes: true } }),
+    db.clinicWorkingHours.findMany({ take: 7 }),
   ]);
 
-  return computeAvailableSlotsForDate({
+  const activeAppointments: Array<{ time: string; durationMinutes: number }> = [];
+  for await (const batch of readActiveAppointmentBatches(db, [{ doctorId, date }], excludeId)) {
+    activeAppointments.push(...batch);
+  }
+  const slots = computeAvailableSlotsForDate({
     service,
     doctor,
     clinicHours,
-    activeAppointments: active,
+    activeAppointments,
     date,
-    options: { maxDaysAhead, nowMs },
+    options: { maxDaysAhead, nowMs, durationMinutesOverride: durationMinutes || undefined },
   });
+  return { service, slots };
 }
