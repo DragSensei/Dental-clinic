@@ -12,6 +12,7 @@ const axePath = require.resolve("axe-core");
 
 const BASE_URL = process.env.E2E_BASE_URL || "http://127.0.0.1:3000";
 const SCREENSHOT_DIR = process.env.E2E_SCREENSHOT_DIR || "";
+const SERVER_MODE = process.env.NODE_ENV === "production" ? "start" : "dev";
 
 async function isServerUp(url) {
   try {
@@ -33,9 +34,9 @@ async function waitForServer(url, timeoutMs = 60_000) {
 
 async function launchBrowser() {
   for (const opts of [
+    { headless: true },
     { headless: true, channel: "chrome" },
     { headless: true, channel: "msedge" },
-    { headless: true },
   ]) {
     try {
       return await chromium.launch(opts);
@@ -222,15 +223,15 @@ describe("shadcn/ui behavioral E2E, desktop density & axe accessibility suite", 
     const alreadyUp = await isServerUp(BASE_URL);
     if (!alreadyUp) {
       const devCacheDir = path.join(ROOT, ".next", "dev");
-      if (fs.existsSync(devCacheDir)) {
+      if (SERVER_MODE === "dev" && fs.existsSync(devCacheDir)) {
         fs.rmSync(devCacheDir, { recursive: true, force: true });
       }
       const url = new URL(BASE_URL);
       const port = url.port || "3000";
       spawnedServer = spawn(
         process.execPath,
-        [path.join(ROOT, "node_modules/next/dist/bin/next"), "dev", "-H", url.hostname, "-p", port],
-        { cwd: ROOT, stdio: "ignore", env: process.env }
+        [path.join(ROOT, "node_modules/next/dist/bin/next"), SERVER_MODE, "-H", url.hostname, "-p", port],
+        { cwd: ROOT, stdio: ["ignore", "inherit", "inherit"], env: process.env }
       );
       await waitForServer(BASE_URL);
     }
@@ -256,7 +257,7 @@ describe("shadcn/ui behavioral E2E, desktop density & axe accessibility suite", 
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
     const page = await context.newPage();
     const pageErrors = [];
-    page.on("pageerror", (err) => pageErrors.push(err.message));
+    page.on("pageerror", (err) => pageErrors.push({ url: page.url(), message: err.message }));
 
     await gotoReady(page, `${BASE_URL}/`, "main");
     await checkLayout(page, "/ desktop", { checkDenseButtons: true });

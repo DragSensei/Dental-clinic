@@ -130,3 +130,71 @@ jobs:
 
       - name: Run integration tests
         run: npm run test:integration
+
+  browser:
+    name: Production Browser Tests (Chromium + axe)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dental_browser_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d dental_browser_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/dental_browser_test
+      E2E_BASE_URL: http://127.0.0.1:3000
+      BETTER_AUTH_URL: http://127.0.0.1:3000
+      NEXT_PUBLIC_BASE_URL: http://127.0.0.1:3000
+      EMAIL_SENDER_NAME: BlueHaven Dental CI
+      EMAIL_SENDER_ADDRESS: ci@example.invalid
+      DEMO_MODE: "true"
+      NEXT_PUBLIC_DEMO_MODE: "false"
+    steps:
+      - name: Checkout dental repository
+        uses: actions/checkout@v5
+
+      - name: Checkout agent-workflows (pinned)
+        uses: actions/checkout@v5
+        with:
+          repository: synapsys-tech/agent-workflows
+          ref: ${{ env.AGENT_WORKFLOWS_REF }}
+          path: .agent-workflows
+          token: ${{ secrets.AGENT_WORKFLOWS_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Set isolated browser test credentials
+        run: |
+          echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "SEED_DEMO_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+
+      - name: Preflight isolated test database
+        run: node .agent-workflows/_shared-skills/scripts/test-db-guard.mjs --project . --check
+
+      - name: Install dependencies and Chromium
+        run: |
+          node .agent-workflows/_shared-skills/scripts/test-db-guard.mjs --project . -- npm ci
+          npx --no-install playwright install --with-deps chromium
+
+      - name: Migrate and seed test database
+        run: |
+          node .agent-workflows/_shared-skills/scripts/test-db-guard.mjs --project . -- npx --no-install prisma migrate deploy
+          node .agent-workflows/_shared-skills/scripts/test-db-guard.mjs --project . -- npx --no-install prisma db seed
+
+      - name: Build production app and run browser tests
+        run: |
+          node .agent-workflows/_shared-skills/scripts/test-db-guard.mjs --project . -- env NODE_ENV=production npm run build
+          node .agent-workflows/_shared-skills/scripts/test-db-guard.mjs --project . -- env NODE_ENV=production npm run test:e2e
