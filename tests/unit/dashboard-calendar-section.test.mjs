@@ -90,7 +90,12 @@ describe("DashboardCalendarSection unified layout, smooth scroll & patient booki
     );
   });
 
-  it("prevents 404 flash on sign-out across all 4 dashboard layout shells and styles the sidebar sign-out hover state", () => {
+  it("shares portal layout and sign-out while each role guards its own content", () => {
+    const shared = readSrc("src/components/shared/portal-shell.tsx");
+    assert.match(shared, /setIsSigningOut\(true\)[\s\S]*?await signOut\(\)/);
+    assert.match(shared, /router\.replace\("\/"\)/);
+    assert.doesNotMatch(shared, /router\.refresh\(\)/);
+
     const shellFiles = [
       "src/features/admin/admin-layout-shell.tsx",
       "src/features/doctor/doctor-layout-shell.tsx",
@@ -105,11 +110,9 @@ describe("DashboardCalendarSection unified layout, smooth scroll & patient booki
         /if\s*\(\s*isPending\s*\|\|\s*isSigningOut\s*\)/,
         `${relPath} must short-circuit before notFound() while isSigningOut is true`
       );
-      assert.match(
-        source,
-        /setIsSigningOut\(true\)/,
-        `${relPath} must set isSigningOut(true) before awaiting signOut()`
-      );
+      assert.match(source, /usePortalShell\(signOut[,)]/);
+      assert.match(source, /<PortalShell\b/);
+      assert.match(source, /<PortalShellLoading\b/);
       assert.ok(
         !source.includes("router.refresh()"),
         `${relPath} must not call router.refresh() on a protected route after signOut()`

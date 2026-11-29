@@ -448,4 +448,48 @@ describe("shadcn/ui behavioral E2E, desktop density & axe accessibility suite", 
     assert.deepEqual(pageErrors, []);
     await context.close();
   });
+
+  it("keeps role navigation usable on desktop and Arabic mobile and shows sign-out progress", async () => {
+    for (const role of ["admin", "doctor", "receptionist", "patient"]) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      try {
+        await loginAs(page, role);
+        const route = `/${role}/overview`;
+        await gotoReady(page, `${BASE_URL}${route}`, "main");
+
+        const collapse = page.locator('aside button[aria-expanded]').first();
+        await collapse.press("Enter");
+        assert.equal(await collapse.getAttribute("aria-expanded"), "false", `${role} collapsed`);
+        await collapse.press("Enter");
+        assert.equal(await collapse.getAttribute("aria-expanded"), "true", `${role} expanded`);
+        await checkLayout(page, `${role} desktop EN`);
+
+        await page.getByRole("button", { name: /Switch to Arabic/ }).press("Enter");
+        await page.waitForFunction(() => document.documentElement.dir === "rtl");
+        await page.setViewportSize({ width: 375, height: 750 });
+        await page.getByRole("navigation").getByRole("link").first().waitFor();
+        assert.equal((await checkLayout(page, `${role} mobile AR`)).dir, "rtl");
+
+        await page.setViewportSize({ width: 1440, height: 900 });
+        let finishSignOut;
+        const signOutResponse = new Promise((resolve) => { finishSignOut = resolve; });
+        await page.route("**/api/auth/sign-out", async (request) => {
+          await signOutResponse;
+          await request.continue();
+        });
+        try {
+          await page.locator('aside button[class*="group/logout"]').press("Enter");
+          const progress = page.getByRole("status").filter({ hasText: /[\u0600-\u06ff]/u });
+          await progress.waitFor();
+          assert.equal(new URL(page.url()).pathname, route, `${role} stays on the current route while signing out`);
+        } finally {
+          finishSignOut();
+        }
+        await page.waitForURL(`${BASE_URL}/`);
+      } finally {
+        await context.close();
+      }
+    }
+  });
 });
