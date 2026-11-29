@@ -5,6 +5,7 @@ import { ClinicError } from "@/lib/clinic-errors";
 import { HttpError } from "@/lib/authz";
 import { type DeskPaymentMethod } from "@/data/mock/catalog";
 import { getClinicSettings } from "@/server/clinic-db/catalog";
+import { readPatientDirectoryPage } from "@/server/clinic-db/patient-directory";
 import {
   APPOINTMENT_WITH_RELATIONS_INCLUDE,
   INVOICE_WITH_ITEMS_INCLUDE,
@@ -292,87 +293,8 @@ export async function getReceptionistPatients(
 ) {
   const q = query?.trim() ?? "";
   const limit = Math.min(Math.max(1, options?.limit ?? 200), 200);
-  const directoryFetchCap = 200;
-
-  const [users, apptsForDirectory] = await Promise.all([
-    prisma.user.findMany({
-      where: {
-        role: "patient",
-        ...(q
-          ? {
-              OR: [
-                { name: { contains: q, mode: "insensitive" } },
-                { email: { contains: q, mode: "insensitive" } },
-                { phone: { contains: q, mode: "insensitive" } },
-              ],
-            }
-          : {}),
-      },
-      select: { id: true, name: true, email: true, phone: true, status: true, createdAt: true },
-      take: directoryFetchCap,
-      orderBy: { createdAt: "desc" },
-    }),
-    prisma.appointment.findMany({
-      where: q
-        ? {
-            OR: [
-              { patientName: { contains: q, mode: "insensitive" } },
-              { email: { contains: q, mode: "insensitive" } },
-              { phone: { contains: q, mode: "insensitive" } },
-            ],
-          }
-        : undefined,
-      select: { id: true, email: true, patientName: true, phone: true },
-      take: directoryFetchCap,
-      orderBy: [{ date: "desc" }, { time: "desc" }],
-    }),
-  ]);
-
-  const directoryMap = new Map<
-    string,
-    { id?: string; patientId: string; email: string; name: string; phone: string; hasAccount: boolean }
-  >();
-
-  for (const user of users) {
-    const email = user.email.trim().toLowerCase();
-    directoryMap.set(email, {
-      id: user.id,
-      patientId: user.id,
-      email,
-      name: user.name,
-      phone: user.phone ?? "",
-      hasAccount: true,
-    });
-  }
-
-  for (const appt of apptsForDirectory) {
-    const email = appt.email.trim().toLowerCase();
-    if (!directoryMap.has(email)) {
-      directoryMap.set(email, {
-        patientId: `guest-${appt.id}`,
-        email,
-        name: appt.patientName,
-        phone: appt.phone,
-        hasAccount: false,
-      });
-    }
-  }
-
-  const allEmails = Array.from(directoryMap.keys());
-  const cursorEmail = options?.cursor?.trim().toLowerCase();
-  const startIndex = cursorEmail
-    ? Math.max(
-        0,
-        allEmails.findIndex((email) => {
-          const entry = directoryMap.get(email);
-          return email === cursorEmail || entry?.patientId.toLowerCase() === cursorEmail;
-        }) + 1
-      )
-    : 0;
-  const pageSlice = allEmails.slice(startIndex, startIndex + limit + 1);
-  const hasMore = pageSlice.length > limit;
-  const emails = hasMore ? pageSlice.slice(0, limit) : pageSlice;
-  const nextCursor = hasMore ? emails[emails.length - 1] ?? null : null;
+  const { patients: directory, nextCursor } = await readPatientDirectoryPage(q, limit, options?.cursor);
+  const emails = directory.map((row) => row.email);
 
   if (emails.length === 0) {
     return { patients: [], nextCursor: null };
@@ -458,14 +380,15 @@ export async function getReceptionistPatients(
     });
   }
 
-  const patients = emails.map((email) => {
-    const base = directoryMap.get(email)!;
+  const patients = directory.map(({ id, ...base }) => {
+    const { email } = base;
     const nextVisit = nextVisitByEmail.get(email) ?? null;
     const latestVisit = latestVisitByEmail.get(email) ?? null;
     const unpaid = unpaidByEmail.get(email);
 
     return {
       ...base,
+      ...(id === null ? {} : { id }),
       intakeStatus: alertsByEmail[email] ?? {
         hasIntake: false,
         consentSigned: false,
