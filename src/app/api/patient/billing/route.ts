@@ -1,18 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ClinicError, getPatientInvoices, payPatientInvoice } from "@/lib/clinic-db";
-import { HttpError, isStaff, requireSession, resolvePatientEmail } from "@/lib/authz";
+import { ClinicError, payPatientInvoice } from "@/lib/clinic-db";
+import {
+  HttpError,
+  isStaff,
+  requireSession,
+  resolveAuthorizedPatientEmail,
+} from "@/lib/authz";
 import { getSearchParams, readJsonBody, toErrorResponse } from "@/lib/http";
-import { payInvoiceSchema } from "@/lib/clinic-schemas";
+import { emailQuerySchema, paginationQuerySchema, payInvoiceSchema } from "@/lib/clinic-schemas";
 import { toInvoiceDTO } from "@/lib/clinic-mappers";
+import { getPatientInvoicesPage } from "@/server/clinic-db/patient-portal";
 
 export async function GET(request: Request | NextRequest) {
   try {
     const user = await requireSession(request);
     const searchParams = getSearchParams(request);
-    const email = resolvePatientEmail(user, searchParams.get("email"));
+    const { email: requestedEmail } = emailQuerySchema.parse({
+      email: searchParams.get("email")?.trim() || undefined,
+    });
+    const email = await resolveAuthorizedPatientEmail(user, requestedEmail, {
+      allowDoctor: false,
+    });
 
-    const invoices = await getPatientInvoices(email);
-    return NextResponse.json({ invoices: invoices.map(toInvoiceDTO) });
+    const pagination = paginationQuerySchema.parse({
+      limit: searchParams.get("limit") ?? undefined,
+      cursor: searchParams.get("cursor") ?? undefined,
+    });
+    const page = await getPatientInvoicesPage(email, pagination);
+    return NextResponse.json({ invoices: page.items.map(toInvoiceDTO), nextCursor: page.nextCursor });
   } catch (error) {
     return toErrorResponse(error);
   }

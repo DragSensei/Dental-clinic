@@ -1,6 +1,8 @@
 import prisma from "@/lib/prisma";
+import type { HistoryPageOptions } from "@/data/clinic-contracts";
 import { ClinicError } from "@/lib/clinic-errors";
 import { getClinicSettings } from "@/server/clinic-db/catalog";
+import { historyPage, historyPageLimit } from "@/server/clinic-db/history-page";
 import {
   INVOICE_WITH_ITEMS_INCLUDE,
   TREATMENT_PLAN_INCLUDE,
@@ -161,22 +163,62 @@ export async function approveTreatmentPlan(
 }
 
 // 7. Patient Portal: Care Summaries & Invoices
-export async function getVisitCareSummaries(email: string) {
-  return await prisma.visitCareSummary.findMany({
-    where: { patientEmail: email.trim().toLowerCase() },
+export async function getVisitCareSummariesPage(email: string, options: HistoryPageOptions = {}) {
+  const patientEmail = email.trim().toLowerCase();
+  const limit = historyPageLimit(options.limit);
+  const anchor = options.cursor
+    ? await prisma.visitCareSummary.findFirst({
+      where: { id: options.cursor, patientEmail },
+      select: { id: true, visitDate: true },
+    })
+    : null;
+  const rows = await prisma.visitCareSummary.findMany({
+    where: {
+      patientEmail,
+      OR: anchor ? [
+        { visitDate: { lt: anchor.visitDate } },
+        { visitDate: anchor.visitDate, id: { lt: anchor.id } },
+      ] : undefined,
+    },
     include: { doctor: true, service: true, prescriptions: true },
-    take: 100,
-    orderBy: { visitDate: "desc" },
+    take: limit + 1,
+    orderBy: [{ visitDate: "desc" }, { id: "desc" }],
   });
+  return historyPage(rows, limit);
 }
 
-export async function getPatientInvoices(email: string) {
-  return await prisma.patientInvoice.findMany({
-    where: { patientEmail: email.trim().toLowerCase() },
+export async function getPatientInvoicesPage(email: string, options: HistoryPageOptions = {}) {
+  const patientEmail = email.trim().toLowerCase();
+  const limit = historyPageLimit(options.limit);
+  const anchor = options.cursor
+    ? await prisma.patientInvoice.findFirst({
+      where: { id: options.cursor, patientEmail },
+      select: { id: true, issuedDate: true },
+    })
+    : null;
+  const rows = await prisma.patientInvoice.findMany({
+    where: {
+      patientEmail,
+      OR: anchor ? [
+        { issuedDate: { lt: anchor.issuedDate } },
+        { issuedDate: anchor.issuedDate, id: { lt: anchor.id } },
+      ] : undefined,
+    },
     include: INVOICE_WITH_ITEMS_INCLUDE,
-    take: 100,
-    orderBy: { issuedDate: "desc" },
+    take: limit + 1,
+    orderBy: [{ issuedDate: "desc" }, { id: "desc" }],
   });
+  return historyPage(rows, limit);
+}
+
+/** Bounded recent care summaries for callers that only need the first page. */
+export async function getVisitCareSummaries(email: string) {
+  return (await getVisitCareSummariesPage(email)).items;
+}
+
+/** Bounded recent invoices for callers that only need the first page. */
+export async function getPatientInvoices(email: string) {
+  return (await getPatientInvoicesPage(email)).items;
 }
 
 export async function payPatientInvoice(

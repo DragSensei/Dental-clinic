@@ -1012,3 +1012,57 @@ test("Schema invariant: User deletion is blocked by onDelete: Restrict when owni
     "Deleting User with PatientIntakeForm must fail under onDelete: Restrict"
   );
 });
+
+test("Doctor cannot read unrelated patient billing or care via /api/patient/{billing,care}", async () => {
+  const doctor = await createUserWithSession("doctor", "scope-check");
+  const unrelatedPatient = await createUserWithSession("patient", "unassigned");
+  const assignedPatient = await createUserWithSession("patient", "assigned");
+  const receptionist = await createUserWithSession("receptionist", "frontdesk");
+  const srv = await prisma.service.findFirst();
+
+  await prisma.appointment.create({
+    data: {
+      email: assignedPatient.email,
+      patientName: assignedPatient.name,
+      phone: "+201000000000",
+      doctorId: doctor.doctorId,
+      serviceId: srv.id,
+      date: "2026-11-20",
+      time: "10:00",
+      status: "confirmed",
+    },
+  });
+
+  // Doctor is denied on patient billing even for assigned patients
+  const docBillAssigned = await billingGET(
+    req(`/api/patient/billing?email=${encodeURIComponent(assignedPatient.email)}`, { cookie: doctor.cookie })
+  );
+  assert.equal(docBillAssigned.status, 403);
+
+  const docBillUnrelated = await billingGET(
+    req(`/api/patient/billing?email=${encodeURIComponent(unrelatedPatient.email)}`, { cookie: doctor.cookie })
+  );
+  assert.equal(docBillUnrelated.status, 403);
+
+  // Doctor is denied on patient care for unrelated patients, allowed for assigned patients
+  const docCareUnrelated = await careGET(
+    req(`/api/patient/care?email=${encodeURIComponent(unrelatedPatient.email)}`, { cookie: doctor.cookie })
+  );
+  assert.equal(docCareUnrelated.status, 403);
+
+  const docCareAssigned = await careGET(
+    req(`/api/patient/care?email=${encodeURIComponent(assignedPatient.email)}`, { cookie: doctor.cookie })
+  );
+  assert.equal(docCareAssigned.status, 200);
+
+  // Malformed ?email= fails Zod boundary validation (400) instead of querying DB
+  const badEmailCare = await careGET(
+    req("/api/patient/care?email=not-an-email", { cookie: receptionist.cookie })
+  );
+  assert.equal(badEmailCare.status, 400);
+
+  const badEmailBilling = await billingGET(
+    req("/api/patient/billing?email=not-an-email", { cookie: receptionist.cookie })
+  );
+  assert.equal(badEmailBilling.status, 400);
+});

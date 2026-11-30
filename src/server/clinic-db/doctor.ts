@@ -1,15 +1,17 @@
 import prisma from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { assertDoctorPatientRelation } from "@/lib/authz";
 import { ClinicError, ClinicForbiddenError } from "@/lib/clinic-errors";
 import { addIsoDays, getCairoTodayIso } from "@/lib/clinic-time";
-import { fdiToothLabels } from "@/data/clinic-contracts";
+import { fdiToothLabels, type DoctorChartHistoryOptions } from "@/data/clinic-contracts";
 import {
   APPOINTMENT_WITH_RELATIONS_INCLUDE,
   TREATMENT_PLAN_INCLUDE,
   buildDateFilter,
   enrichAppointmentsWithPatientMeta,
 } from "@/server/clinic-db/shared";
-import { getTreatmentPlan } from "@/server/clinic-db/patient-portal";
+import { getTreatmentPlan, getVisitCareSummariesPage } from "@/server/clinic-db/patient-portal";
+import { historyPage, historyPageLimit } from "@/server/clinic-db/history-page";
 
 const OVERVIEW_DEFAULT_LOOKBACK_DAYS = -90;
 const OVERVIEW_DEFAULT_LOOKAHEAD_DAYS = 365;
@@ -139,9 +141,42 @@ export async function getDoctorOverviewData(
   };
 }
 
-export async function getDoctorPatientChart(doctorId: string, patientEmail: string) {
+const CHART_APPOINTMENT_ORDER = [
+  { date: "desc" }, { time: "desc" }, { id: "desc" },
+] satisfies Prisma.AppointmentOrderByWithRelationInput[];
+
+async function readChartAppointments(doctorId: string, email: string, limit: number, cursor?: string) {
+  const anchor = cursor
+    ? await prisma.appointment.findFirst({
+      where: { id: cursor, doctorId, email },
+      select: { id: true, date: true, time: true },
+    })
+    : null;
+  const rows = await prisma.appointment.findMany({
+    where: {
+      doctorId,
+      email,
+      OR: anchor ? [
+        { date: { lt: anchor.date } },
+        { date: anchor.date, time: { lt: anchor.time } },
+        { date: anchor.date, time: anchor.time, id: { lt: anchor.id } },
+      ] : undefined,
+    },
+    include: APPOINTMENT_WITH_RELATIONS_INCLUDE,
+    take: limit + 1,
+    orderBy: CHART_APPOINTMENT_ORDER,
+  });
+  return historyPage(rows, limit);
+}
+
+export async function getDoctorPatientChart(
+  doctorId: string,
+  patientEmail: string,
+  options: DoctorChartHistoryOptions = {},
+) {
   const normalizedEmail = patientEmail.trim().toLowerCase();
   await assertDoctorPatientRelation(doctorId, normalizedEmail);
+  const limit = historyPageLimit(options.limit);
 
   const [patientUser, intakeForm, treatmentPlan, appointments, careSummaries] = await Promise.all([
     prisma.user.findUnique({
@@ -152,22 +187,18 @@ export async function getDoctorPatientChart(doctorId: string, patientEmail: stri
       where: { patientEmail: normalizedEmail },
     }),
     getTreatmentPlan(normalizedEmail),
-    prisma.appointment.findMany({
-      where: { doctorId, email: normalizedEmail },
-      include: APPOINTMENT_WITH_RELATIONS_INCLUDE,
-      take: 100,
-      orderBy: [{ date: "desc" }, { time: "desc" }],
-    }),
+    readChartAppointments(doctorId, normalizedEmail, limit, options.appointmentsCursor),
     // Cross-doctor VisitCareSummary read visibility is intentional (patient continuity).
-    prisma.visitCareSummary.findMany({
-      where: { patientEmail: normalizedEmail },
-      include: { doctor: true, service: true, prescriptions: true },
-      take: 100,
-      orderBy: { visitDate: "desc" },
-    }),
+    getVisitCareSummariesPage(normalizedEmail, { limit, cursor: options.careSummariesCursor }),
   ]);
 
-  const latestAppointment = appointments[0];
+  const latestAppointment = options.appointmentsCursor
+    ? await prisma.appointment.findFirst({
+      where: { doctorId, email: normalizedEmail },
+      select: { id: true, patientName: true, phone: true },
+      orderBy: CHART_APPOINTMENT_ORDER,
+    })
+    : appointments.items[0];
   const patient = {
     id: patientUser?.id,
     patientId:
@@ -182,8 +213,10 @@ export async function getDoctorPatientChart(doctorId: string, patientEmail: stri
     patient,
     intakeForm,
     treatmentPlan,
-    appointments,
-    careSummaries,
+    appointments: appointments.items,
+    careSummaries: careSummaries.items,
+    nextAppointmentsCursor: appointments.nextCursor,
+    nextCareSummariesCursor: careSummaries.nextCursor,
   };
 }
 

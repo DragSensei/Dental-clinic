@@ -271,6 +271,21 @@ export type ClinicWorkingHoursDTO = {
   slotIntervalMinutes?: number;
 };
 
+export type HistoryPageOptions = { limit?: number; cursor?: string };
+
+export type HistoryPage<T> = { items: T[]; nextCursor: string | null };
+
+export type DoctorChartHistoryOptions = {
+  limit?: number;
+  appointmentsCursor?: string;
+  careSummariesCursor?: string;
+};
+
+export type DoctorChartHistoryCursors = {
+  nextAppointmentsCursor: string | null;
+  nextCareSummariesCursor: string | null;
+};
+
 // FDI 32-teeth catalog generator
 export const fdiToothLabels: Record<number, string> = {
   18: "Upper Right 3rd Molar (Wisdom)",

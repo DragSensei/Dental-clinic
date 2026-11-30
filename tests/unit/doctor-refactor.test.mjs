@@ -58,7 +58,12 @@ describe("Phase 3 doctor vertical refactor", () => {
     assert.equal(doctorDbSrc.includes("TREATMENT_PLAN_INCLUDE"), true);
     assert.equal(doctorDbSrc.includes("buildDateFilter"), true);
     assert.equal(doctorDbSrc.includes("enrichAppointmentsWithPatientMeta"), true);
-    assert.match(doctorDbSrc, /visitCareSummary\.findMany\(\{\s*where:\s*\{\s*patientEmail:\s*normalizedEmail\s*\}/);
+    assert.match(doctorDbSrc, /getVisitCareSummariesPage\(\s*normalizedEmail\b/);
+    const patientPortalSrc = fs.readFileSync(
+      path.join(ROOT, "src/server/clinic-db/patient-portal.ts"),
+      "utf8"
+    );
+    assert.match(patientPortalSrc, /visitCareSummary\.findMany\(\{\s*where:\s*\{\s*patientEmail,/);
 
     const origDoctorFindUnique = prisma.doctor.findUnique;
     const origApptFindMany = prisma.appointment.findMany;

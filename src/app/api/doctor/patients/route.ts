@@ -7,7 +7,7 @@ import {
   toIntakeDTO,
   toTreatmentPlanDTO,
 } from "@/lib/clinic-mappers";
-import { patientIdQuerySchema } from "@/lib/clinic-schemas";
+import { paginationQuerySchema, patientIdQuerySchema } from "@/lib/clinic-schemas";
 import { getSearchParams, toErrorResponse } from "@/lib/http";
 import { resolvePatientEmailFromId } from "@/server/clinic-db/shared";
 
@@ -22,7 +22,11 @@ export async function GET(request: NextRequest) {
     });
 
     const patientEmail = await resolvePatientEmailFromId(patientId);
-    const chart = await getDoctorPatientChart(doctor.id, patientEmail);
+    const chart = await getDoctorPatientChart(doctor.id, patientEmail, {
+      limit: paginationQuerySchema.shape.limit.parse(searchParams.get("limit") ?? undefined),
+      appointmentsCursor: paginationQuerySchema.shape.cursor.parse(searchParams.get("appointmentsCursor") ?? undefined),
+      careSummariesCursor: paginationQuerySchema.shape.cursor.parse(searchParams.get("careSummariesCursor") ?? undefined),
+    });
 
     return NextResponse.json({
       patient: chart.patient,
@@ -30,6 +34,8 @@ export async function GET(request: NextRequest) {
       treatmentPlan: chart.treatmentPlan ? toTreatmentPlanDTO(chart.treatmentPlan) : null,
       appointments: chart.appointments.map(toAppointmentDTO),
       careSummaries: chart.careSummaries.map(toCareSummaryDTO),
+      nextAppointmentsCursor: chart.nextAppointmentsCursor,
+      nextCareSummariesCursor: chart.nextCareSummariesCursor,
     });
   } catch (err) {
     return toErrorResponse(err);

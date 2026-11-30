@@ -120,11 +120,35 @@ export async function updateClinicSettings(input: {
   };
 }
 
+const CATALOG_PAGE_SIZE = 100;
+type CatalogPosition = { createdAt: Date; id: string };
+
+function catalogAfter(after: CatalogPosition | undefined) {
+  return after ? {
+    OR: [
+      { createdAt: { gt: after.createdAt } },
+      { createdAt: after.createdAt, id: { gt: after.id } },
+    ],
+  } : undefined;
+}
+
+async function readCompleteCatalog<T extends CatalogPosition>(read: (after?: CatalogPosition) => Promise<T[]>) {
+  const rows: T[] = [];
+  let after: CatalogPosition | undefined;
+  for (;;) {
+    const page = await read(after);
+    rows.push(...page);
+    if (page.length < CATALOG_PAGE_SIZE) return rows;
+    after = page[page.length - 1];
+  }
+}
+
 export async function getServices() {
-  return await prisma.service.findMany({
-    take: 100,
-    orderBy: { createdAt: "asc" },
-  });
+  return readCompleteCatalog((after) => prisma.service.findMany({
+    where: catalogAfter(after),
+    take: CATALOG_PAGE_SIZE,
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  }));
 }
 
 export async function createService(input: {
@@ -325,14 +349,15 @@ export async function updateService(
 }
 
 export async function getDoctors() {
-  const doctors = await prisma.doctor.findMany({
+  const doctors = await readCompleteCatalog((after) => prisma.doctor.findMany({
+    where: catalogAfter(after),
     include: {
       services: { select: { serviceId: true } },
       workingHours: true,
     },
-    take: 100,
-    orderBy: { createdAt: "asc" },
-  });
+    take: CATALOG_PAGE_SIZE,
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  }));
   return doctors.map((d) => ({
     id: d.id,
     name: d.name,
