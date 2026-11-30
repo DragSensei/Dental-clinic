@@ -2,8 +2,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import axe from "axe-core";
 
 const ROOT = process.cwd();
+const { Color, getContrast } = axe.commons.color;
 
 function extractBlock(css, selector) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -12,10 +14,17 @@ function extractBlock(css, selector) {
   return match[1];
 }
 
-function extractOklchLightness(block, tokenName) {
-  const match = block.match(new RegExp(`${tokenName}:\\s*oklch\\(\\s*([0-9.]+)`));
-  assert.ok(match, `Expected OKLCH value for ${tokenName}`);
-  return Number.parseFloat(match[1]);
+function declarations(block) {
+  return [...block.matchAll(/^\s*(--[\w-]+):\s*([^;]+);/gm)].map(([, name, value]) => [name, value]);
+}
+
+function resolveToken(tokens, name, seen = new Set()) {
+  assert.ok(!seen.has(name), `Circular color token ${name}`);
+  assert.ok(tokens.has(name), `Missing color token ${name}`);
+  seen.add(name);
+  const value = tokens.get(name);
+  const alias = value.match(/^var\((--[\w-]+)\)$/);
+  return alias ? resolveToken(tokens, alias[1], seen) : value;
 }
 
 function walkTsxFiles(dir) {
@@ -31,53 +40,37 @@ function walkTsxFiles(dir) {
   return results;
 }
 
-describe("primary button hover contrast tokens", () => {
-  it("keeps hover:bg-action-hover well separated from primary-foreground in both light and dark modes", () => {
+describe("button and link contrast tokens", () => {
+  it("resolves foreground and background tokens to WCAG AA color pairs in both themes", () => {
     const css = fs.readFileSync(path.join(ROOT, "src/app/globals.css"), "utf8");
-    const lightBlock = extractBlock(css, ":root");
-    const darkBlock = extractBlock(css, ".dark");
+    const light = declarations(extractBlock(css, ":root"));
+    const dark = declarations(extractBlock(css, ".dark"));
 
-    for (const [mode, block] of [
-      ["light (:root)", lightBlock],
-      ["dark (.dark)", darkBlock],
+    for (const [mode, tokens] of [
+      ["light", new Map(light)],
+      ["dark", new Map([...light, ...dark])],
     ]) {
-      const fgL = extractOklchLightness(block, "--primary-foreground");
-      const primaryL = extractOklchLightness(block, "--primary");
-      const actionL = extractOklchLightness(block, "--action");
-      const brandL = extractOklchLightness(block, "--brand-primary");
-      const actionHoverL = extractOklchLightness(block, "--action-hover");
-
-      assert.equal(
-        primaryL,
-        brandL,
-        `${mode}: --primary (${primaryL}) must match --brand-primary (${brandL}) so all primary buttons stay unified`
-      );
-      assert.equal(
-        actionL,
-        brandL,
-        `${mode}: --action (${actionL}) must match --brand-primary (${brandL}) so accent and brand buttons stay unified`
-      );
-
-      assert.ok(
-        Math.abs(primaryL - fgL) >= 0.4,
-        `${mode}: --primary (${primaryL}) and --primary-foreground (${fgL}) must maintain >= 0.40 lightness separation`
-      );
-      assert.ok(
-        Math.abs(actionHoverL - fgL) >= 0.4,
-        `${mode}: --action-hover (${actionHoverL}) and --primary-foreground (${fgL}) must maintain >= 0.40 lightness separation`
-      );
-      const bgL = extractOklchLightness(block, "--background");
-      const linkL = extractOklchLightness(block, "--brand-link");
-      assert.ok(
-        Math.abs(bgL - linkL) >= 0.45,
-        `${mode}: --brand-link (${linkL}) and --background (${bgL}) must maintain >= 0.45 lightness separation`
-      );
+      const color = (name) => new Color().parseString(resolveToken(tokens, name));
+      for (const name of ["--action", "--primary"]) {
+        assert.equal(resolveToken(tokens, name), resolveToken(tokens, "--brand-primary"), `${mode}: ${name}`);
+      }
+      for (const [foreground, background] of [
+        ["--primary-foreground", "--primary"],
+        ["--primary-foreground", "--action-hover"],
+        ["--action-foreground", "--action"],
+        ["--brand-link", "--background"],
+        ["--brand-primary", "--brand-subtle"],
+        ...(mode === "light" ? [["--destructive", "--muted"]] : []),
+      ]) {
+        const ratio = getContrast(color(background), color(foreground));
+        assert.ok(ratio >= 4.5, `${mode}: ${foreground} on ${background} has ${ratio.toFixed(2)}:1 contrast`);
+      }
     }
-    const lightDestrL = extractOklchLightness(lightBlock, "--destructive");
-    assert.ok(
-      lightDestrL <= 0.52,
-      `light (:root): --destructive (${lightDestrL}) must stay <= 0.52 OKLCH lightness to maintain >= 4.5:1 over tinted badges`
-    );
+  });
+
+  it("does not interpolate the shared button foreground and background between themes", () => {
+    const button = fs.readFileSync(path.join(ROOT, "src/components/ui/button.tsx"), "utf8");
+    assert.doesNotMatch(button, /\btransition-(?:all|colors)\b/);
   });
 
   it("never pairs bg-primary or text-primary-foreground with hover:bg-brand-hover", () => {

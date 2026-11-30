@@ -12,6 +12,7 @@ const axePath = require.resolve("axe-core");
 
 const BASE_URL = process.env.E2E_BASE_URL || "http://127.0.0.1:3000";
 const SCREENSHOT_DIR = process.env.E2E_SCREENSHOT_DIR || "";
+const SERVER_MODE = process.env.NODE_ENV === "production" ? "start" : "dev";
 
 async function isServerUp(url) {
   try {
@@ -33,9 +34,9 @@ async function waitForServer(url, timeoutMs = 60_000) {
 
 async function launchBrowser() {
   for (const opts of [
+    { headless: true },
     { headless: true, channel: "chrome" },
     { headless: true, channel: "msedge" },
-    { headless: true },
   ]) {
     try {
       return await chromium.launch(opts);
@@ -166,6 +167,10 @@ async function checkLayout(page, label, { checkTouch = false, checkDenseButtons 
 
 async function runAxeAudit(page, label) {
   await page.addScriptTag({ path: axePath });
+  // Let unrelated hover and navigation transitions finish before sampling the page.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => !(animation instanceof CSSTransition))
+  );
   const results = await page.evaluate(async () => {
     return await window.axe.run(document, {
       runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
@@ -192,6 +197,18 @@ async function runAxeAudit(page, label) {
   return { ...results, severe };
 }
 
+async function checkPublicThemeSwitch(page) {
+  const fadingActions = await page.evaluate(() =>
+    document.getAnimations()
+      .filter((animation) => animation instanceof CSSTransition
+        && ["color", "background-color"].includes(animation.transitionProperty))
+      .map((animation) => animation.effect.target)
+      .filter((target) => target?.matches('a[href="/book"], #care a[href="/services"], #next-step a[href="/visit"], #advanced-care a'))
+      .map((target) => target.textContent.trim())
+  );
+  assert.deepEqual(fadingActions, [], "Public action colors changed at different times during the theme switch");
+}
+
 async function maybeScreenshot(page, name) {
   if (!SCREENSHOT_DIR) return;
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -206,15 +223,15 @@ describe("shadcn/ui behavioral E2E, desktop density & axe accessibility suite", 
     const alreadyUp = await isServerUp(BASE_URL);
     if (!alreadyUp) {
       const devCacheDir = path.join(ROOT, ".next", "dev");
-      if (fs.existsSync(devCacheDir)) {
+      if (SERVER_MODE === "dev" && fs.existsSync(devCacheDir)) {
         fs.rmSync(devCacheDir, { recursive: true, force: true });
       }
       const url = new URL(BASE_URL);
       const port = url.port || "3000";
       spawnedServer = spawn(
         process.execPath,
-        [path.join(ROOT, "node_modules/next/dist/bin/next"), "dev", "-H", url.hostname, "-p", port],
-        { cwd: ROOT, stdio: "ignore", env: process.env }
+        [path.join(ROOT, "node_modules/next/dist/bin/next"), SERVER_MODE, "-H", url.hostname, "-p", port],
+        { cwd: ROOT, stdio: ["ignore", "inherit", "inherit"], env: process.env }
       );
       await waitForServer(BASE_URL);
     }
@@ -236,19 +253,45 @@ describe("shadcn/ui behavioral E2E, desktop density & axe accessibility suite", 
     }
   });
 
-  it("enforces ToggleGroup semantics, inert panels, and WCAG compliance on public routes & /login", async () => {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  it("enforces ToggleGroup semantics, inert panels, and WCAG compliance on public routes & /login", async (t) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
     const page = await context.newPage();
     const pageErrors = [];
-    page.on("pageerror", (err) => pageErrors.push(err.message));
+    page.on("pageerror", (err) => pageErrors.push({ url: page.url(), message: err.message }));
 
     await gotoReady(page, `${BASE_URL}/`, "main");
     await checkLayout(page, "/ desktop", { checkDenseButtons: true });
     await runAxeAudit(page, "/ desktop");
 
-    await page.evaluate(() => document.documentElement.classList.add("dark"));
-    await runAxeAudit(page, "/ desktop dark");
-    await page.evaluate(() => document.documentElement.classList.remove("dark"));
+    await t.test("applies dark contrast with a forced class", async () => {
+      await page.evaluate(() => document.documentElement.classList.add("dark"));
+      try {
+        await checkPublicThemeSwitch(page);
+        await runAxeAudit(page, "/ desktop forced dark");
+      } finally {
+        await page.evaluate(() => document.documentElement.classList.remove("dark"));
+      }
+    });
+
+    await t.test("retains dark contrast after choosing the theme with the keyboard", async () => {
+      const toggle = page.getByRole("button", { name: "Switch to dark mode" });
+      await toggle.press("Enter");
+      const lightToggle = page.getByRole("button", { name: "Switch to light mode" });
+      try {
+        await lightToggle.waitFor();
+        assert.equal(await page.evaluate(() => localStorage.getItem("dental-demo-theme")), "dark");
+        await checkPublicThemeSwitch(page);
+        await runAxeAudit(page, "/ desktop dark after theme toggle");
+
+        await gotoReady(page, `${BASE_URL}/`, "main");
+        await lightToggle.waitFor();
+        assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+        await runAxeAudit(page, "/ desktop dark after reload");
+      } finally {
+        await lightToggle.press("Enter");
+        await toggle.waitFor();
+      }
+    });
 
     await gotoReady(page, `${BASE_URL}/services`, "main");
     await checkLayout(page, "/services desktop", { checkDenseButtons: true });
@@ -404,5 +447,49 @@ describe("shadcn/ui behavioral E2E, desktop density & axe accessibility suite", 
 
     assert.deepEqual(pageErrors, []);
     await context.close();
+  });
+
+  it("keeps role navigation usable on desktop and Arabic mobile and shows sign-out progress", async () => {
+    for (const role of ["admin", "doctor", "receptionist", "patient"]) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+      const page = await context.newPage();
+      try {
+        await loginAs(page, role);
+        const route = `/${role}/overview`;
+        await gotoReady(page, `${BASE_URL}${route}`, "main");
+
+        const collapse = page.locator('aside button[aria-expanded]').first();
+        await collapse.press("Enter");
+        assert.equal(await collapse.getAttribute("aria-expanded"), "false", `${role} collapsed`);
+        await collapse.press("Enter");
+        assert.equal(await collapse.getAttribute("aria-expanded"), "true", `${role} expanded`);
+        await checkLayout(page, `${role} desktop EN`);
+
+        await page.getByRole("button", { name: /Switch to Arabic/ }).press("Enter");
+        await page.waitForFunction(() => document.documentElement.dir === "rtl");
+        await page.setViewportSize({ width: 375, height: 750 });
+        await page.getByRole("navigation").getByRole("link").first().waitFor();
+        assert.equal((await checkLayout(page, `${role} mobile AR`)).dir, "rtl");
+
+        await page.setViewportSize({ width: 1440, height: 900 });
+        let finishSignOut;
+        const signOutResponse = new Promise((resolve) => { finishSignOut = resolve; });
+        await page.route("**/api/auth/sign-out", async (request) => {
+          await signOutResponse;
+          await request.continue();
+        });
+        try {
+          await page.locator('aside button[class*="group/logout"]').press("Enter");
+          const progress = page.getByRole("status").filter({ hasText: /[\u0600-\u06ff]/u });
+          await progress.waitFor();
+          assert.equal(new URL(page.url()).pathname, route, `${role} stays on the current route while signing out`);
+        } finally {
+          finishSignOut();
+        }
+        await page.waitForURL(`${BASE_URL}/`);
+      } finally {
+        await context.close();
+      }
+    }
   });
 });

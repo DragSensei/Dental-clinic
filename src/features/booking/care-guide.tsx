@@ -75,7 +75,7 @@ export function CareGuide() {
 
         <div className="mt-10 text-center">
           <Link
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-brand-border px-6 text-sm font-semibold text-brand-primary hover:bg-brand-subtle focus-visible:outline-2 focus-visible:outline-ring transition-colors"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-brand-border px-6 text-sm font-semibold text-brand-primary hover:bg-brand-subtle focus-visible:outline-2 focus-visible:outline-ring"
             href="/services"
           >
             <span>{t.landing.careGuide.viewAll}</span>

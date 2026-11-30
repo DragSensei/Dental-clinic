@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, startTransition, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 type Theme = "light" | "dark";
 type ThemeContextValue = { theme: Theme; toggleTheme: () => void };
@@ -30,7 +30,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
     const syncTheme = (next: Theme) => {
       applyTheme(next);
-      setTheme(next);
+      // Let prerendered children hydrate before rendering preference-dependent controls.
+      startTransition(() => setTheme(next));
     };
 
     const preference = window.matchMedia("(prefers-color-scheme: dark)");

@@ -1,25 +1,17 @@
 "use client";
 
-import { Suspense, useState, useEffect, type ReactNode } from "react";
-import { notFound, redirect, usePathname, useRouter } from "next/navigation";
+import { useEffect, type ReactNode } from "react";
+import { notFound, redirect, usePathname } from "next/navigation";
 import { useSession } from "@/data/use-session";
 import { hydrateAccounts, hydrateAppointments } from "@/data/clinic-repository";
 import { useI18n } from "@/i18n/locale-provider";
-import { PortalMainContent } from "@/components/shared/portal-navigation-context";
+import { PortalShell, PortalShellLoading, usePortalShell } from "@/components/shared/portal-shell";
 import { AdminSidebarContext } from "./admin-sidebar-context";
 
-export function AdminLayoutShell({
-  children,
-  sidebar,
-}: {
-  children: ReactNode;
-  sidebar: ReactNode;
-}) {
+export function AdminLayoutShell({ children, sidebar }: { children: ReactNode; sidebar: ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const { signedInEmail, signOut, role, isPending } = useSession();
-  const [collapsed, setCollapsed] = useState(false);
-  const [isSigningOut, setIsSigningOut] = useState(false);
+  const { isSigningOut, ...sidebarState } = usePortalShell(signOut);
   const { t } = useI18n();
 
   useEffect(() => {
@@ -35,15 +27,8 @@ export function AdminLayoutShell({
     notFound();
   }
 
-  // While checking session or signing out, render a neutral loading skeleton instead of notFound()
   if (isPending || isSigningOut) {
-    return (
-      <div className="min-h-[70vh] flex items-center justify-center">
-        <p role="status" className="rounded-xl bg-muted p-4 text-sm text-muted-foreground animate-pulse">
-          {t.admin.layout.loading}
-        </p>
-      </div>
-    );
+    return <PortalShellLoading label={t.admin.layout.loading} />;
   }
 
   if (!signedInEmail) {
@@ -62,50 +47,11 @@ export function AdminLayoutShell({
     redirect("/login");
   }
 
-  const handleSignOut = async () => {
-    setIsSigningOut(true);
-    try {
-      await signOut();
-    } catch (e) {
-      console.warn("SignOut API failed, redirecting:", e);
-    }
-    router.replace("/");
-  };
-
   return (
-    <AdminSidebarContext.Provider
-      value={{
-        collapsed,
-        onToggle: () => setCollapsed((v) => !v),
-        signedInEmail,
-        onSignOut: handleSignOut,
-      }}
-    >
-      <div
-        className={`w-full flex-1 md:grid ${
-          collapsed ? "md:grid-cols-[88px_minmax(0,1fr)]" : "md:grid-cols-[272px_minmax(0,1fr)]"
-        } transition-[grid-template-columns] duration-300 motion-reduce:transition-none min-h-[calc(100vh-3.5rem)]`}
-      >
-        <Suspense
-          fallback={
-            <aside
-              aria-hidden="true"
-              className={`hidden self-start p-3 transition-[width] duration-300 motion-reduce:transition-none md:sticky md:top-14 md:block md:h-[calc(100vh-3.5rem)] ${
-                collapsed ? "md:w-[88px]" : "md:w-[272px]"
-              }`}
-            >
-              <div className="h-full rounded-[2rem] border border-border bg-card" />
-            </aside>
-          }
-        >
-          {sidebar}
-        </Suspense>
-        <main className="min-h-[70vh] min-w-0 px-4 pt-8 pb-24 sm:px-6 sm:pt-10 md:py-10 lg:px-8">
-          <PortalMainContent loadingLabel={t.admin.layout.loading}>
-            {children}
-          </PortalMainContent>
-        </main>
-      </div>
+    <AdminSidebarContext.Provider value={{ ...sidebarState, signedInEmail }}>
+      <PortalShell sidebar={sidebar} collapsed={sidebarState.collapsed} loadingLabel={t.admin.layout.loading}>
+        {children}
+      </PortalShell>
     </AdminSidebarContext.Provider>
   );
 }
