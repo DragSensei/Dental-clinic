@@ -9,6 +9,10 @@ const { PATCH: patchService } = await import("../../src/app/api/admin/services/[
 const { auth } = await import("../../src/lib/auth.ts");
 const { default: prisma } = await import("../../src/lib/prisma.ts");
 const { clearPublicCachesForTest } = await import("../../src/server/public-cache.ts");
+const { findPublicDoctorById, findPublicServiceById, loadPublicCatalog } =
+  await import("../../src/server/public-catalog.ts");
+const { generateMetadata: serviceMetadata } = await import("../../src/app/(site)/services/[id]/page.tsx");
+const { generateMetadata: doctorMetadata } = await import("../../src/app/(site)/doctors/[id]/page.tsx");
 
 function mockProps(target, overrides) {
   const saved = new Map();
@@ -80,6 +84,83 @@ test("/api/clinic caches catalog and invalidates on admin service update", async
     assert.equal(r3.status, 200);
     assert.equal(serviceQueries, 2);
     assert.equal(doctorQueries, 2);
+  } finally {
+    restore();
+    clearPublicCachesForTest();
+  }
+});
+
+test("public detail and metadata resolve real IDs outside the listing page", async () => {
+  const service = {
+    id: "real-service",
+    title: "Live Service",
+    description: "Live service description",
+    durationMinutes: 30,
+    category: "Preventive",
+    image: "/service.png",
+  };
+  const doctor = {
+    id: "real-doctor",
+    name: "Dr Live",
+    specialty: "Dentistry",
+    bio: "Live doctor biography",
+    services: [{ serviceId: service.id }],
+    workingHours: [],
+  };
+  const restore = mockProps(prisma, {
+    service: {
+      findUnique: async ({ where }) => where.id === service.id ? service : null,
+      findFirst: async () => ({ id: "first-service" }),
+      findMany: async () => [{ ...service, id: "first-service" }],
+    },
+    doctor: {
+      findUnique: async ({ where }) => where.id === doctor.id ? doctor : null,
+      findFirst: async () => ({ id: "first-doctor" }),
+      findMany: async () => [{ ...doctor, id: "first-doctor" }],
+    },
+  });
+  const params = (id) => ({ params: Promise.resolve({ id }) });
+
+  try {
+    assert.equal((await findPublicServiceById(service.id)).service?.id, service.id);
+    assert.equal((await findPublicDoctorById(doctor.id)).doctor?.id, doctor.id);
+    assert.equal((await serviceMetadata(params(service.id))).description, service.description);
+    assert.equal((await doctorMetadata(params(doctor.id))).description, doctor.bio);
+    assert.equal((await findPublicServiceById("service-1")).service, null);
+    assert.equal((await findPublicDoctorById("doctor-1")).doctor, null);
+    assert.notEqual((await serviceMetadata(params("missing"))).description, service.description);
+    assert.notEqual((await doctorMetadata(params("missing"))).description, doctor.bio);
+  } finally {
+    restore();
+  }
+});
+
+test("empty public detail falls back while the clinic API still returns empty collections", async () => {
+  clearPublicCachesForTest();
+  const empty = {
+    findMany: async () => [],
+    findUnique: async () => null,
+    findFirst: async () => null,
+  };
+  const restore = mockProps(prisma, {
+    service: empty,
+    doctor: empty,
+    clinicWorkingHours: { findMany: async () => [] },
+    clinicSettings: { findUnique: async () => null },
+  });
+  try {
+    const catalog = await loadPublicCatalog();
+    assert.ok(catalog.services.length > 0);
+    assert.ok(catalog.doctors.length > 0);
+    assert.equal((await findPublicServiceById(catalog.services[0].id)).service?.id, catalog.services[0].id);
+    assert.equal((await findPublicDoctorById(catalog.doctors[0].id)).doctor?.id, catalog.doctors[0].id);
+    assert.equal((await findPublicServiceById("missing")).service, null);
+    assert.equal((await findPublicDoctorById("missing")).doctor, null);
+    const response = await getClinic();
+    assert.equal(response.status, 200);
+    const json = await response.json();
+    assert.deepEqual(json.services, []);
+    assert.deepEqual(json.doctors, []);
   } finally {
     restore();
     clearPublicCachesForTest();
