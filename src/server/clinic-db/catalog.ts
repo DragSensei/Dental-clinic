@@ -4,6 +4,7 @@ import { DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS } from "@/lib/clinic-time";
 import { normalizeVisitInfo, type VisitInfo } from "@/lib/visit-info";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 import { ClinicError } from "@/lib/clinic-errors";
+import { updateAccountSchema } from "@/lib/clinic-schemas";
 import { countR2ImageReferences, findAccountByUserId, provisionDoctorProfileTx } from "@/server/clinic-db/shared";
 import { lockServiceSchedule, verifyServiceDuration } from "@/server/clinic-db/scheduling";
 import { deleteImageFromR2, extractConfiguredR2Key } from "@/server/r2";
@@ -451,6 +452,9 @@ export async function updateDoctor(
           ...(input.image !== undefined ? { image: resolvedImage } : {}),
         },
       });
+      if (nextStatus !== "active") {
+        await tx.session.deleteMany({ where: { userId: existing.userId } });
+      }
     }
     const saved = await tx.doctor.update({
       where: { id },
@@ -483,7 +487,8 @@ export async function updateDoctor(
 
 // 8. Accounts & Users
 export async function getAccounts(options?: { limit?: number; cursor?: string }) {
-  const limit = Math.min(Math.max(1, options?.limit ?? 200), 200);
+  const rawLimit = Number.isFinite(options?.limit) ? Math.trunc(options!.limit as number) : 200;
+  const limit = Math.min(Math.max(1, rawLimit), 200);
   const rows = await prisma.user.findMany({
     include: { doctorProfile: { include: { services: true } } },
     take: limit + 1,
@@ -496,18 +501,21 @@ export async function getAccounts(options?: { limit?: number; cursor?: string })
   return { accounts, nextCursor, hasMore };
 }
 
-/** Provisions a doctor profile in a transaction, rolling back the user record on failure. */
+/** Provisions a doctor profile in a transaction, rolling back only an unprovisioned user on failure. */
 export async function provisionDoctorAccount(
   userId: string,
   input: Parameters<typeof provisionDoctorProfileTx>[2]
 ) {
   try {
     await prisma.$transaction((tx) => provisionDoctorProfileTx(tx, userId, input));
-    return await findAccountByUserId(userId);
   } catch (err) {
-    await prisma.user.delete({ where: { id: userId } }).catch(() => null);
+    const code = (err as { code?: string } | null)?.code;
+    if (code !== "P2002") {
+      await prisma.user.delete({ where: { id: userId } }).catch(() => null);
+    }
     throw err;
   }
+  return await findAccountByUserId(userId);
 }
 
 export async function updateAccount(
@@ -520,25 +528,29 @@ export async function updateAccount(
     allowMedicalHistoryEdit?: boolean;
   }
 ) {
-  const existing = await prisma.user.findUnique({
-    where: { id },
-    include: { doctorProfile: true },
-  });
-  if (!existing) throw new ClinicError("not_found");
-
-  const nextName = input.name !== undefined ? input.name.trim() : existing.name;
-  const nextPhone = input.phone !== undefined ? input.phone?.trim() || null : existing.phone;
-  const nextStatus = input.status ?? existing.status;
-
-  const hashedPassword = input.password ? await hashPassword(input.password) : null;
+  const parsed = updateAccountSchema.parse(input);
+  if (parsed.password && parsed.password.length > 128) {
+    throw new ClinicError("invalid_input");
+  }
+  const hashedPassword = parsed.password ? await hashPassword(parsed.password) : null;
 
   return await prisma.$transaction(async (tx) => {
-    if (existing.doctorProfile && (input.name !== undefined || input.status !== undefined)) {
+    const existing = await tx.user.findUnique({
+      where: { id },
+      include: { doctorProfile: true },
+    });
+    if (!existing) throw new ClinicError("not_found");
+
+    const nextName = parsed.name !== undefined ? parsed.name.trim() : existing.name;
+    const nextPhone = parsed.phone !== undefined ? parsed.phone?.trim() || null : existing.phone;
+    const nextStatus = parsed.status ?? existing.status;
+
+    if (existing.doctorProfile && (parsed.name !== undefined || parsed.status !== undefined)) {
       await tx.doctor.update({
         where: { id: existing.doctorProfile.id },
         data: {
-          ...(input.name !== undefined ? { name: nextName } : {}),
-          ...(input.status !== undefined ? { status: nextStatus } : {}),
+          ...(parsed.name !== undefined ? { name: nextName } : {}),
+          ...(parsed.status !== undefined ? { status: nextStatus } : {}),
         },
       });
     }
@@ -564,14 +576,18 @@ export async function updateAccount(
       }
     }
 
+    if (hashedPassword || nextStatus !== "active") {
+      await tx.session.deleteMany({ where: { userId: id } });
+    }
+
     return await tx.user.update({
       where: { id },
       data: {
         name: nextName,
         phone: nextPhone,
         status: nextStatus,
-        ...(input.allowMedicalHistoryEdit !== undefined
-          ? { allowMedicalHistoryEdit: input.allowMedicalHistoryEdit }
+        ...(parsed.allowMedicalHistoryEdit !== undefined
+          ? { allowMedicalHistoryEdit: parsed.allowMedicalHistoryEdit }
           : {}),
       },
       include: { doctorProfile: { include: { services: true } } },

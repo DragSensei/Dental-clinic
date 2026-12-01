@@ -1,7 +1,24 @@
+import { readFileSync } from "node:fs";
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import boundaries from "eslint-plugin-boundaries";
+
+const qualityConfig = JSON.parse(
+  readFileSync(new URL("./quality.config.json", import.meta.url), "utf8")
+);
+const credentialOwners = Array.isArray(qualityConfig?.security?.credentialOwners)
+  ? qualityConfig.security.credentialOwners
+  : [];
+
+const credentialSyntaxRules = [
+  {
+    selector:
+      "CallExpression[callee.property.name=/^(?:update|updateMany|upsert)$/][callee.object.property.name=/^(?:account|user)$/] Property[key.name=/^(?:password|passwordHash|hashedPassword)$/]",
+    message:
+      "Direct account/user credential writes belong strictly in registered credential owners (src/lib/auth.ts or src/server/clinic-db/catalog.ts) with atomic session revocation.",
+  },
+];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -81,6 +98,30 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    files: ["src/**/*.{ts,tsx,js,mjs}"],
+    ignores: [
+      ...credentialOwners,
+      "**/*.test.*",
+      "**/*.spec.*",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "better-auth/crypto",
+              importNames: ["hashPassword"],
+              message:
+                "Password hashing and credential mutations belong strictly in registered credential owners (quality.config.json security.credentialOwners).",
+            },
+          ],
+        },
+      ],
+      "no-restricted-syntax": ["error", ...credentialSyntaxRules],
+    },
+  },
+  {
     files: [
       "src/features/admin/**/*.tsx",
       "src/features/doctor/**/*.tsx",
@@ -116,6 +157,7 @@ const eslintConfig = defineConfig([
           message:
             "Dashboard Panel/Card/Skeleton containers must fill available width instead of capping with `max-w-{lg..7xl}`.",
         },
+        ...credentialSyntaxRules,
       ],
     },
   },

@@ -1,4 +1,10 @@
 {
+  "security": {
+    "credentialOwners": [
+      "src/lib/auth.ts",
+      "src/server/clinic-db/catalog.ts"
+    ]
+  },
   "authzMatrix": {
     "identifiers": [
       "email",

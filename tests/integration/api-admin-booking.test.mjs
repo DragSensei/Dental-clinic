@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { RUN_ID, RUN_IP, prisma, createUserWithSession, req, cleanup } from "./_setup.mjs";
+import { RUN_ID, RUN_IP, prisma, auth, createUserWithSession, req, cleanup } from "./_setup.mjs";
 
 const { resetRateLimitDb } = await import("../../src/lib/rate-limit.ts");
 const { GET: healthGET } = await import("../../src/app/api/health/route.ts");
 const { GET: clinicGET } = await import("../../src/app/api/clinic/route.ts");
 const { GET: availabilityGET } = await import("../../src/app/api/availability/route.ts");
-const { POST: appointmentsPOST } = await import(
+const { GET: appointmentsGET, POST: appointmentsPOST } = await import(
   "../../src/app/api/appointments/route.ts"
 );
 const { PATCH: appointmentPATCH } = await import(
@@ -27,6 +27,9 @@ const { GET: workingHoursGET, PUT: workingHoursPUT } = await import(
 );
 const { GET: accountsGET, POST: accountsPOST } = await import(
   "../../src/app/api/admin/accounts/route.ts"
+);
+const { PATCH: accountPATCH } = await import(
+  "../../src/app/api/admin/accounts/[id]/route.ts"
 );
 
 test.beforeEach(async () => {
@@ -373,4 +376,114 @@ test("API: /api/admin/accounts creates user and queries list", async () => {
   assert.equal(dbUser.doctorProfile.image, "/images/demo/doctor-nour.jpg");
   assert.equal(dbUser.doctorProfile.credentials, "BDS, MSc Orthodontics");
   assert.equal(dbUser.doctorProfile.experienceBadge, "7 yrs exp");
+});
+
+function extractSessionTokenCookie(cookieHeader) {
+  const tokenPair = String(cookieHeader || "")
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith("better-auth.session_token="));
+  assert.ok(tokenPair, "Expected better-auth.session_token cookie");
+  return tokenPair;
+}
+
+test("API: PATCH /api/admin/accounts/[id] password reset and deactivation revoke active sessions", async () => {
+  const admin = await createUserWithSession("admin", "pw-reset-admin");
+  const target = await createUserWithSession("patient", "pw-reset-target");
+  const targetTokenCookie = extractSessionTokenCookie(target.cookie);
+
+  assert.ok(
+    (await prisma.session.count({ where: { userId: target.id } })) >= 1,
+    "Target user should start with an active DB session"
+  );
+  const preResetRes = await appointmentsGET(
+    req("/api/appointments", { cookie: targetTokenCookie })
+  );
+  assert.equal(preResetRes.status, 200);
+
+  const newPassword = "ResetPassword#2026Strong";
+  const resetRes = await accountPATCH(
+    req(`/api/admin/accounts/${target.id}`, {
+      method: "PATCH",
+      cookie: admin.cookie,
+      body: { password: newPassword },
+    }),
+    { params: Promise.resolve({ id: target.id }) }
+  );
+  assert.equal(resetRes.status, 200);
+
+  assert.equal(
+    await prisma.session.count({ where: { userId: target.id } }),
+    0,
+    "Password reset must delete active DB sessions"
+  );
+  const postResetRes = await appointmentsGET(
+    req("/api/appointments", { cookie: targetTokenCookie })
+  );
+  assert.equal(postResetRes.status, 401);
+
+  const loginRes = await auth.api.signInEmail({
+    body: { email: target.email, password: newPassword },
+    asResponse: true,
+  });
+  assert.equal(loginRes.status, 200);
+  const nextRawCookie =
+    typeof loginRes.headers.getSetCookie === "function"
+      ? loginRes.headers.getSetCookie().map((c) => c.split(";")[0].trim()).join("; ")
+      : (loginRes.headers.get("set-cookie") || "").split(";")[0].trim();
+  const nextTokenCookie = extractSessionTokenCookie(nextRawCookie);
+  assert.ok((await prisma.session.count({ where: { userId: target.id } })) >= 1);
+
+  const deactivateRes = await accountPATCH(
+    req(`/api/admin/accounts/${target.id}`, {
+      method: "PATCH",
+      cookie: admin.cookie,
+      body: { status: "inactive" },
+    }),
+    { params: Promise.resolve({ id: target.id }) }
+  );
+  assert.equal(deactivateRes.status, 200);
+  assert.equal(
+    await prisma.session.count({ where: { userId: target.id } }),
+    0,
+    "Deactivating an account must delete active DB sessions"
+  );
+  const postDeactivateRes = await appointmentsGET(
+    req("/api/appointments", { cookie: nextTokenCookie })
+  );
+  assert.equal(postDeactivateRes.status, 401);
+});
+
+test("API: PATCH /api/admin/doctors/[id] deactivation revokes active doctor sessions", async () => {
+  const admin = await createUserWithSession("admin", "doc-deact-admin");
+  const doctor = await createUserWithSession("doctor", "doc-deact-target");
+  const doctorTokenCookie = extractSessionTokenCookie(doctor.cookie);
+
+  assert.ok(
+    (await prisma.session.count({ where: { userId: doctor.id } })) >= 1,
+    "Doctor user should start with an active DB session"
+  );
+  const preRes = await appointmentsGET(
+    req("/api/appointments", { cookie: doctorTokenCookie })
+  );
+  assert.equal(preRes.status, 200);
+
+  const deactRes = await doctorPATCH(
+    req(`/api/admin/doctors/${doctor.doctorId}`, {
+      method: "PATCH",
+      cookie: admin.cookie,
+      body: { status: "inactive" },
+    }),
+    { params: Promise.resolve({ id: doctor.doctorId }) }
+  );
+  assert.equal(deactRes.status, 200);
+  assert.equal(
+    await prisma.session.count({ where: { userId: doctor.id } }),
+    0,
+    "Deactivating a doctor must delete active DB sessions"
+  );
+  const postRes = await appointmentsGET(
+    req("/api/appointments", { cookie: doctorTokenCookie })
+  );
+  assert.equal(postRes.status, 401);
 });
