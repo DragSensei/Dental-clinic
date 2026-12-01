@@ -4,9 +4,17 @@ import {
   canConfirmAttendanceWindow,
   clinicInstant,
   DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS,
+  getCairoTimeIso,
+  getCairoTodayIso,
 } from "../../src/lib/clinic-time.ts";
 
 describe("attendance confirmation window", () => {
+  it("formats one instant as the Cairo calendar date and wall-clock time", () => {
+    const afterCairoMidnight = Date.UTC(2026, 11, 1, 22, 5);
+    assert.equal(getCairoTodayIso(afterCairoMidnight), "2026-12-02");
+    assert.equal(getCairoTimeIso(afterCairoMidnight), "00:05");
+  });
+
   it("defaults to 24 hours", () => {
     assert.equal(DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS, 24);
   });

@@ -35,6 +35,7 @@ model User {
   invoices      PatientInvoice[]
   careSummaries VisitCareSummary[]
 
+  @@index([createdAt, id], map: "user_createdAt_id_sort_idx")
   @@map("user")
 }
 
@@ -237,6 +238,7 @@ model Appointment {
   invoices            PatientInvoice[]
 
   @@index([doctorId, date, status])
+  @@index([date, time, id], map: "appointment_date_time_id_sort_idx")
   @@index([email])
   @@index([serviceId])
   @@map("appointment")
@@ -412,6 +414,7 @@ model PatientInvoice {
 
   @@index([patientEmail])
   @@index([appointmentId])
+  @@index([appointmentId, issuedDate, createdAt], map: "patient_invoice_appointment_issued_created_idx")
   @@index([doctorId])
   @@map("patient_invoice")
 }

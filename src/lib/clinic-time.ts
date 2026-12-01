@@ -46,6 +46,15 @@ export function getCairoTodayIso(now: number | Date = Date.now()): string {
   return formatCairoIsoDate(now instanceof Date ? now : new Date(now));
 }
 
+/** Returns the current "HH:MM" clinic wall-clock time for SQL date/time comparisons. */
+export function getCairoTimeIso(now: number | Date = Date.now()): string {
+  const date = now instanceof Date ? now : new Date(now);
+  const parts = cairoFormatter.formatToParts(date);
+  const hour = parts.find((part) => part.type === "hour")?.value ?? "00";
+  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
+  return `${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`;
+}
+
 /**
  * Returns UTC day-of-week (0 = Sunday .. 6 = Saturday) for a canonical "YYYY-MM-DD" string.
  */

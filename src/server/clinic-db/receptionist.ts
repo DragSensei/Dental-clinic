@@ -1,5 +1,6 @@
+import { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
-import { clinicInstant, getCairoTodayIso } from "@/lib/clinic-time";
+import { clinicInstant, getCairoTimeIso, getCairoTodayIso } from "@/lib/clinic-time";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 import { ClinicError } from "@/lib/clinic-errors";
 import { HttpError } from "@/lib/authz";
@@ -15,6 +16,16 @@ import {
   recordInvoicePaymentTx,
   resolvePatientEmailFromId,
 } from "@/server/clinic-db/shared";
+
+type PatientVisitSummary = {
+  id: string;
+  email: string;
+  date: string;
+  time: string;
+  status: string;
+  doctorId: string;
+  serviceId: string;
+};
 
 // 11. Receptionist Front-Desk & Billing Workflows
 export async function getReceptionistAppointments(filter?: {
@@ -300,50 +311,37 @@ export async function getReceptionistPatients(
     return { patients: [], nextCursor: null };
   }
 
-  const todayIso = getCairoTodayIso();
-  const perEmailBound = Math.min(emails.length * 10, 2000);
+  const now = new Date();
+  const todayIso = getCairoTodayIso(now);
+  const nowTimeIso = getCairoTimeIso(now);
+  const nowMs = now.getTime();
 
   const [alertsByEmail, upcomingAppointments, recentAppointments, unpaidInvoiceStats] =
     await Promise.all([
       loadPatientAlertsByEmail(emails),
-      prisma.appointment.findMany({
-        where: {
-          email: { in: emails },
-          date: { gte: todayIso },
-          status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
-        },
-        select: {
-          id: true,
-          email: true,
-          date: true,
-          time: true,
-          status: true,
-          doctorId: true,
-          serviceId: true,
-        },
-        take: perEmailBound,
-        orderBy: [{ date: "asc" }, { time: "asc" }],
-      }),
-      prisma.appointment.findMany({
-        where: {
-          email: { in: emails },
-          OR: [
-            { status: "completed" },
-            { date: { lte: todayIso }, status: { not: "cancelled" } },
-          ],
-        },
-        select: {
-          id: true,
-          email: true,
-          date: true,
-          time: true,
-          status: true,
-          doctorId: true,
-          serviceId: true,
-        },
-        take: perEmailBound,
-        orderBy: [{ date: "desc" }, { time: "desc" }],
-      }),
+      prisma.$queryRaw<PatientVisitSummary[]>`
+        SELECT DISTINCT ON (LOWER(BTRIM(a.email)))
+          a.id, LOWER(BTRIM(a.email)) AS email, a.date, a.time, a.status,
+          a."doctorId", a."serviceId"
+        FROM appointment a
+        WHERE LOWER(BTRIM(a.email)) IN (${Prisma.join(emails)})
+          AND a.status IN (${Prisma.join([...ACTIVE_APPOINTMENT_STATUSES])})
+          AND (a.date > ${todayIso} OR (a.date = ${todayIso} AND a.time >= ${nowTimeIso}))
+        ORDER BY LOWER(BTRIM(a.email)), a.date ASC, a.time ASC, a.id ASC
+      `,
+      prisma.$queryRaw<PatientVisitSummary[]>`
+        SELECT DISTINCT ON (LOWER(BTRIM(a.email)))
+          a.id, LOWER(BTRIM(a.email)) AS email, a.date, a.time, a.status,
+          a."doctorId", a."serviceId"
+        FROM appointment a
+        WHERE LOWER(BTRIM(a.email)) IN (${Prisma.join(emails)})
+          AND (
+            a.status = 'completed'
+            OR ((a.date < ${todayIso} OR (a.date = ${todayIso} AND a.time < ${nowTimeIso}))
+              AND a.status <> 'cancelled')
+          )
+        ORDER BY LOWER(BTRIM(a.email)), a.date DESC, a.time DESC, a.id DESC
+      `,
       prisma.patientInvoice.groupBy({
         by: ["patientEmail"],
         where: { patientEmail: { in: emails }, status: "balance_due" },
@@ -352,7 +350,6 @@ export async function getReceptionistPatients(
       }),
     ]);
 
-  const nowMs = Date.now();
   const nextVisitByEmail = new Map<string, (typeof upcomingAppointments)[number]>();
   for (const appt of upcomingAppointments) {
     const key = appt.email.toLowerCase();

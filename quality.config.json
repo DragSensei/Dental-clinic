@@ -10,6 +10,9 @@
       "src/lib/clinic-time.ts"
     ]
   },
+  "prismaIndexCheck": {
+    "smallTableIgnores": []
+  },
   "authzMatrix": {
     "identifiers": [
       "email",
@@ -77,6 +80,18 @@
       "tests": [
         "tests/unit/attendance-window.test.mjs",
         "tests/unit/booking-integrity.test.mjs"
+      ]
+    },
+    {
+      "source": "src/server/clinic-db/patient-directory.ts",
+      "tests": [
+        "tests/integration/receptionist-patient-directory.test.mjs"
+      ]
+    },
+    {
+      "source": "src/server/clinic-db/receptionist.ts",
+      "tests": [
+        "tests/integration/receptionist-patient-directory.test.mjs"
       ]
     }
   ]

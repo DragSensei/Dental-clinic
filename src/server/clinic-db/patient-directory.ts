@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 
 type DirectoryRow = {
@@ -27,6 +28,14 @@ export async function readPatientDirectoryPage(query: string, limit: number, cur
   const prefix = cursorPrefix(query);
   const anchorId = readAnchor(cursor, prefix);
   const pattern = `%${query}%`;
+  // Keep the unfiltered directory path free of an `query = '' OR ...` predicate
+  // so PostgreSQL can consider the normalized-email ordering indexes.
+  const accountSearch = query
+    ? Prisma.sql` AND (u.name ILIKE ${pattern} OR u.email ILIKE ${pattern} OR u.phone ILIKE ${pattern})`
+    : Prisma.empty;
+  const guestSearch = query
+    ? Prisma.sql` AND (a."patientName" ILIKE ${pattern} OR a.email ILIKE ${pattern} OR a.phone ILIKE ${pattern})`
+    : Prisma.empty;
   // Filter the two sources before deduplication, matching the directory's
   // current search behavior. Among matches, accounts take precedence.
   const rows = await prisma.$queryRaw<DirectoryRow[]>`
@@ -36,16 +45,14 @@ export async function readPatientDirectoryPage(query: string, limit: number, cur
         u.name, COALESCE(u.phone, '') AS phone,
         TO_CHAR(u."createdAt", 'YYYY-MM-DD"T"HH24:MI:SS.MS') AS sort_key
       FROM "user" u
-      WHERE u.role = 'patient' AND (
-        ${query} = '' OR u.name ILIKE ${pattern} OR u.email ILIKE ${pattern} OR u.phone ILIKE ${pattern}
-      )
+      WHERE u.role = 'patient' ${accountSearch}
       ORDER BY LOWER(BTRIM(u.email)), u."createdAt" DESC, u.id DESC
     ), guests AS (
       SELECT DISTINCT ON (LOWER(BTRIM(a.email)))
         a.id, LOWER(BTRIM(a.email)) AS email,
         a."patientName" AS name, a.phone, a.date || 'T' || a.time AS sort_key
       FROM appointment a
-      WHERE ${query} = '' OR a."patientName" ILIKE ${pattern} OR a.email ILIKE ${pattern} OR a.phone ILIKE ${pattern}
+      WHERE TRUE ${guestSearch}
       ORDER BY LOWER(BTRIM(a.email)), a.date DESC, a.time DESC, a.id DESC
     ), directory AS (
       SELECT id, id AS patient_id, email, name, phone, sort_key, 1 AS priority FROM accounts

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RUN_ID, cleanup, prisma } from "./_setup.mjs";
+import { addIsoDays, getCairoTodayIso } from "../../src/lib/clinic-time.ts";
 
 const { getReceptionistPatients } = await import("../../src/lib/clinic-db.ts");
 const { resolvePatientEmailFromId } = await import("../../src/server/clinic-db/shared.ts");
@@ -66,6 +67,44 @@ test("receptionist directory pages all accounts and distinct guests across sourc
   const frequent = directory.find((row) => row.email === frequentGuestEmail);
   assert.equal(frequent.patientId, "guest-" + recentVisit.id);
   assert.equal(await resolvePatientEmailFromId(frequent.patientId), frequentGuestEmail);
+});
+
+test("receptionist patient visits include every patient when one patient's appointments are numerous", async () => {
+  const tag = "visit-overfetch";
+  const crowded = patient(tag, 0);
+  const sparse = patient(tag, 1);
+  await prisma.user.createMany({ data: [crowded, sparse] });
+  const { serviceId, doctorId } = await prisma.doctorService.findFirstOrThrow();
+  const today = getCairoTodayIso();
+  const makeVisit = (id, email, date) => ({
+    id: [RUN_ID, tag, id].join("-"),
+    email,
+    patientName: RUN_ID + " " + tag,
+    phone: "5550100",
+    serviceId,
+    doctorId,
+    date,
+    time: "09:00",
+    status: "confirmed",
+  });
+  const crowdedVisits = Array.from({ length: 21 }, (_, index) =>
+    makeVisit(`crowded-${index}`, crowded.email, addIsoDays(today, index + 1))
+  );
+  const sparseVisit = makeVisit("sparse-only", sparse.email, addIsoDays(today, 22));
+  await prisma.appointment.createMany({ data: [...crowdedVisits, sparseVisit] });
+
+  const { patients } = await getReceptionistPatients(RUN_ID + " " + tag);
+  assert.equal(patients.length, 2);
+  assert.equal(patients.find((row) => row.email === crowded.email)?.nextVisit?.id, crowdedVisits[0].id);
+  assert.equal(patients.find((row) => row.email === sparse.email)?.nextVisit?.id, sparseVisit.id);
+});
+
+test("receptionist directory keeps the unfiltered empty-search path", async () => {
+  const user = patient("empty-directory-search", 0, new Date("2030-01-01T00:00:00Z"));
+  await prisma.user.create({ data: user });
+
+  const { patients } = await getReceptionistPatients(undefined, { limit: 200 });
+  assert.ok(patients.some((row) => row.email === user.email));
 });
 
 test("receptionist directory restarts pagination when search changes or the anchor is stale", async () => {
