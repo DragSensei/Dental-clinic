@@ -36,6 +36,15 @@
 
 > Archived October/November 2026 resolved triage entries (`BUG-2026-ADMIN-LOGIN-REDIRECT`, `BUG-2026-CTA-NAV`, `BUG-2026-001`, `BUG-2026-002`) live in [docs/state-archive/2026-10.md](docs/state-archive/2026-10.md) and [docs/state-archive/2026-11.md](docs/state-archive/2026-11.md).
 
+### BUG-2026-011 — Service Duration Edits Missed Later Appointment Overlaps
+- STATUS: GUARDED
+- ROOT CAUSE: Duration edits used 100/100/500-row appointment scans, while booking and rescheduling used only doctor/day locks; later appointments could be missed or race the edit.
+- CANONICAL OWNER: src/server/clinic-db/scheduling.ts, src/server/clinic-db/catalog.ts, src/server/clinic-db/appointments.ts
+- PREVENTION CLASS: TEST
+- GUARD / TEST PATH: tests/integration/service-duration-integrity.test.mjs#service duration edit checks affected doctor-days past the first 100 rows, #service duration edit checks every affected row when many share a doctor-day, #service duration edit checks neighboring appointments past the first 500 rows, #concurrent duration edit and booking cannot create an overlap
+- VERIFICATION OWNER: tests/integration/service-duration-integrity.test.mjs
+- FIXED-BY REFERENCE: 55ebb62
+
 ### BUG-2026-010 — Browser Back Navigation Resurrects Stale Route Skeleton
 - STATUS: RESOLVED
 - ROOT CAUSE: `NavigationProgressProvider` in `src/components/shared/portal-navigation-context.tsx` derived `pendingTarget` from `pendingNav.startedAtUrl === currentFullHref`, so when forward navigation completed, `pendingTarget` became `null` without clearing `pendingNav` in state. Pressing browser Back (`popstate`) returned `currentFullHref` to `pendingNav.startedAtUrl`, resurrecting the skeleton until the 15s timeout or a full refresh.
