@@ -6,17 +6,10 @@ import {
   clinicInstant,
   getCairoTodayIso,
   getIsoDayOfWeek,
+  isValidIsoCalendarDate,
 } from "@/lib/clinic-time";
 import { minutes } from "@/server/clinic-db/shared";
 import { rangesOverlap, readActiveAppointmentBatches } from "@/server/clinic-db/scheduling";
-
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function isValidIsoCalendarDate(date: string): boolean {
-  if (!ISO_DATE_RE.test(date)) return false;
-  const ms = Date.parse(`${date}T00:00:00Z`);
-  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === date;
-}
 
 export function computeOpenDates(
   doctorWorkingHours: Array<{ dayOfWeek: number; isOff: boolean }>,

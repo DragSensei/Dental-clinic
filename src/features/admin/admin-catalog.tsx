@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import type { Account, AccountStatus, Doctor, Service } from "@/data/mock/catalog";
+import type { Account, AccountStatus, Doctor, Service } from "@/data/clinic-contracts";
 import { getServiceCategoryLabel, localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";

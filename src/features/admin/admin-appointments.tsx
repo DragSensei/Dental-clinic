@@ -5,7 +5,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CalendarCheck2, CheckCircle2 } from "lucide-react";
 import { getAvailableDates, getAvailableSlots, hydrateAppointments } from "@/data/clinic-repository";
-import type { Appointment } from "@/data/mock/catalog";
+import type { Appointment } from "@/data/clinic-contracts";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
 import { formatShortDate, interpolate } from "@/i18n/format";

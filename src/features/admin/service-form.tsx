@@ -8,7 +8,7 @@ import {
   type Doctor,
   type Service,
   type ServiceLanguageMode,
-} from "@/data/mock/catalog";
+} from "@/data/clinic-contracts";
 import { localizedService } from "@/data/mock/localized-copy";
 import { errorKeyFrom } from "@/i18n/errors";
 import { interpolate } from "@/i18n/format";

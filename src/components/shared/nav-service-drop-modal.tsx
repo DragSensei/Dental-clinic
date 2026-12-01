@@ -15,7 +15,7 @@ import {
 } from "@/components/shared/service-detail-body";
 import { localizedService } from "@/data/mock/localized-copy";
 import { useI18n } from "@/i18n/locale-provider";
-import type { Service } from "@/data/mock/catalog";
+import type { Service } from "@/data/clinic-contracts";
 
 export interface NavDropOrigin {
   top: number;

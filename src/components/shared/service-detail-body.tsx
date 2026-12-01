@@ -4,7 +4,7 @@ import Link from "next/link";
 import { CalendarCheck } from "lucide-react";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
-import type { Service } from "@/data/mock/catalog";
+import type { Service } from "@/data/clinic-contracts";
 
 export const SERVICE_FALLBACK_IMAGE =
   "https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=800&q=80";

@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { Globe, Languages } from "lucide-react";
-import type { ServiceLanguageMode } from "@/data/mock/catalog";
+import type { ServiceLanguageMode } from "@/data/clinic-contracts";
 import { useI18n } from "@/i18n/locale-provider";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";

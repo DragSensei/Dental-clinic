@@ -13,7 +13,7 @@ import {
   ExternalLink,
   Sparkles,
 } from "lucide-react";
-import type { Doctor, Service } from "@/data/mock/catalog";
+import type { Doctor, Service } from "@/data/clinic-contracts";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { errorKeyFrom } from "@/i18n/errors";
 import { interpolate } from "@/i18n/format";

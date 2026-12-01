@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import crypto from "node:crypto";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { admin } from "better-auth/plugins";
@@ -127,8 +128,15 @@ if (process.env.NODE_ENV === "production" && !configuredSecret) {
   throw new Error("BETTER_AUTH_SECRET must be configured in production");
 }
 
+const globalForAuthSecret = globalThis as typeof globalThis & {
+  __devBetterAuthSecret?: string;
+};
+const resolvedSecret =
+  configuredSecret ??
+  (globalForAuthSecret.__devBetterAuthSecret ??= crypto.randomBytes(32).toString("hex"));
+
 export const auth = betterAuth({
-  secret: configuredSecret || "d3nt4lCl1n1c$3cr3tK3y2026!AbCdEf12345",
+  secret: resolvedSecret,
   baseURL:
     envValue("BETTER_AUTH_URL") ||
     envValue("NEXT_PUBLIC_BASE_URL") ||
@@ -138,8 +146,9 @@ export const auth = betterAuth({
   trustedOrigins: Array.from(
     new Set([
       "https://dentalclinicdemo-one.vercel.app",
-      "http://localhost:3000",
-      "http://127.0.0.1:3000",
+      ...(process.env.NODE_ENV !== "production"
+        ? ["http://localhost:3000", "http://127.0.0.1:3000"]
+        : []),
       ...[
         "VERCEL_PROJECT_PRODUCTION_URL",
         "VERCEL_URL",

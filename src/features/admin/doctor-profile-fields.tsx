@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import { DOCTOR_IMAGE_PRESETS } from "@/data/mock/catalog";
+import { DOCTOR_IMAGE_PRESETS } from "@/data/clinic-contracts";
 import { ImageUploadCropper } from "@/components/shared/image-upload-cropper";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

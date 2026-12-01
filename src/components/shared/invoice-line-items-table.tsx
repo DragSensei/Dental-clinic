@@ -9,7 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { InvoiceLineItem } from "@/data/mock/catalog";
+import type { InvoiceLineItem } from "@/data/clinic-contracts";
 import { cn } from "@/lib/utils";
 
 export interface InvoiceLineItemsLabels {

@@ -14,84 +14,25 @@ import {
 import { buttonVariants } from "@/components/ui/button";
 import { useClinic } from "@/data/use-clinic";
 import { useI18n } from "@/i18n/locale-provider";
+import { selectUpcomingHeroSlots } from "./hero-slots";
 
 export function LandingHero() {
   const { t, formatDate } = useI18n();
-  const { services, doctors, getAvailableDatesForAnyDoctor, getAvailableSlotsForAnyDoctor } = useClinic();
+  const { services, getAvailableDatesForAnyDoctor, getAvailableSlotsForAnyDoctor } = useClinic();
   const [imageError, setImageError] = useState(false);
   const isDev = process.env.NODE_ENV === "development";
 
-  // Compute 3 real appointment slots from the clinic repository
-  const upcomingSlots = useMemo(() => {
-    const primaryService = services[0];
-    const serviceId = primaryService?.id || "initial-consultation";
-    const availableDates = getAvailableDatesForAnyDoctor ? getAvailableDatesForAnyDoctor(serviceId) : [];
-
-    const result: {
-      serviceId: string;
-      doctorId: string;
-      doctorName: string;
-      date: string;
-      formattedDate: string;
-      time: string;
-    }[] = [];
-
-    if (availableDates && availableDates.length > 0) {
-      for (const d of availableDates) {
-        const slots = getAvailableSlotsForAnyDoctor ? getAvailableSlotsForAnyDoctor(serviceId, d) : [];
-        for (const s of slots) {
-          result.push({
-            serviceId,
-            doctorId: s.doctorId,
-            doctorName: s.doctorName,
-            date: d,
-            formattedDate: formatDate(d, { weekday: "short", month: "short", day: "numeric" }),
-            time: s.time,
-          });
-          if (result.length >= 3) return result;
-        }
-      }
-    }
-
-    // High-fidelity fallback slots using real catalog doctors to eliminate CLS
-    if (result.length === 0) {
-      const doc1 = doctors[0]?.name || "Dr. Sarah Chen";
-      const doc2 = doctors[1]?.name || "Dr. Marcus Vance";
-      const doc3 = doctors[2]?.name || doctors[0]?.name || "Dr. Sarah Chen";
-      const today = new Date();
-      const d1 = new Date(today.getTime() + 86400000).toISOString().split("T")[0];
-      const d2 = new Date(today.getTime() + 172800000).toISOString().split("T")[0];
-
-      return [
-        {
-          serviceId,
-          doctorId: doctors[0]?.id || "doc-1",
-          doctorName: doc1,
-          date: d1,
-          formattedDate: formatDate(d1, { weekday: "short", month: "short", day: "numeric" }),
-          time: "09:30",
-        },
-        {
-          serviceId,
-          doctorId: doctors[1]?.id || "doc-2",
-          doctorName: doc2,
-          date: d1,
-          formattedDate: formatDate(d1, { weekday: "short", month: "short", day: "numeric" }),
-          time: "14:15",
-        },
-        {
-          serviceId,
-          doctorId: doctors[2]?.id || doctors[0]?.id || "doc-1",
-          doctorName: doc3,
-          date: d2,
-          formattedDate: formatDate(d2, { weekday: "short", month: "short", day: "numeric" }),
-          time: "11:00",
-        },
-      ];
-    }
-
-    return result;
-  }, [services, doctors, getAvailableDatesForAnyDoctor, getAvailableSlotsForAnyDoctor, formatDate]);
+  // Compute up to 3 real appointment slots strictly from authoritative availability
+  const upcomingSlots = useMemo(
+    () =>
+      selectUpcomingHeroSlots({
+        primaryServiceId: services[0]?.id,
+        getAvailableDatesForAnyDoctor,
+        getAvailableSlotsForAnyDoctor,
+        formatDate,
+      }),
+    [services, getAvailableDatesForAnyDoctor, getAvailableSlotsForAnyDoctor, formatDate]
+  );
 
   return (
     <section
@@ -214,31 +155,51 @@ export function LandingHero() {
 
               {/* Real Slots: One Tap to Book */}
               <div className="mt-2.5 sm:mt-3 space-y-1.5 sm:space-y-2">
-                {upcomingSlots.map((slot, index) => (
+                {upcomingSlots.length > 0 ? (
+                  upcomingSlots.map((slot, index) => (
+                    <Link
+                      key={`${slot.date}-${slot.time}-${index}`}
+                      href={`/book?serviceId=${encodeURIComponent(slot.serviceId)}&doctorId=${encodeURIComponent(slot.doctorId)}&date=${encodeURIComponent(slot.date)}&time=${encodeURIComponent(slot.time)}&step=2`}
+                      className="group flex min-h-11 items-center justify-between rounded-xl border border-border/60 bg-background/60 p-2 sm:p-3 transition-colors hover:bg-secondary/70 hover:border-primary/50 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <div className="flex items-center gap-2 sm:gap-3">
+                        <span className="grid size-8 sm:size-9 shrink-0 place-items-center rounded-lg bg-secondary text-foreground group-hover:text-primary transition-colors">
+                          <Calendar aria-hidden="true" className="size-3.5 sm:size-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-body text-xs font-semibold text-foreground">
+                            {slot.formattedDate} · {slot.time}
+                          </p>
+                          <p className="font-body text-[11px] text-muted-foreground truncate">
+                            {slot.doctorName}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="font-body inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 sm:px-3 text-xs font-semibold text-foreground group-hover:bg-primary group-hover:text-primary-foreground transition-all">
+                        <span>{t.landing.hero.bookThisSlot || "Book slot"}</span>
+                        <ArrowRight aria-hidden="true" className="size-3 rtl:-scale-x-100" />
+                      </span>
+                    </Link>
+                  ))
+                ) : (
                   <Link
-                    key={`${slot.date}-${slot.time}-${index}`}
-                    href={`/book?serviceId=${encodeURIComponent(slot.serviceId)}&doctorId=${encodeURIComponent(slot.doctorId)}&date=${encodeURIComponent(slot.date)}&time=${encodeURIComponent(slot.time)}&step=2`}
+                    href="/book"
                     className="group flex min-h-11 items-center justify-between rounded-xl border border-border/60 bg-background/60 p-2 sm:p-3 transition-colors hover:bg-secondary/70 hover:border-primary/50 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <div className="flex items-center gap-2 sm:gap-3">
                       <span className="grid size-8 sm:size-9 shrink-0 place-items-center rounded-lg bg-secondary text-foreground group-hover:text-primary transition-colors">
                         <Calendar aria-hidden="true" className="size-3.5 sm:size-4" />
                       </span>
-                      <div className="min-w-0">
-                        <p className="font-body text-xs font-semibold text-foreground">
-                          {slot.formattedDate} · {slot.time}
-                        </p>
-                        <p className="font-body text-[11px] text-muted-foreground truncate">
-                          {slot.doctorName}
-                        </p>
-                      </div>
+                      <p className="font-body text-xs font-semibold text-foreground">
+                        {t.landing.hero.noSlotsAvailable}
+                      </p>
                     </div>
                     <span className="font-body inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 sm:px-3 text-xs font-semibold text-foreground group-hover:bg-primary group-hover:text-primary-foreground transition-all">
-                      <span>{t.landing.hero.bookThisSlot || "Book slot"}</span>
+                      <span>{t.landing.hero.bookAppointment}</span>
                       <ArrowRight aria-hidden="true" className="size-3 rtl:-scale-x-100" />
                     </span>
                   </Link>
-                ))}
+                )}
               </div>
             </div>
 

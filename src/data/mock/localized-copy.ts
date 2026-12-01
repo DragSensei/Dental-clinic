@@ -226,6 +226,25 @@ export function localizedService(
   };
 }
 
+/** Returns optional Arabic fallback fields when a service still matches its seeded English copy. */
+export function getSeededArabicServiceFallback(service: Service): {
+  titleAr?: string;
+  descriptionAr?: string;
+  extendedDetailsAr?: ServiceExtendedDetails;
+} {
+  const seed = seedServices.find((item) => item.id === service.id);
+  if (!seed) return {};
+  const arResolved = localizedService(service, "ar");
+  return {
+    titleAr: service.title === seed.title ? arResolved.title : undefined,
+    descriptionAr: service.description === seed.description ? arResolved.description : undefined,
+    extendedDetailsAr:
+      service.extendedDetails?.overview === seed.extendedDetails?.overview
+        ? seed.extendedDetailsAr
+        : undefined,
+  };
+}
+
 export function localizedDoctor(
   doctor: Doctor,
   locale: Locale

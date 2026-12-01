@@ -9,7 +9,7 @@ import {
 } from "@/components/shared/clinic-big-calendar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { Appointment } from "@/data/mock/catalog";
+import type { Appointment } from "@/data/clinic-contracts";
 import { cn } from "@/lib/utils";
 
 export type DashboardCalendarSectionProps = {

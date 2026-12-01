@@ -10,6 +10,9 @@ const qualityConfig = JSON.parse(
 const credentialOwners = Array.isArray(qualityConfig?.security?.credentialOwners)
   ? qualityConfig.security.credentialOwners
   : [];
+const canonicalTimeModules = Array.isArray(qualityConfig?.time?.canonicalModules)
+  ? qualityConfig.time.canonicalModules
+  : [];
 
 const credentialSyntaxRules = [
   {
@@ -17,6 +20,26 @@ const credentialSyntaxRules = [
       "CallExpression[callee.property.name=/^(?:update|updateMany|upsert)$/][callee.object.property.name=/^(?:account|user)$/] Property[key.name=/^(?:password|passwordHash|hashedPassword)$/]",
     message:
       "Direct account/user credential writes belong strictly in registered credential owners (src/lib/auth.ts or src/server/clinic-db/catalog.ts) with atomic session revocation.",
+  },
+];
+
+const canonicalTimeSyntaxRules = [
+  {
+    selector: "CallExpression[callee.property.name=/^(?:setUTCHours|getUTCDay|setUTCDate)$/]",
+    message:
+      "Use canonical Africa/Cairo calendar helpers from src/lib/clinic-time.ts (getCairoTodayIso, addIsoDays, getIsoDayOfWeek) instead of ad-hoc UTC Date methods.",
+  },
+  {
+    selector:
+      "CallExpression[callee.property.name='slice'][callee.object.callee.property.name='toISOString'][arguments.0.value=0][arguments.1.value=10]",
+    message:
+      "Use formatCairoIsoDate, getCairoTodayIso, or isValidIsoCalendarDate from src/lib/clinic-time.ts instead of .toISOString().slice(0, 10).",
+  },
+  {
+    selector:
+      "CallExpression[callee.property.name='split'][callee.object.callee.property.name='toISOString'][arguments.0.value='T']",
+    message:
+      "Use formatCairoIsoDate or getCairoTodayIso from src/lib/clinic-time.ts instead of .toISOString().split('T').",
   },
 ];
 
@@ -42,6 +65,10 @@ const eslintConfig = defineConfig([
         { type: "server", pattern: "src/lib/authz.ts", mode: "full" },
         { type: "server", pattern: "src/lib/http.ts", mode: "full" },
         { type: "server", pattern: "src/lib/rate-limit.ts", mode: "full" },
+        { type: "mock-bridge", pattern: "src/data/clinic-repository.ts", mode: "full" },
+        { type: "mock-bridge", pattern: "src/server/public-catalog.ts", mode: "full" },
+        { type: "mock-bridge", pattern: "src/data/mock/localized-copy.ts", mode: "full" },
+        { type: "mock", pattern: "src/data/mock/catalog.ts", mode: "full" },
         { type: "shared", pattern: "src/components/**" },
         { type: "shared", pattern: "src/lib/**" },
         { type: "shared", pattern: "src/data/**" },
@@ -74,23 +101,32 @@ const eslintConfig = defineConfig([
           rules: [
             {
               from: "app",
-              allow: ["app", "feature", "shared", "server"],
+              allow: ["app", "feature", "shared", "server", "mock-bridge"],
             },
             {
               from: "feature",
               allow: [
                 "shared",
                 "server",
+                "mock-bridge",
                 ["feature", { featureName: "${from.featureName}" }],
               ],
             },
             {
               from: "server",
-              allow: ["server", "shared"],
+              allow: ["server", "shared", "mock-bridge"],
             },
             {
               from: "shared",
-              allow: ["shared"],
+              allow: ["shared", "mock-bridge"],
+            },
+            {
+              from: "mock-bridge",
+              allow: ["mock", "shared", "server"],
+            },
+            {
+              from: "mock",
+              allow: ["mock", "shared"],
             },
           ],
         },
@@ -118,6 +154,34 @@ const eslintConfig = defineConfig([
           ],
         },
       ],
+    },
+  },
+  {
+    files: ["src/**/*.{ts,tsx,js,mjs}"],
+    ignores: [
+      ...credentialOwners,
+      ...canonicalTimeModules,
+      "src/data/mock/**",
+      "**/*.test.*",
+      "**/*.spec.*",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...credentialSyntaxRules,
+        ...canonicalTimeSyntaxRules,
+      ],
+    },
+  },
+  {
+    files: credentialOwners,
+    rules: {
+      "no-restricted-syntax": ["error", ...canonicalTimeSyntaxRules],
+    },
+  },
+  {
+    files: canonicalTimeModules,
+    rules: {
       "no-restricted-syntax": ["error", ...credentialSyntaxRules],
     },
   },
@@ -158,6 +222,7 @@ const eslintConfig = defineConfig([
             "Dashboard Panel/Card/Skeleton containers must fill available width instead of capping with `max-w-{lg..7xl}`.",
         },
         ...credentialSyntaxRules,
+        ...canonicalTimeSyntaxRules,
       ],
     },
   },

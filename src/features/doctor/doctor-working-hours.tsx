@@ -27,7 +27,7 @@ import { ClinicError } from "@/lib/clinic-errors";
 import { apiJson, createTtlLoader } from "@/lib/client-api";
 import { formatCairoIsoDate, getIsoDayOfWeek } from "@/lib/clinic-time";
 import { getAllowedTransitions } from "@/lib/appointment-transitions";
-import type { Appointment, AppointmentStatus, Doctor, DoctorWorkingHour } from "@/data/mock/catalog";
+import type { Appointment, AppointmentStatus, Doctor, DoctorWorkingHour } from "@/data/clinic-contracts";
 import { localizedDoctor } from "@/data/mock/localized-copy";
 import { errorKeyFrom } from "@/i18n/errors";
 import { interpolate } from "@/i18n/format";

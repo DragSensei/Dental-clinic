@@ -1,4 +1,4 @@
-import type { Appointment } from "@/data/mock/catalog";
+import type { Appointment } from "@/data/clinic-contracts";
 import type { Locale } from "@/i18n/locales";
 
 // Deterministic server/hydration anchor prevents React #418/#419 mismatches across SSR and browser timezones.

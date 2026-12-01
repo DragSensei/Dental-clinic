@@ -1,10 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  addIsoDays,
   CANCEL_WINDOW_HOURS,
   clinicInstant,
+  formatCairoIsoDate,
   getCairoTodayIso,
+  getIsoDayOfWeek,
+  isValidIsoCalendarDate,
 } from "../../src/lib/clinic-time.ts";
+import {
+  getAvailableDates,
+  getAvailableDatesForAnyDoctor,
+  getAvailableSlots,
+  getAvailableSlotsForAnyDoctor,
+  getSnapshot,
+} from "../../src/data/clinic-repository.ts";
+import { selectUpcomingHeroSlots } from "../../src/features/booking/hero-slots.ts";
 import {
   canCancelAppointment,
   ClinicError,
@@ -184,4 +196,80 @@ test("rate-limit enforces limits, truncates forwarded IPs, and bounds store size
   assert.equal(evicted.remaining, 4);
 
   resetRateLimitStore();
+});
+
+test("client repository availability matches Cairo midnight boundaries (22:30Z) and Egypt DST transitions", () => {
+  const beforeMidnightUtc = Date.UTC(2026, 10, 24, 21, 30, 0); // 2026-11-24 23:30 Africa/Cairo
+  const afterMidnightUtc = Date.UTC(2026, 10, 24, 22, 30, 0); // 2026-11-25 00:30 Africa/Cairo
+  const snap = getSnapshot();
+  const srv = snap.services[0];
+  const doc = snap.doctors.find((d) => d.serviceIds.includes(srv.id));
+  assert.ok(srv && doc, "Expected seeded service and eligible doctor");
+
+  const datesBefore = getAvailableDates(srv.id, doc.id, beforeMidnightUtc);
+  const datesAfter = getAvailableDates(srv.id, doc.id, afterMidnightUtc);
+  assert.equal(datesBefore[0], "2026-11-25");
+  assert.equal(datesAfter[0], "2026-11-26");
+  assert.equal(datesAfter[1], "2026-11-28"); // skips Friday 2026-11-27
+  assert.deepEqual(
+    datesAfter,
+    computeOpenDates(doc.workingHours ?? [], snap.workingHours, 21, 10, afterMidnightUtc)
+  );
+  assert.deepEqual(getAvailableSlots(srv.id, doc.id, "2026-11-25", afterMidnightUtc), []);
+
+  // Egypt DST spring-forward (2026-04-23 UTC+2 -> 2026-04-24 UTC+3) and fall-back (2026-10-29 UTC+3 -> 2026-10-30 UTC+2)
+  assert.equal(addIsoDays("2026-04-23", 1), "2026-04-24");
+  assert.equal(addIsoDays("2026-10-29", 1), "2026-10-30");
+  assert.equal(clinicInstant("2026-04-23", "12:00"), Date.UTC(2026, 3, 23, 10, 0));
+  assert.equal(clinicInstant("2026-04-24", "12:00"), Date.UTC(2026, 3, 24, 9, 0));
+  assert.equal(clinicInstant("2026-10-29", "12:00"), Date.UTC(2026, 9, 29, 9, 0));
+  assert.equal(clinicInstant("2026-10-30", "12:00"), Date.UTC(2026, 9, 30, 10, 0));
+  assert.equal(formatCairoIsoDate(new Date(Date.UTC(2026, 3, 23, 22, 30))), "2026-04-24");
+  assert.equal(getIsoDayOfWeek("2026-11-27"), 5);
+  assert.equal(isValidIsoCalendarDate("2026-02-29"), false);
+  assert.equal(isValidIsoCalendarDate("2026-04-25"), true);
+});
+
+test("hero slots strictly follow authoritative availability and never fabricate slots when empty", () => {
+  const formatDate = (d) => d;
+
+  // Empty open dates -> must return [] (no fabricated 09:30 / 14:15 / 11:00)
+  assert.deepEqual(
+    selectUpcomingHeroSlots({
+      primaryServiceId: "service-1",
+      getAvailableDatesForAnyDoctor: () => [],
+      getAvailableSlotsForAnyDoctor: () => [{ time: "09:00", doctorId: "doc-1", doctorName: "Dr" }],
+      formatDate,
+    }),
+    []
+  );
+
+  // Open dates exist, but every date has 0 bookable slots -> must return []
+  assert.deepEqual(
+    selectUpcomingHeroSlots({
+      primaryServiceId: "service-1",
+      getAvailableDatesForAnyDoctor: () => ["2026-11-26", "2026-11-28"],
+      getAvailableSlotsForAnyDoctor: () => [],
+      formatDate,
+    }),
+    []
+  );
+
+  // Authoritative repository path: every selected hero slot must exist in authoritative getAvailableSlots
+  const nowMs = Date.UTC(2026, 10, 24, 22, 30, 0);
+  const srv = getSnapshot().services[0];
+  const heroSlots = selectUpcomingHeroSlots({
+    primaryServiceId: srv.id,
+    getAvailableDatesForAnyDoctor: (serviceId) => getAvailableDatesForAnyDoctor(serviceId, nowMs),
+    getAvailableSlotsForAnyDoctor: (serviceId, d) => getAvailableSlotsForAnyDoctor(serviceId, d, nowMs),
+    formatDate,
+  });
+  assert.equal(heroSlots.length, 3);
+  for (const slot of heroSlots) {
+    const authSlots = getAvailableSlots(slot.serviceId, slot.doctorId, slot.date, nowMs);
+    assert.ok(
+      authSlots.includes(slot.time),
+      `Hero slot ${slot.date} ${slot.time} for ${slot.doctorId} missing from authoritative availability`
+    );
+  }
 });

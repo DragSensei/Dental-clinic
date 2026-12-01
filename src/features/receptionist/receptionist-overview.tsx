@@ -30,7 +30,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AppCombobox } from "@/components/ui/combobox";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Appointment, PatientInvoice } from "@/data/mock/catalog";
+import type { Appointment, PatientInvoice } from "@/data/clinic-contracts";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";

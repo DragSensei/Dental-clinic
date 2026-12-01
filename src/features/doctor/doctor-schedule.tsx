@@ -21,7 +21,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Appointment } from "@/data/mock/catalog";
+import type { Appointment } from "@/data/clinic-contracts";
 import { useClinic } from "@/data/use-clinic";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { interpolate } from "@/i18n/format";

@@ -7,7 +7,7 @@ import {
   getAvailableSlots,
   getAvailableSlotsForAnyDoctor,
 } from "@/data/clinic-repository";
-import type { Appointment, BookingDetails } from "@/data/mock/catalog";
+import type { Appointment, BookingDetails } from "@/data/clinic-contracts";
 import { useClinic } from "@/data/use-clinic";
 import { useSession } from "@/data/use-session";
 import type { ErrorKey } from "@/i18n/dictionaries";

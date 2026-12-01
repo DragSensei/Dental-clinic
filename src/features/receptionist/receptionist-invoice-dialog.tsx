@@ -34,7 +34,7 @@ import {
   type PatientInvoice,
   type TreatmentPhase,
   type TreatmentPlan,
-} from "@/data/mock/catalog";
+} from "@/data/clinic-contracts";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";

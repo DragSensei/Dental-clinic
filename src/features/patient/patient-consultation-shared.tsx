@@ -6,7 +6,7 @@ import { motion } from "motion/react";
 import { CalendarCheck2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
-import type { Appointment } from "@/data/mock/catalog";
+import type { Appointment } from "@/data/clinic-contracts";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { useI18n } from "@/i18n/locale-provider";

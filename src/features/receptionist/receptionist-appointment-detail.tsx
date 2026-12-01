@@ -23,7 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Appointment, PatientIntakeForm, PatientInvoice } from "@/data/mock/catalog";
+import type { Appointment, PatientIntakeForm, PatientInvoice } from "@/data/clinic-contracts";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";

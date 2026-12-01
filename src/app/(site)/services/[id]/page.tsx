@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { ServiceDetail, ServiceDetailFallback } from "@/features/public/service-detail";
-import { services } from "@/data/mock/catalog";
 import { dictionaries } from "@/i18n/dictionaries";
 import { interpolate } from "@/i18n/format";
 import { defaultLocale } from "@/i18n/locales";
-import { findPublicServiceById } from "@/server/public-catalog";
+import { findPublicServiceById, loadPublicCatalog } from "@/server/public-catalog";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
-export function generateStaticParams() {
+export async function generateStaticParams() {
+  const { services } = await loadPublicCatalog();
   return services.map(({ id }) => ({ id }));
 }
 

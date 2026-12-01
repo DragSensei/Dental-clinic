@@ -13,7 +13,7 @@ import {
   ListChecks,
   Sparkles,
 } from "lucide-react";
-import type { Doctor, Service } from "@/data/mock/catalog";
+import type { Doctor, Service } from "@/data/clinic-contracts";
 import {
   getServiceCategoryLabel,
   localizedDoctor,

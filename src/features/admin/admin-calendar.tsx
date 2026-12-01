@@ -19,7 +19,7 @@ import { ScheduleCheckupDialog } from "@/components/shared/schedule-checkup-dial
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import type { Appointment } from "@/data/mock/catalog";
+import type { Appointment } from "@/data/clinic-contracts";
 import { hydrateAppointments } from "@/data/clinic-repository";
 import { useClinic } from "@/data/use-clinic";
 import { interpolate } from "@/i18n/format";

@@ -9,7 +9,7 @@ import { HistoryLink } from "@/components/shared/history-link";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import type { Appointment, PatientInvoice } from "@/data/mock/catalog";
+import type { Appointment, PatientInvoice } from "@/data/clinic-contracts";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
 import { formatEgp, interpolate } from "@/i18n/format";

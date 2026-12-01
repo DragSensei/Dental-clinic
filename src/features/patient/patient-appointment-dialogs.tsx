@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import type { Appointment, Doctor, Service } from "@/data/mock/catalog";
+import type { Appointment, Doctor, Service } from "@/data/clinic-contracts";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";

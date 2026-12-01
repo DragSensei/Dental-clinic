@@ -1,4 +1,4 @@
-import type { AppointmentStatus } from "@/data/mock/catalog";
+import type { AppointmentStatus } from "@/data/clinic-contracts";
 import { cn } from "@/lib/utils";
 
 export function getAppointmentStatusBadgeClass(status: AppointmentStatus): string {

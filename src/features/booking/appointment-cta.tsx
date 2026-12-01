@@ -53,7 +53,6 @@ export function AppointmentCta() {
                 alt={t.landing.cta.imageAlt}
                 className="object-cover object-[center_20%] rtl:-scale-x-100"
                 fill
-                loading="eager"
                 sizes="(max-width: 1024px) 100vw, 40vw"
                 src="/dental-visit-hero.png"
               />

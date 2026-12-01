@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { fdiToothLabels, type ToothRecord, type ToothStatus } from "@/data/mock/catalog";
+import { fdiToothLabels, type ToothRecord, type ToothStatus } from "@/data/clinic-contracts";
 import { cn } from "@/lib/utils";
 
 const UPPER_RIGHT_QUAD = [18, 17, 16, 15, 14, 13, 12, 11] as const;

@@ -54,6 +54,15 @@ export function getIsoDayOfWeek(isoDate: string): number {
 }
 
 /**
+ * Returns true when `date` is a valid canonical "YYYY-MM-DD" calendar date.
+ */
+export function isValidIsoCalendarDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const ms = Date.parse(`${date}T12:00:00.000Z`);
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === date;
+}
+
+/**
  * Adds a whole number of calendar days to a "YYYY-MM-DD" string without DST drift.
  */
 export function addIsoDays(isoDate: string, days: number): string {

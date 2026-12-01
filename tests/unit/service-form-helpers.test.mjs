@@ -1,9 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import {
-  DEFAULT_SERVICE_IMAGE,
-  services as seedServices,
-} from "../../src/data/mock/catalog.ts";
+import { DEFAULT_SERVICE_IMAGE } from "../../src/data/clinic-contracts.ts";
+import { services as seedServices } from "../../src/data/mock/catalog.ts";
 import {
   buildPreviewService,
   countFilledSections,

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Check, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { Service } from "@/data/mock/catalog";
+import type { Service } from "@/data/clinic-contracts";
 import { localizedService } from "@/data/mock/localized-copy";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";

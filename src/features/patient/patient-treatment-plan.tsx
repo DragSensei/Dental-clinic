@@ -22,7 +22,7 @@ import { useI18n } from "@/i18n/locale-provider";
 import { interpolate } from "@/i18n/format";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { findNextActivePatientAppointment } from "@/lib/clinic-view-filters";
-import type { ToothRecord, ToothStatus, TreatmentPhase } from "@/data/mock/catalog";
+import type { ToothRecord, ToothStatus, TreatmentPhase } from "@/data/clinic-contracts";
 import { cn } from "@/lib/utils";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

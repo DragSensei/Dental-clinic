@@ -21,7 +21,7 @@ import { useSession } from "@/data/use-session";
 import { useClinic } from "@/data/use-clinic";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
-import type { PatientIntakeForm } from "@/data/mock/catalog";
+import type { PatientIntakeForm } from "@/data/clinic-contracts";
 import {
   ALLERGIES_LIST,
   MEDICAL_CONDITIONS,

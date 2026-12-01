@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
+import { isValidIsoCalendarDate } from "@/lib/clinic-time";
 import {
   ACCOUNT_STATUSES,
   DESK_PAYMENT_METHODS,
@@ -25,10 +26,7 @@ const FDI_TOOTH_SET = new Set<number>(fdiToothNumbers);
 export const isoDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date format, expected YYYY-MM-DD")
-  .refine((val) => {
-    const d = new Date(`${val}T00:00:00.000Z`);
-    return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === val;
-  }, "Invalid calendar date");
+  .refine(isValidIsoCalendarDate, "Invalid calendar date");
 
 export const hhmmSchema = z
   .string()

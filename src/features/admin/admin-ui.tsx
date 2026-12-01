@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { motion } from "motion/react";
 import { getAppointmentStatusBadgeClass } from "@/components/shared/clinic-big-calendar";
 import { Badge } from "@/components/ui/badge";
-import type { Appointment } from "@/data/mock/catalog";
+import type { Appointment } from "@/data/clinic-contracts";
 import { formatShortDate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 

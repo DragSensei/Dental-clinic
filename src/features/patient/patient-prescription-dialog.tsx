@@ -19,7 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { Doctor, VisitCareSummary } from "@/data/mock/catalog";
+import type { Doctor, VisitCareSummary } from "@/data/clinic-contracts";
 import { localizedDoctor } from "@/data/mock/localized-copy";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";

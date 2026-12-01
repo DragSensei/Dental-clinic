@@ -7,7 +7,7 @@ import {
   SERVICE_CATEGORIES,
   SERVICE_IMAGE_PRESETS,
   type ServiceLanguageMode,
-} from "@/data/mock/catalog";
+} from "@/data/clinic-contracts";
 import { getServiceCategoryLabel } from "@/data/mock/localized-copy";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";

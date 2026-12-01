@@ -11,108 +11,15 @@ import {
   type ToothRecord,
   type TreatmentPlan,
   type VisitCareSummary,
-  type VisitReasonCategoryOption,
 } from "@/data/clinic-contracts";
 
 export * from "@/data/clinic-contracts";
-
-export const DEFAULT_SERVICE_IMAGE =
-  "https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=800&q=80";
-
-export const SERVICE_IMAGE_PRESETS = Object.freeze([
-  Object.freeze({
-    labelEn: "Consultation Suite",
-    labelAr: "غرفة الفحص والاستشارة",
-    url: "https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=800&q=80",
-  }),
-  Object.freeze({
-    labelEn: "Restorative Studio",
-    labelAr: "عيادة الترميم والزراعة",
-    url: "https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=800&q=80",
-  }),
-  Object.freeze({
-    labelEn: "Cosmetic & Smile Care",
-    labelAr: "العناية التجميلية بالابتسامة",
-    url: "https://images.unsplash.com/photo-1606811841689-23dfddce3e95?auto=format&fit=crop&w=800&q=80",
-  }),
-  Object.freeze({
-    labelEn: "Orthodontic Precision",
-    labelAr: "تقويم الأسنان الدقيق",
-    url: "https://images.unsplash.com/photo-1598256989800-fe5f95da9787?auto=format&fit=crop&w=800&q=80",
-  }),
-  Object.freeze({
-    labelEn: "Digital Diagnostics",
-    labelAr: "التشخيص والأشعة الرقمية",
-    url: "https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=800&q=80",
-  }),
-  Object.freeze({
-    labelEn: "Hygiene & Gum Care",
-    labelAr: "العناية باللثة والنظافة",
-    url: "https://images.unsplash.com/photo-1609840114035-3c981b782dfe?auto=format&fit=crop&w=800&q=80",
-  }),
-]);
-
-export const DOCTOR_IMAGE_PRESETS = Object.freeze([
-  Object.freeze({
-    labelEn: "Studio Portrait — Layla",
-    labelAr: "صورة استوديو — ليلى",
-    url: "/images/demo/doctor.jpg",
-  }),
-  Object.freeze({
-    labelEn: "Studio Portrait — Omar",
-    labelAr: "صورة استوديو — عمر",
-    url: "/images/demo/doctor-omar.jpg",
-  }),
-  Object.freeze({
-    labelEn: "Studio Portrait — Nour",
-    labelAr: "صورة استوديو — نور",
-    url: "/images/demo/doctor-nour.jpg",
-  }),
-  Object.freeze({
-    labelEn: "Studio Portrait — Adam",
-    labelAr: "صورة استوديو — آدم",
-    url: "/images/demo/doctor-adam.jpg",
-  }),
-]);
-
-export const visitReasonCategories: readonly VisitReasonCategoryOption[] = Object.freeze([
-  Object.freeze({
-    id: "new-exam" as const,
-    serviceId: "service-1",
-    durationMinutes: 30,
-    labelEn: "New Patient Exam & Routine Check",
-    labelAr: "فحص مريض جديد وكشف دوري",
-    descEn: "Comprehensive oral examination, digital charting, and consultation.",
-    descAr: "فحص شامل لصحة الفم والأسنان مع استشارة الخطة العلاجية.",
-  }),
-  Object.freeze({
-    id: "emergency" as const,
-    serviceId: "service-6",
-    durationMinutes: 45,
-    labelEn: "Toothache / Urgent Dental Issue",
-    labelAr: "ألم أسنان / حالة طارئة عاجلة",
-    descEn: "Immediate evaluation and pain-relief triage for acute discomfort.",
-    descAr: "تقييم عاجل وتسكين فوري للآلام الحادة والالتهابات.",
-  }),
-  Object.freeze({
-    id: "cleaning" as const,
-    serviceId: "service-5",
-    durationMinutes: 45,
-    labelEn: "Routine Cleaning & Hygiene",
-    labelAr: "تنظيف الأسنان والعناية باللثة",
-    descEn: "Ultrasonic scaling, plaque removal, and preventive gum health.",
-    descAr: "إزالة الجير بالموجات فوق الصوتية وتلميع الأسنان وحماية اللثة.",
-  }),
-  Object.freeze({
-    id: "follow-up" as const,
-    serviceId: "service-8",
-    durationMinutes: 45,
-    labelEn: "Follow-up & Restorative Check",
-    labelAr: "متابعة علاجية وفحص حشوات",
-    descEn: "Post-treatment review, healing progress, and filling checks.",
-    descAr: "متابعة ما بعد العلاج والاطمئنان على التئام الأنسجة والحشوات.",
-  }),
-]);
+export {
+  DEFAULT_SERVICE_IMAGE,
+  DOCTOR_IMAGE_PRESETS,
+  SERVICE_IMAGE_PRESETS,
+  visitReasonCategories,
+} from "@/data/clinic-contracts";
 
 const landingServices = [
   {

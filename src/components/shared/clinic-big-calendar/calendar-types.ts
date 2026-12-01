@@ -1,5 +1,5 @@
 import type { Event as RbcEvent, View } from "react-big-calendar";
-import type { Appointment, Doctor, Service } from "@/data/mock/catalog";
+import type { Appointment, Doctor, Service } from "@/data/clinic-contracts";
 import type { Locale } from "@/i18n/locales";
 
 export const HOUR_COL_WIDTH_PX = 210;

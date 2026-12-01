@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
-import { ROLES, type Role } from "@/data/mock/catalog";
+import { ROLES, type Role } from "@/data/clinic-contracts";
 
 export { ROLES, type Role };
 export type AuthedUser = { id: string; email: string; role: Role; name: string };

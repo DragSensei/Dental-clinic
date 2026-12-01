@@ -27,7 +27,12 @@ import type {
 } from "@/data/clinic-contracts";
 import { applyPatientWorkflows, readAdminAccounts, readPatientWorkflows, readSessionAppointments } from "@/data/clinic-role-reads";
 import {
+  SLOT_STARTS,
+  addIsoDays,
+  getCairoTodayIso,
+  getIsoDayOfWeek,
   hoursUntil,
+  minutes,
   CANCEL_WINDOW_HOURS,
   DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS,
   canConfirmAttendanceWindow,
@@ -227,9 +232,11 @@ if (typeof window !== "undefined") {
   hydrateClinicData().catch(() => {});
 }
 
-const toUtcDate = (date: Date) => date.toISOString().slice(0, 10);
-
-export function getAvailableDates(serviceId: string, doctorId: string): string[] {
+export function getAvailableDates(
+  serviceId: string,
+  doctorId: string,
+  nowMs: number = Date.now()
+): string[] {
   const doctor = snapshot.doctors.find((item) => item.id === doctorId);
   if (
     !snapshot.services.some((item) => item.id === serviceId) ||
@@ -244,41 +251,24 @@ export function getAvailableDates(serviceId: string, doctorId: string): string[]
   );
 
   const dates: string[] = [];
-  const cursor = new Date();
-  cursor.setUTCHours(0, 0, 0, 0);
+  const todayCairo = getCairoTodayIso(nowMs);
   for (let offset = 1; offset <= 21 && dates.length < 10; offset += 1) {
-    const day = new Date(cursor);
-    day.setUTCDate(cursor.getUTCDate() + offset);
-    const dayOfWeek = day.getUTCDay();
+    const date = addIsoDays(todayCairo, offset);
+    const dayOfWeek = getIsoDayOfWeek(date);
     if (closedDays.has(dayOfWeek)) continue;
     const docDay = doctor.workingHours?.find((h) => h.dayOfWeek === dayOfWeek);
     if (docDay?.isOff) continue;
-    dates.push(toUtcDate(day));
+    dates.push(date);
   }
   return dates;
 }
-
-const slotStarts = [
-  "09:00",
-  "09:45",
-  "10:30",
-  "11:15",
-  "13:00",
-  "13:45",
-  "14:30",
-  "15:15",
-  "16:00",
-];
-const minutes = (time: string) => {
-  const [hour, minute] = time.split(":").map(Number);
-  return hour * 60 + minute;
-};
 
 function availableSlots(
   serviceId: string,
   doctorId: string,
   date: string,
-  excludeId?: string
+  excludeId?: string,
+  nowMs: number = Date.now()
 ): string[] {
   const service = snapshot.services.find((item) => item.id === serviceId);
   const doctor = snapshot.doctors.find((item) => item.id === doctorId);
@@ -286,11 +276,11 @@ function availableSlots(
     !service ||
     !doctor ||
     !doctor.serviceIds.includes(serviceId) ||
-    !getAvailableDates(serviceId, doctorId).includes(date)
+    !getAvailableDates(serviceId, doctorId, nowMs).includes(date)
   )
     return [];
 
-  const dayOfWeek = new Date(`${date}T00:00:00Z`).getUTCDay();
+  const dayOfWeek = getIsoDayOfWeek(date);
   const clinicDay = snapshot.workingHours?.find((h) => h.dayOfWeek === dayOfWeek);
   const docDay = doctor.workingHours?.find((h) => h.dayOfWeek === dayOfWeek);
   if (docDay?.isOff || clinicDay?.isClosed) return [];
@@ -307,10 +297,8 @@ function availableSlots(
       item.date === date
   );
 
-  const now = Date.now();
-
-  return slotStarts.filter((time) => {
-    const remaining = hoursUntil(date, time, now);
+  return SLOT_STARTS.filter((time) => {
+    const remaining = hoursUntil(date, time, nowMs);
     if (remaining <= 0) return false;
 
     const start = minutes(time);
@@ -326,16 +314,24 @@ function availableSlots(
   });
 }
 
-export function getAvailableSlots(serviceId: string, doctorId: string, date: string): string[] {
-  return availableSlots(serviceId, doctorId, date);
+export function getAvailableSlots(
+  serviceId: string,
+  doctorId: string,
+  date: string,
+  nowMs: number = Date.now()
+): string[] {
+  return availableSlots(serviceId, doctorId, date, undefined, nowMs);
 }
 
-export function getAvailableDatesForAnyDoctor(serviceId: string): string[] {
+export function getAvailableDatesForAnyDoctor(
+  serviceId: string,
+  nowMs: number = Date.now()
+): string[] {
   const eligibleDoctors = snapshot.doctors.filter((doc) => doc.serviceIds.includes(serviceId));
   if (eligibleDoctors.length === 0) return [];
   const dateSet = new Set<string>();
   for (const doc of eligibleDoctors) {
-    const dates = getAvailableDates(serviceId, doc.id);
+    const dates = getAvailableDates(serviceId, doc.id, nowMs);
     for (const d of dates) {
       dateSet.add(d);
     }
@@ -345,13 +341,14 @@ export function getAvailableDatesForAnyDoctor(serviceId: string): string[] {
 
 export function getAvailableSlotsForAnyDoctor(
   serviceId: string,
-  date: string
+  date: string,
+  nowMs: number = Date.now()
 ): { time: string; doctorId: string; doctorName: string }[] {
   const eligibleDoctors = snapshot.doctors.filter((doc) => doc.serviceIds.includes(serviceId));
   const results: { time: string; doctorId: string; doctorName: string }[] = [];
-  for (const time of slotStarts) {
+  for (const time of SLOT_STARTS) {
     for (const doc of eligibleDoctors) {
-      const slots = availableSlots(serviceId, doc.id, date);
+      const slots = availableSlots(serviceId, doc.id, date, undefined, nowMs);
       if (slots.includes(time)) {
         results.push({ time, doctorId: doc.id, doctorName: doc.name });
         break;

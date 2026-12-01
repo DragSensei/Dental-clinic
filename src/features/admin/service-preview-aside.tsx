@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { CalendarCheck, Sparkles, Stethoscope } from "lucide-react";
-import type { Doctor, Service, ServiceLanguageMode } from "@/data/mock/catalog";
+import type { Doctor, Service, ServiceLanguageMode } from "@/data/clinic-contracts";
 import { getServiceCategoryLabel, localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { dictionaries } from "@/i18n/dictionaries";
 import { interpolate } from "@/i18n/format";

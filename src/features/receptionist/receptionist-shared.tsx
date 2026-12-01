@@ -25,7 +25,7 @@ import type {
   PatientIntakeForm,
   PatientInvoice,
   TreatmentPlan,
-} from "@/data/mock/catalog";
+} from "@/data/clinic-contracts";
 import { formatShortDate, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { getAllowedTransitions } from "@/lib/appointment-transitions";

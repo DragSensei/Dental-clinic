@@ -1,4 +1,4 @@
-import type { Account, Appointment, PatientInvoice } from "@/data/mock/catalog";
+import type { Account, Appointment, PatientInvoice } from "@/data/clinic-contracts";
 import type { DataTableSort } from "@/components/shared/data-table";
 import { ACTIVE_APPOINTMENT_STATUSES } from "./appointment-transitions";
 

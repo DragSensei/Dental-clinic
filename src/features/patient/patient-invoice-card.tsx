@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { InvoiceLineItemsTable } from "@/components/shared/invoice-line-items-table";
-import type { PatientInvoice } from "@/data/mock/catalog";
+import type { PatientInvoice } from "@/data/clinic-contracts";
 import { formatEgp, interpolate, intlLocale } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { formatInvoiceShortId } from "./patient-helpers";

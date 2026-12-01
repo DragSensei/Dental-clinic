@@ -33,7 +33,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import type { PatientIntakeForm } from "@/data/mock/catalog";
+import type { PatientIntakeForm } from "@/data/clinic-contracts";
 import { errorKeyFrom } from "@/i18n/errors";
 import { formatShortDate as formatLocaleShortDate, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";

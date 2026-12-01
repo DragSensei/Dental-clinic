@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 import { HttpError } from "@/lib/authz";
 import { ClinicError } from "@/lib/clinic-errors";
+import { formatCairoIsoDate } from "@/lib/clinic-time";
 import { BENIGN_ALERT_PATTERN, filterClinicalAlertItems } from "@/lib/intake-constants";
 
 export const APPOINTMENT_WITH_RELATIONS_INCLUDE = {
@@ -243,7 +244,7 @@ export async function enrichAppointmentsWithPatientMeta(
 
 /** Generates a collision-safe receipt identifier in `REC-YYYYMMDD-XXXXXX` format. */
 export function generateReceiptNumber(now: Date = new Date()): string {
-  const datePart = now.toISOString().slice(0, 10).replace(/-/g, "");
+  const datePart = formatCairoIsoDate(now).replace(/-/g, "");
   const suffix = crypto.randomBytes(3).toString("hex").toUpperCase();
   return `REC-${datePart}-${suffix}`;
 }

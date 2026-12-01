@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { ExpandableCard } from "@/components/shared/expandable-card";
-import type { Doctor, Service } from "@/data/mock/catalog";
+import type { Doctor, Service } from "@/data/clinic-contracts";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";

@@ -20,7 +20,7 @@ import {
   type Appointment,
   type Service,
   type VisitCareSummary,
-} from "@/data/mock/catalog";
+} from "@/data/clinic-contracts";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { interpolate } from "@/i18n/format";

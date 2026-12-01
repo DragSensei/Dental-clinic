@@ -26,7 +26,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AppCombobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { Appointment, Doctor, Service } from "@/data/mock/catalog";
+import type { Appointment, Doctor, Service } from "@/data/clinic-contracts";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useI18n } from "@/i18n/locale-provider";
 import { cn } from "@/lib/utils";

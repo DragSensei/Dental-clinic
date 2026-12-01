@@ -3,7 +3,7 @@ import type {
   Doctor,
   PatientInvoice,
   VisitCareSummary,
-} from "@/data/mock/catalog";
+} from "@/data/clinic-contracts";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
 
 export const DEFAULT_PATIENT_EMAIL = "mariam.a@example.com";

@@ -8,6 +8,7 @@ import { getSearchParams, readJsonBody, toErrorResponse } from "@/lib/http";
 import { auth } from "@/lib/auth";
 import { createAccountSchema, paginationQuerySchema } from "@/lib/clinic-schemas";
 import { toAccountDTO } from "@/lib/clinic-mappers";
+import { getCairoTodayIso } from "@/lib/clinic-time";
 import { invalidateClinicCatalogCache } from "@/server/public-cache";
 
 export async function GET(request: NextRequest) {
@@ -111,7 +112,7 @@ export async function POST(request: NextRequest) {
       phone: parsed.phone,
       role: parsed.role,
       status: parsed.status || "active",
-      createdAt: new Date().toISOString().slice(0, 10),
+      createdAt: getCairoTodayIso(),
     });
 
     return NextResponse.json(

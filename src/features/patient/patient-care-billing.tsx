@@ -20,7 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hydrateClinicData, hydratePatientData } from "@/data/clinic-repository";
-import type { PatientInvoice, VisitCareSummary } from "@/data/mock/catalog";
+import type { PatientInvoice, VisitCareSummary } from "@/data/clinic-contracts";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { useSession } from "@/data/use-session";

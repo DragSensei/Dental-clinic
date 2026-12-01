@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { ArrowLeft, CheckCircle2, ShieldCheck, User, UserCheck } from "lucide-react";
-import type { Account, AccountStatus } from "@/data/mock/catalog";
+import type { Account, AccountStatus } from "@/data/clinic-contracts";
 import { errorKeyFrom } from "@/i18n/errors";
 import { useI18n } from "@/i18n/locale-provider";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";

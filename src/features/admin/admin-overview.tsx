@@ -7,7 +7,7 @@ import { CalendarCheck2, CalendarX2, ClipboardList, Stethoscope } from "lucide-r
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { getAvailableDates } from "@/data/clinic-repository";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
-import type { Appointment, Doctor, Service } from "@/data/mock/catalog";
+import type { Appointment, Doctor, Service } from "@/data/clinic-contracts";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { AppointmentRows } from "@/features/admin/admin-appointments";

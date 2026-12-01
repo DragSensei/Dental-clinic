@@ -1,4 +1,4 @@
-import type { Appointment, Doctor, Service } from "@/data/mock/catalog";
+import type { Appointment, Doctor, Service } from "@/data/clinic-contracts";
 import { clinicInstant } from "@/lib/clinic-time";
 
 export type BookingContact = {

@@ -3,7 +3,7 @@
 import { CalendarCheck2, CalendarDays, CalendarPlus, CheckCircle2, Clock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { Appointment } from "@/data/mock/catalog";
+import type { Appointment } from "@/data/clinic-contracts";
 import type { CalendarCopy } from "./calendar-copy";
 import type { CalendarGoogleStatus } from "./calendar-types";
 

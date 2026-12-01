@@ -10,7 +10,7 @@ import {
 } from "@/components/shared/clinic-big-calendar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import type { Appointment } from "@/data/mock/catalog";
+import type { Appointment } from "@/data/clinic-contracts";
 import { useSession } from "@/data/use-session";
 import { useI18n } from "@/i18n/locale-provider";
 import { authClient } from "@/lib/auth-client";

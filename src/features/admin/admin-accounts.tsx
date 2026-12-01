@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MotionConfig, motion } from "motion/react";
 import { ArrowDown, ArrowRight, ArrowUp, Plus, ShieldCheck, Stethoscope, User, UserCheck } from "lucide-react";
-import type { Account, AccountRole, AccountStatus } from "@/data/mock/catalog";
+import type { Account, AccountRole, AccountStatus } from "@/data/clinic-contracts";
 import { useClinic } from "@/data/use-clinic";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";

@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { AlertTriangle } from "lucide-react";
-import type { Appointment } from "@/data/mock/catalog";
+import type { Appointment } from "@/data/clinic-contracts";
 import type { Locale } from "@/i18n/locales";
 import { cn } from "@/lib/utils";
 import { buildMonthWeekGrid, intlLocaleTag, toLocalIsoDate } from "./calendar-math";

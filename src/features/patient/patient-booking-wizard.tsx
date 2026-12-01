@@ -15,7 +15,7 @@ import {
   type Appointment,
   type Doctor,
   type VisitReasonCategory,
-} from "@/data/mock/catalog";
+} from "@/data/clinic-contracts";
 import { localizedDoctor } from "@/data/mock/localized-copy";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";

@@ -21,7 +21,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { authClient } from "@/lib/auth-client";
 import { getDashboardRoute } from "@/data/use-session";
-import type { AccountRole } from "@/data/mock/catalog";
+import type { AccountRole } from "@/data/clinic-contracts";
 
 export type DemoAccount = {
   email: string;

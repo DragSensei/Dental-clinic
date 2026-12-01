@@ -36,7 +36,7 @@ import {
   NavServiceDropModal,
   type NavDropOrigin,
 } from "@/components/shared/nav-service-drop-modal";
-import type { Service } from "@/data/mock/catalog";
+import type { Service } from "@/data/clinic-contracts";
 
 const CATEGORY_ICONS: Record<string, typeof ShieldCheck> = {
   "Preventive Care": ShieldCheck,

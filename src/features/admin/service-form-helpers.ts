@@ -1,11 +1,10 @@
 import {
   DEFAULT_SERVICE_IMAGE,
-  services as seedServices,
   type Service,
   type ServiceExtendedDetails,
   type ServiceLanguageMode,
-} from "@/data/mock/catalog";
-import { localizedService } from "@/data/mock/localized-copy";
+} from "@/data/clinic-contracts";
+import { getSeededArabicServiceFallback } from "@/data/mock/localized-copy";
 import type { ErrorKey } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/locales";
 
@@ -117,32 +116,20 @@ export function resolveInitialDraft(service?: Service): ServiceDraft {
   }
 
   const mode: ServiceLanguageMode = service.defaultLocale ?? "bilingual";
-  const seed = seedServices.find((item) => item.id === service.id);
-  const arResolved = localizedService(service, "ar");
+  const seedFallback = getSeededArabicServiceFallback(service);
 
   const titleEn = mode === "ar" ? "" : service.title;
   const descriptionEn = mode === "ar" ? "" : service.description;
-  const titleAr =
-    mode === "en"
-      ? ""
-      : service.titleAr ?? (seed && service.title === seed.title ? arResolved.title : "");
+  const titleAr = mode === "en" ? "" : service.titleAr ?? seedFallback.titleAr ?? "";
   const descriptionAr =
-    mode === "en"
-      ? ""
-      : service.descriptionAr ??
-        (seed && service.description === seed.description ? arResolved.description : "");
+    mode === "en" ? "" : service.descriptionAr ?? seedFallback.descriptionAr ?? "";
 
   const extendedEn =
     mode === "ar" ? { ...EMPTY_EXTENDED } : toExtendedDraft(service.extendedDetails);
   const extendedAr =
     mode === "en"
       ? { ...EMPTY_EXTENDED }
-      : toExtendedDraft(
-          service.extendedDetailsAr ??
-            (seed && service.extendedDetails?.overview === seed.extendedDetails?.overview
-              ? seed.extendedDetailsAr
-              : undefined)
-        );
+      : toExtendedDraft(service.extendedDetailsAr ?? seedFallback.extendedDetailsAr);
 
   return {
     mode,

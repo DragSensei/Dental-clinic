@@ -1,3 +1,4 @@
+import { formatCairoIsoDate } from "@/lib/clinic-time";
 import type {
   Service,
   ServiceLanguageMode,
@@ -633,7 +634,7 @@ export function toAccountDTO(user: {
       : undefined,
     createdAt:
       user.createdAt instanceof Date
-        ? user.createdAt.toISOString().slice(0, 10)
+        ? formatCairoIsoDate(user.createdAt)
         : String(user.createdAt).slice(0, 10),
   };
 }

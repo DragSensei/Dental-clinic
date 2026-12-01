@@ -14,7 +14,7 @@ import {
   Languages,
   Stethoscope,
 } from "lucide-react";
-import type { Doctor, Service } from "@/data/mock/catalog";
+import type { Doctor, Service } from "@/data/clinic-contracts";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { interpolate } from "@/i18n/format";

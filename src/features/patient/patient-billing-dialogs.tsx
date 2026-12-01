@@ -24,7 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { PatientInvoice } from "@/data/mock/catalog";
+import type { PatientInvoice } from "@/data/clinic-contracts";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { cn } from "@/lib/utils";

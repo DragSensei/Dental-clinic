@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { ArrowLeft, Check, CheckCircle2, Copy, ShieldCheck, Stethoscope, User, UserCheck } from "lucide-react";
-import type { AccountRole, AccountStatus } from "@/data/mock/catalog";
+import type { AccountRole, AccountStatus } from "@/data/clinic-contracts";
 import { localizedService } from "@/data/mock/localized-copy";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";

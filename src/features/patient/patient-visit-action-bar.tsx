@@ -4,7 +4,7 @@ import { CheckCircle2, ExternalLink, RefreshCw, XCircle } from "lucide-react";
 import { getAppointmentStatusBadgeClass } from "@/components/shared/clinic-big-calendar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { Appointment } from "@/data/mock/catalog";
+import type { Appointment } from "@/data/clinic-contracts";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 

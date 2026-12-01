@@ -39,7 +39,6 @@ function SmileComparison({
             alt={isDuplicate ? "" : comparison.beforeAlt}
             className="object-cover object-[center_40%]"
             fill
-            loading="eager"
             sizes="(max-width: 640px) 82vw, (max-width: 1024px) 380px, 420px"
             src={comparison.before}
           />
@@ -48,7 +47,6 @@ function SmileComparison({
               alt={isDuplicate ? "" : comparison.afterAlt}
               className="object-cover object-[center_40%]"
               fill
-              loading="eager"
               sizes="(max-width: 640px) 82vw, (max-width: 1024px) 380px, 420px"
               src={comparison.after}
             />

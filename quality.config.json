@@ -5,6 +5,11 @@
       "src/server/clinic-db/catalog.ts"
     ]
   },
+  "time": {
+    "canonicalModules": [
+      "src/lib/clinic-time.ts"
+    ]
+  },
   "authzMatrix": {
     "identifiers": [
       "email",

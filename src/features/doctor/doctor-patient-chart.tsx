@@ -28,7 +28,7 @@ import {
   type ToothStatus,
   type TreatmentPlan,
   type VisitCareSummary,
-} from "@/data/mock/catalog";
+} from "@/data/clinic-contracts";
 import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
 import { interpolate } from "@/i18n/format";

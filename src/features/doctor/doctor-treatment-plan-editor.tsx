@@ -28,7 +28,7 @@ import {
   type ToothStatus,
   type TreatmentPhase,
   type TreatmentPlan,
-} from "@/data/mock/catalog";
+} from "@/data/clinic-contracts";
 import { cn } from "@/lib/utils";
 import { FdiToothPickerDialog, ToothSilhouette } from "@/components/shared/fdi-dental-chart";
 import { localizedService } from "@/data/mock/localized-copy";
