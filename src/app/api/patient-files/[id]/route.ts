@@ -22,8 +22,8 @@ export async function DELETE(
       throw new HttpError(404, "not_found");
     }
 
-    await authorizePatientFileRecord(user, record, "delete");
-    await deletePatientFileRecord(record.id);
+    const scope = await authorizePatientFileRecord(user, record, "delete");
+    await deletePatientFileRecord(record.id, scope);
     await deletePatientFile(record.storageKey).catch(() => false);
 
     return NextResponse.json({ deleted: true });

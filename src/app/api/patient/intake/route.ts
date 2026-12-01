@@ -1,13 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPatientIntakeAccess, upsertPatientIntakeForm } from "@/lib/clinic-db";
-import { requireSession, resolvePatientEmail, isStaff, HttpError } from "@/lib/authz";
+import {
+  requireSession,
+  resolveAuthorizedPatientEmail,
+  isStaff,
+  HttpError,
+} from "@/lib/authz";
 import {
   getSearchParams,
   readJsonBody,
   SIGNATURE_MAX_BODY_BYTES,
   toErrorResponse,
 } from "@/lib/http";
-import { patientIdQuerySchema, patientIntakeInputSchema } from "@/lib/clinic-schemas";
+import {
+  emailQuerySchema,
+  patientIdQuerySchema,
+  patientIntakeInputSchema,
+} from "@/lib/clinic-schemas";
 import { toIntakeDTO, fromIntakeInput } from "@/lib/clinic-mappers";
 import { resolvePatientEmailFromId } from "@/server/clinic-db/shared";
 
@@ -19,13 +28,15 @@ export async function GET(request: Request | NextRequest) {
     const rawPatientId = rawPatientIdParam
       ? patientIdQuerySchema.parse({ patientId: rawPatientIdParam }).patientId
       : undefined;
-    const rawEmail =
+    const requestedEmail =
       rawPatientId && isStaff(user)
         ? await resolvePatientEmailFromId(rawPatientId)
-        : searchParams.get("email");
-    const email = resolvePatientEmail(user, rawEmail);
+        : emailQuerySchema.parse({
+            email: searchParams.get("email")?.trim() || undefined,
+          }).email;
+    const scope = await resolveAuthorizedPatientEmail(user, requestedEmail);
 
-    const access = await getPatientIntakeAccess(email);
+    const access = await getPatientIntakeAccess(scope);
     const canEdit = isStaff(user)
       ? user.role === "receptionist" || user.role === "admin"
       : access.canEdit;
@@ -53,15 +64,17 @@ export async function PUT(request: Request | NextRequest) {
       body && typeof body === "object" && "email" in body && typeof body.email === "string"
         ? body.email
         : undefined;
-    const email = resolvePatientEmail(user, requestedEmail);
+    const scope = await resolveAuthorizedPatientEmail(user, requestedEmail, {
+      allowDoctor: false,
+    });
     const parsed = patientIntakeInputSchema.parse(body);
 
     const inputData = fromIntakeInput(parsed);
-    const intakeForm = await upsertPatientIntakeForm(email, inputData, {
+    const intakeForm = await upsertPatientIntakeForm(scope, inputData, {
       role: "patient",
       name: user.name,
     });
-    const access = await getPatientIntakeAccess(email);
+    const access = await getPatientIntakeAccess(scope);
 
     return NextResponse.json({
       intakeForm: toIntakeDTO(intakeForm),

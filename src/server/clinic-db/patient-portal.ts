@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import type { AuthorizedPatientScope } from "@/lib/authz";
 import type { HistoryPageOptions } from "@/data/clinic-contracts";
 import { ClinicError } from "@/lib/clinic-errors";
 import { getClinicSettings } from "@/server/clinic-db/catalog";
@@ -10,13 +11,13 @@ import {
 } from "@/server/clinic-db/shared";
 
 // 5. Patient Portal: Digital Intake & e-Consent
-export async function getPatientIntakeForm(email: string) {
+export async function getPatientIntakeForm(email: AuthorizedPatientScope) {
   return await prisma.patientIntakeForm.findUnique({
     where: { patientEmail: email.trim().toLowerCase() },
   });
 }
 
-export async function getPatientIntakeAccess(email: string) {
+export async function getPatientIntakeAccess(email: AuthorizedPatientScope) {
   const patientEmail = email.trim().toLowerCase();
   const [intakeForm, userRow, settings] = await Promise.all([
     prisma.patientIntakeForm.findUnique({ where: { patientEmail } }),
@@ -36,7 +37,7 @@ export async function getPatientIntakeAccess(email: string) {
   };
 }
 
-export async function markPatientIntakePendingOnFileUpload(email: string) {
+export async function markPatientIntakePendingOnFileUpload(email: AuthorizedPatientScope) {
   const patientEmail = email.trim().toLowerCase();
   if (!patientEmail) return;
   await prisma.patientIntakeForm.updateMany({
@@ -50,7 +51,7 @@ export async function markPatientIntakePendingOnFileUpload(email: string) {
 }
 
 export async function upsertPatientIntakeForm(
-  email: string,
+  email: AuthorizedPatientScope,
   input: {
     phone: string;
     emergencyContact: string;
@@ -120,7 +121,7 @@ export async function upsertPatientIntakeForm(
 }
 
 // 6. Patient Portal: FDI 32-Tooth Treatment Plans
-export async function getTreatmentPlan(email: string) {
+export async function getTreatmentPlan(email: AuthorizedPatientScope) {
   return await prisma.treatmentPlan.findUnique({
     where: { patientEmail: email.trim().toLowerCase() },
     include: TREATMENT_PLAN_INCLUDE,
@@ -128,7 +129,7 @@ export async function getTreatmentPlan(email: string) {
 }
 
 export async function approveTreatmentPlan(
-  email: string,
+  email: AuthorizedPatientScope,
   signatureDataUrl: string,
   signedByName: string
 ) {
@@ -163,7 +164,10 @@ export async function approveTreatmentPlan(
 }
 
 // 7. Patient Portal: Care Summaries & Invoices
-export async function getVisitCareSummariesPage(email: string, options: HistoryPageOptions = {}) {
+export async function getVisitCareSummariesPage(
+  email: AuthorizedPatientScope,
+  options: HistoryPageOptions = {}
+) {
   const patientEmail = email.trim().toLowerCase();
   const limit = historyPageLimit(options.limit);
   const anchor = options.cursor
@@ -187,7 +191,10 @@ export async function getVisitCareSummariesPage(email: string, options: HistoryP
   return historyPage(rows, limit);
 }
 
-export async function getPatientInvoicesPage(email: string, options: HistoryPageOptions = {}) {
+export async function getPatientInvoicesPage(
+  email: AuthorizedPatientScope,
+  options: HistoryPageOptions = {}
+) {
   const patientEmail = email.trim().toLowerCase();
   const limit = historyPageLimit(options.limit);
   const anchor = options.cursor
@@ -212,19 +219,19 @@ export async function getPatientInvoicesPage(email: string, options: HistoryPage
 }
 
 /** Bounded recent care summaries for callers that only need the first page. */
-export async function getVisitCareSummaries(email: string) {
+export async function getVisitCareSummaries(email: AuthorizedPatientScope) {
   return (await getVisitCareSummariesPage(email)).items;
 }
 
 /** Bounded recent invoices for callers that only need the first page. */
-export async function getPatientInvoices(email: string) {
+export async function getPatientInvoices(email: AuthorizedPatientScope) {
   return (await getPatientInvoicesPage(email)).items;
 }
 
 export async function payPatientInvoice(
   invoiceId: string,
   paymentMethod: string,
-  ownerEmail?: string
+  ownerEmail?: AuthorizedPatientScope
 ) {
   return await prisma.$transaction((tx) =>
     recordInvoicePaymentTx(tx, { invoiceId, paymentMethod, ownerEmail })

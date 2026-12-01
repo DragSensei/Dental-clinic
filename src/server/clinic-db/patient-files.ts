@@ -2,6 +2,8 @@ import {
   assertDoctorPatientRelation,
   HttpError,
   requireDoctorRecord,
+  resolveAuthorizedPatientEmail,
+  type AuthorizedPatientScope,
   type AuthedUser,
 } from "@/lib/authz";
 import { emailSchema, parseEmailParam } from "@/lib/clinic-schemas";
@@ -59,7 +61,7 @@ export function toPatientFileDTO(row: {
   };
 }
 
-export async function listPatientFiles(patientEmail: string): Promise<PatientFileDTO[]> {
+export async function listPatientFiles(patientEmail: AuthorizedPatientScope): Promise<PatientFileDTO[]> {
   const normalized = patientEmail.trim().toLowerCase();
   if (!normalized) return [];
   const rows = await prisma.patientFile.findMany({
@@ -75,7 +77,7 @@ export async function getPatientFileById(id: string) {
 }
 
 export async function createPatientFileRecord(input: {
-  patientEmail: string;
+  patientEmail: AuthorizedPatientScope;
   storageKey: string;
   fileName: string;
   contentType: string;
@@ -101,7 +103,10 @@ export async function createPatientFileRecord(input: {
   return toPatientFileDTO(created);
 }
 
-export async function deletePatientFileRecord(id: string): Promise<void> {
+export async function deletePatientFileRecord(
+  id: string,
+  _scope?: AuthorizedPatientScope
+): Promise<void> {
   await prisma.patientFile.delete({ where: { id } });
 }
 
@@ -112,18 +117,15 @@ export async function authorizePatientFileTarget(
   user: AuthedUser,
   rawEmail: string | null | undefined,
   options?: { encoded?: boolean }
-): Promise<string> {
+): Promise<AuthorizedPatientScope> {
   if (user.role === "patient") {
     const trimmed = rawEmail?.trim();
-    if (trimmed) {
-      const requested = options?.encoded
+    const requested = trimmed
+      ? options?.encoded
         ? parseEmailParam(trimmed)
-        : emailSchema.parse(trimmed);
-      if (requested !== user.email) {
-        throw new HttpError(404, "not_found");
-      }
-    }
-    return user.email;
+        : emailSchema.parse(trimmed)
+      : undefined;
+    return await resolveAuthorizedPatientEmail(user, requested);
   }
 
   const trimmed = rawEmail?.trim() ?? "";
@@ -134,17 +136,7 @@ export async function authorizePatientFileTarget(
     ? parseEmailParam(trimmed)
     : emailSchema.parse(trimmed);
 
-  if (user.role === "doctor") {
-    const doctor = await requireDoctorRecord(user);
-    await assertDoctorPatientRelation(doctor.id, targetEmail);
-    return targetEmail;
-  }
-
-  if (user.role === "receptionist" || user.role === "admin") {
-    return targetEmail;
-  }
-
-  throw new HttpError(403, "forbidden");
+  return await resolveAuthorizedPatientEmail(user, targetEmail);
 }
 
 /**
@@ -158,28 +150,26 @@ export async function authorizePatientFileRecord(
     uploadedByRole: string;
   },
   mode: "read" | "delete"
-): Promise<void> {
+): Promise<AuthorizedPatientScope> {
   if (user.role === "admin" || user.role === "receptionist") {
-    return;
+    return await resolveAuthorizedPatientEmail(user, record.patientEmail);
   }
 
   if (user.role === "patient") {
-    if (record.patientEmail.toLowerCase() !== user.email) {
-      throw new HttpError(404, "not_found");
-    }
+    const scope = await resolveAuthorizedPatientEmail(user, record.patientEmail);
     if (mode === "delete" && record.uploadedByRole !== "patient") {
       throw new HttpError(403, "forbidden");
     }
-    return;
+    return scope;
   }
 
   if (user.role === "doctor") {
     const doctor = await requireDoctorRecord(user);
-    await assertDoctorPatientRelation(doctor.id, record.patientEmail);
+    const scope = await assertDoctorPatientRelation(doctor.id, record.patientEmail);
     if (mode === "delete" && record.uploadedById !== user.id) {
       throw new HttpError(403, "forbidden");
     }
-    return;
+    return scope;
   }
 
   throw new HttpError(403, "forbidden");

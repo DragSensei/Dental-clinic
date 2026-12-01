@@ -1,4 +1,23 @@
 {
+  "authzMatrix": {
+    "identifiers": [
+      "email",
+      "patientEmail",
+      "patientId",
+      "userId",
+      "doctorId",
+      "appointmentId",
+      "invoiceId"
+    ],
+    "resolvers": [
+      "resolveAuthorizedPatientEmail",
+      "assertDoctorPatientRelation",
+      "authorizePatientFileTarget",
+      "authorizePatientFileRecord",
+      "resolveOwnPatientScope"
+    ],
+    "matrixFile": "tests/integration/security-matrix.test.mjs"
+  },
   "relatedTests": [
     {
       "source": "src/i18n/**",

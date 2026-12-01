@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireDoctorRecord, requireRole } from "@/lib/authz";
+import { assertDoctorPatientRelation, requireDoctorRecord, requireRole } from "@/lib/authz";
 import { upsertDoctorTreatmentPlan } from "@/lib/clinic-db";
 import { toTreatmentPlanDTO } from "@/lib/clinic-mappers";
 import { patientIdQuerySchema, upsertTreatmentPlanSchema } from "@/lib/clinic-schemas";
@@ -16,11 +16,12 @@ export async function PUT(request: NextRequest) {
       patientId: searchParams.get("patientId") ?? "",
     });
 
-    const patientEmail = await resolvePatientEmailFromId(patientId);
+    const rawPatientEmail = await resolvePatientEmailFromId(patientId);
+    const patientScope = await assertDoctorPatientRelation(doctor.id, rawPatientEmail);
     const body = await readJsonBody(request);
     const parsed = upsertTreatmentPlanSchema.parse(body);
 
-    const result = await upsertDoctorTreatmentPlan(doctor.id, patientEmail, parsed.phases);
+    const result = await upsertDoctorTreatmentPlan(doctor.id, patientScope, parsed.phases);
 
     return NextResponse.json({
       treatmentPlan: toTreatmentPlanDTO(result.plan),

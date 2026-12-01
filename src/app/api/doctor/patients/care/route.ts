@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireDoctorRecord, requireRole } from "@/lib/authz";
+import { assertDoctorPatientRelation, requireDoctorRecord, requireRole } from "@/lib/authz";
 import { createDoctorVisitCare } from "@/lib/clinic-db";
 import { toCareSummaryDTO } from "@/lib/clinic-mappers";
 import { createVisitCareSchema, patientIdQuerySchema } from "@/lib/clinic-schemas";
@@ -16,11 +16,12 @@ export async function POST(request: NextRequest) {
       patientId: searchParams.get("patientId") ?? "",
     });
 
-    const patientEmail = await resolvePatientEmailFromId(patientId);
+    const rawPatientEmail = await resolvePatientEmailFromId(patientId);
+    const patientScope = await assertDoctorPatientRelation(doctor.id, rawPatientEmail);
     const body = await readJsonBody(request);
     const parsed = createVisitCareSchema.parse(body);
 
-    const careSummary = await createDoctorVisitCare(doctor.id, patientEmail, parsed);
+    const careSummary = await createDoctorVisitCare(doctor.id, patientScope, parsed);
 
     return NextResponse.json({ careSummary: toCareSummaryDTO(careSummary) }, { status: 201 });
   } catch (err) {

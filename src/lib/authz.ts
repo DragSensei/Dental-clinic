@@ -5,6 +5,16 @@ import { ROLES, type Role } from "@/data/mock/catalog";
 export { ROLES, type Role };
 export type AuthedUser = { id: string; email: string; role: Role; name: string };
 
+declare const AUTHORIZED_PATIENT_SCOPE_BRAND: unique symbol;
+/** Branded patient email scope constructed only by verified ownership resolvers in this module. */
+export type AuthorizedPatientScope = string & {
+  readonly [AUTHORIZED_PATIENT_SCOPE_BRAND]: true;
+};
+
+function brandAuthorizedPatientScope(email: string): AuthorizedPatientScope {
+  return email.trim().toLowerCase() as AuthorizedPatientScope;
+}
+
 export class HttpError extends Error {
   constructor(public status: number, public code: string) {
     super(code);
@@ -77,11 +87,11 @@ export async function requireDoctorRecord(user: AuthedUser) {
   return doctor;
 }
 
-/** Verifies the doctor has at least one non-cancelled appointment with the patient. */
+/** Verifies the doctor has at least one non-cancelled appointment with the patient and returns an authorized scope. */
 export async function assertDoctorPatientRelation(
   doctorId: string,
   patientEmail: string
-): Promise<void> {
+): Promise<AuthorizedPatientScope> {
   const normalizedEmail = patientEmail.trim().toLowerCase();
   if (!normalizedEmail) {
     throw new HttpError(403, "forbidden");
@@ -97,6 +107,7 @@ export async function assertDoctorPatientRelation(
   if (!relation) {
     throw new HttpError(403, "forbidden");
   }
+  return brandAuthorizedPatientScope(normalizedEmail);
 }
 
 /**
@@ -125,7 +136,7 @@ export async function resolveAuthorizedPatientEmail(
   user: AuthedUser,
   requested: string | null | undefined,
   options?: { allowDoctor?: boolean; requireDoctorRelation?: boolean }
-): Promise<string> {
+): Promise<AuthorizedPatientScope> {
   const allowDoctor = options?.allowDoctor ?? true;
   const requireDoctorRelation = options?.requireDoctorRelation ?? true;
 
@@ -136,10 +147,18 @@ export async function resolveAuthorizedPatientEmail(
     const doctor = requireDoctorRelation ? await requireDoctorRecord(user) : null;
     const target = resolvePatientEmail(user, requested);
     if (doctor) {
-      await assertDoctorPatientRelation(doctor.id, target);
+      return await assertDoctorPatientRelation(doctor.id, target);
     }
-    return target;
+    return brandAuthorizedPatientScope(target);
   }
 
-  return resolvePatientEmail(user, requested);
+  return brandAuthorizedPatientScope(resolvePatientEmail(user, requested));
+}
+
+/** Returns an authorized scope bound strictly to the signed-in patient's own email (denies staff with 403). */
+export function resolveOwnPatientScope(user: AuthedUser): AuthorizedPatientScope {
+  if (isStaff(user)) {
+    throw new HttpError(403, "forbidden");
+  }
+  return brandAuthorizedPatientScope(user.email);
 }

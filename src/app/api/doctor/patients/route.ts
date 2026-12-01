@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireDoctorRecord, requireRole } from "@/lib/authz";
+import { assertDoctorPatientRelation, requireDoctorRecord, requireRole } from "@/lib/authz";
 import { getDoctorPatientChart } from "@/lib/clinic-db";
 import {
   toAppointmentDTO,
@@ -21,8 +21,9 @@ export async function GET(request: NextRequest) {
       patientId: searchParams.get("patientId") ?? "",
     });
 
-    const patientEmail = await resolvePatientEmailFromId(patientId);
-    const chart = await getDoctorPatientChart(doctor.id, patientEmail, {
+    const rawPatientEmail = await resolvePatientEmailFromId(patientId);
+    const patientScope = await assertDoctorPatientRelation(doctor.id, rawPatientEmail);
+    const chart = await getDoctorPatientChart(doctor.id, patientScope, {
       limit: paginationQuerySchema.shape.limit.parse(searchParams.get("limit") ?? undefined),
       appointmentsCursor: paginationQuerySchema.shape.cursor.parse(searchParams.get("appointmentsCursor") ?? undefined),
       careSummariesCursor: paginationQuerySchema.shape.cursor.parse(searchParams.get("careSummariesCursor") ?? undefined),

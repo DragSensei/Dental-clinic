@@ -1,6 +1,6 @@
 import prisma from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
-import { assertDoctorPatientRelation } from "@/lib/authz";
+import { assertDoctorPatientRelation, type AuthorizedPatientScope } from "@/lib/authz";
 import { ClinicError, ClinicForbiddenError } from "@/lib/clinic-errors";
 import { addIsoDays, getCairoTodayIso } from "@/lib/clinic-time";
 import { fdiToothLabels, type DoctorChartHistoryOptions } from "@/data/clinic-contracts";
@@ -41,18 +41,20 @@ type TreatmentPhaseInput = {
   insuranceScaffoldNote?: string | null;
 };
 
-async function assertRegisteredDoctorPatient(doctorId: string, patientEmail: string): Promise<string> {
-  const normalizedEmail = patientEmail.trim().toLowerCase();
-  await assertDoctorPatientRelation(doctorId, normalizedEmail);
+async function assertRegisteredDoctorPatient(
+  doctorId: string,
+  patientEmail: AuthorizedPatientScope
+): Promise<AuthorizedPatientScope> {
+  const verifiedScope = await assertDoctorPatientRelation(doctorId, patientEmail);
 
   const patientUser = await prisma.user.findUnique({
-    where: { email: normalizedEmail },
+    where: { email: verifiedScope },
     select: { email: true },
   });
   if (!patientUser) {
     throw new ClinicError("invalid_reference");
   }
-  return normalizedEmail;
+  return verifiedScope;
 }
 
 function toToothRecordData(tooth: ToothInput) {
@@ -171,11 +173,10 @@ async function readChartAppointments(doctorId: string, email: string, limit: num
 
 export async function getDoctorPatientChart(
   doctorId: string,
-  patientEmail: string,
+  patientEmail: AuthorizedPatientScope,
   options: DoctorChartHistoryOptions = {},
 ) {
-  const normalizedEmail = patientEmail.trim().toLowerCase();
-  await assertDoctorPatientRelation(doctorId, normalizedEmail);
+  const normalizedEmail = await assertDoctorPatientRelation(doctorId, patientEmail);
   const limit = historyPageLimit(options.limit);
 
   const [patientUser, intakeForm, treatmentPlan, appointments, careSummaries] = await Promise.all([
@@ -222,7 +223,7 @@ export async function getDoctorPatientChart(
 
 export async function upsertDoctorToothRecords(
   doctorId: string,
-  patientEmail: string,
+  patientEmail: AuthorizedPatientScope,
   teeth: ToothInput[]
 ) {
   const normalizedEmail = await assertRegisteredDoctorPatient(doctorId, patientEmail);
@@ -288,7 +289,7 @@ export async function upsertDoctorToothRecords(
 
 export async function upsertDoctorTreatmentPlan(
   doctorId: string,
-  patientEmail: string,
+  patientEmail: AuthorizedPatientScope,
   phases: TreatmentPhaseInput[]
 ) {
   const normalizedEmail = await assertRegisteredDoctorPatient(doctorId, patientEmail);
@@ -410,7 +411,7 @@ export async function upsertDoctorTreatmentPlan(
 
 export async function createDoctorVisitCare(
   doctorId: string,
-  patientEmail: string,
+  patientEmail: AuthorizedPatientScope,
   input: {
     appointmentId: string;
     whatWasDone: string;

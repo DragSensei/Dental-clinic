@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import path from "node:path";
 
 import {
   RUN_ID,
@@ -9,6 +10,7 @@ import {
   req,
   cleanup,
 } from "./_setup.mjs";
+import { discoverOwnerIdentifierRoutes } from "./_authz-matrix-helper.mjs";
 
 const { GET: clinicGET } = await import("../../src/app/api/clinic/route.ts");
 const { GET: appointmentsGET, POST: appointmentsPOST } = await import(
@@ -31,6 +33,51 @@ const { GET: billingGET, POST: billingPOST } = await import(
 );
 const { POST: calendarPOST } = await import(
   "../../src/app/api/google/calendar/route.ts"
+);
+const { PATCH: doctorApptStatusPATCH } = await import(
+  "../../src/app/api/doctor/appointments/[id]/status/route.ts"
+);
+const { POST: doctorCheckupsPOST } = await import(
+  "../../src/app/api/doctor/checkups/route.ts"
+);
+const { GET: doctorPatientsGET } = await import(
+  "../../src/app/api/doctor/patients/route.ts"
+);
+const { POST: doctorCarePOST } = await import(
+  "../../src/app/api/doctor/patients/care/route.ts"
+);
+const { PUT: doctorTeethPUT } = await import(
+  "../../src/app/api/doctor/patients/teeth/route.ts"
+);
+const { PUT: doctorPlanPUT } = await import(
+  "../../src/app/api/doctor/patients/treatment-plan/route.ts"
+);
+const { GET: patientFilesGET, POST: patientFilesPOST } = await import(
+  "../../src/app/api/patient-files/route.ts"
+);
+const { DELETE: patientFileDELETE } = await import(
+  "../../src/app/api/patient-files/[id]/route.ts"
+);
+const { GET: patientFileDownloadGET } = await import(
+  "../../src/app/api/patient-files/[id]/download/route.ts"
+);
+const { GET: recApptsGET } = await import(
+  "../../src/app/api/receptionist/appointments/route.ts"
+);
+const { GET: recApptByIdGET } = await import(
+  "../../src/app/api/receptionist/appointments/[id]/route.ts"
+);
+const { PATCH: recApptStatusPATCH } = await import(
+  "../../src/app/api/receptionist/appointments/[id]/status/route.ts"
+);
+const { GET: recBillingGET } = await import(
+  "../../src/app/api/receptionist/billing/route.ts"
+);
+const { GET: recBillingByIdGET, PATCH: recBillingByIdPATCH } = await import(
+  "../../src/app/api/receptionist/billing/[id]/route.ts"
+);
+const { GET: recIntakeGET } = await import(
+  "../../src/app/api/receptionist/intake/route.ts"
 );
 const { POST: servicesPOST } = await import(
   "../../src/app/api/admin/services/route.ts"
@@ -1065,4 +1112,654 @@ test("Doctor cannot read unrelated patient billing or care via /api/patient/{bil
     req("/api/patient/billing?email=not-an-email", { cookie: receptionist.cookie })
   );
   assert.equal(badEmailBilling.status, 400);
+});
+
+const TINY_PNG_BYTES = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+  0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41,
+  0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00,
+  0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+  0x42, 0x60, 0x82,
+]);
+
+const CROSS_USER_MATRIX_CASES = [
+  {
+    method: "GET",
+    route: "/api/patient/billing",
+    run: async ({ patientA, patientB, doctorA }) => {
+      const r1 = await billingGET(
+        req(`/api/patient/billing?email=${encodeURIComponent(patientB.email)}`, { cookie: patientA.cookie })
+      );
+      assert.equal(r1.status, 404);
+      const r2 = await billingGET(
+        req(`/api/patient/billing?email=${encodeURIComponent(patientB.email)}`, { cookie: doctorA.cookie })
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "POST",
+    route: "/api/patient/billing",
+    run: async ({ patientA, invoiceB }) => {
+      const r = await billingPOST(
+        req("/api/patient/billing", {
+          method: "POST",
+          cookie: patientA.cookie,
+          body: { invoiceId: invoiceB.id, paymentMethod: "card" },
+        })
+      );
+      assert.equal(r.status, 404);
+    },
+  },
+  {
+    method: "GET",
+    route: "/api/patient/care",
+    run: async ({ patientA, patientB, doctorA }) => {
+      const r1 = await careGET(
+        req(`/api/patient/care?email=${encodeURIComponent(patientB.email)}`, { cookie: patientA.cookie })
+      );
+      assert.equal(r1.status, 404);
+      const r2 = await careGET(
+        req(`/api/patient/care?email=${encodeURIComponent(patientB.email)}`, { cookie: doctorA.cookie })
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "GET",
+    route: "/api/patient/intake",
+    run: async ({ patientA, patientB, doctorA }) => {
+      const r1 = await intakeGET(
+        req(`/api/patient/intake?email=${encodeURIComponent(patientB.email)}`, { cookie: patientA.cookie })
+      );
+      assert.equal(r1.status, 404);
+      const r2 = await intakeGET(
+        req(`/api/patient/intake?email=${encodeURIComponent(patientB.email)}`, { cookie: doctorA.cookie })
+      );
+      assert.equal(r2.status, 403, "Doctor without relation must get 403 on GET /api/patient/intake?email=");
+      const r3 = await intakeGET(
+        req(`/api/patient/intake?patientId=${encodeURIComponent(patientB.id)}`, { cookie: doctorA.cookie })
+      );
+      assert.equal(r3.status, 403, "Doctor without relation must get 403 on GET /api/patient/intake?patientId=");
+    },
+  },
+  {
+    method: "PUT",
+    route: "/api/patient/intake",
+    run: async ({ patientA, patientB, doctorA }) => {
+      const r1 = await intakePUT(
+        req("/api/patient/intake", {
+          method: "PUT",
+          cookie: patientA.cookie,
+          body: { email: patientB.email, phone: "+201000000000", emergencyContact: "X", consentSigned: false },
+        })
+      );
+      assert.equal(r1.status, 404);
+      const r2 = await intakePUT(
+        req("/api/patient/intake", {
+          method: "PUT",
+          cookie: doctorA.cookie,
+          body: { email: patientB.email, phone: "+201000000000", emergencyContact: "X", consentSigned: false },
+        })
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "GET",
+    route: "/api/patient/treatment-plan",
+    run: async ({ patientA, patientB, doctorA }) => {
+      const r1 = await treatmentPlanGET(
+        req(`/api/patient/treatment-plan?email=${encodeURIComponent(patientB.email)}`, { cookie: patientA.cookie })
+      );
+      assert.equal(r1.status, 404);
+      const r2 = await treatmentPlanGET(
+        req(`/api/patient/treatment-plan?email=${encodeURIComponent(patientB.email)}`, { cookie: doctorA.cookie })
+      );
+      assert.equal(r2.status, 403, "Doctor without relation must get 403 on GET /api/patient/treatment-plan");
+    },
+  },
+  {
+    method: "POST",
+    route: "/api/patient/treatment-plan",
+    run: async ({ patientA, patientB, doctorA, planB }) => {
+      const r1 = await treatmentPlanPOST(
+        req("/api/patient/treatment-plan", {
+          method: "POST",
+          cookie: patientA.cookie,
+          body: {
+            planId: planB.id,
+            email: patientB.email,
+            signatureDataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+            signedByName: "Hacker",
+          },
+        })
+      );
+      assert.equal(r1.status, 404);
+      const r2 = await treatmentPlanPOST(
+        req("/api/patient/treatment-plan", {
+          method: "POST",
+          cookie: doctorA.cookie,
+          body: { planId: planB.id, email: patientB.email },
+        })
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "PATCH",
+    route: "/api/appointments/[id]",
+    run: async ({ patientA, doctorA, apptDocB }) => {
+      const r1 = await appointmentPATCH(
+        req(`/api/appointments/${apptDocB.id}`, {
+          method: "PATCH",
+          cookie: patientA.cookie,
+          body: { action: "cancel" },
+        }),
+        { params: Promise.resolve({ id: apptDocB.id }) }
+      );
+      assert.equal(r1.status, 404);
+      const r2 = await appointmentPATCH(
+        req(`/api/appointments/${apptDocB.id}`, {
+          method: "PATCH",
+          cookie: doctorA.cookie,
+          body: { action: "cancel" },
+        }),
+        { params: Promise.resolve({ id: apptDocB.id }) }
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "GET",
+    route: "/api/appointments",
+    run: async ({ patientA, patientB, doctorA, doctorB, apptDocB }) => {
+      const r1 = await appointmentsGET(
+        req(`/api/appointments?email=${encodeURIComponent(patientB.email)}&scope=all`, { cookie: patientA.cookie })
+      );
+      assert.equal(r1.status, 200);
+      const d1 = await r1.json();
+      assert.equal(d1.appointments.some((a) => a.email === patientB.email), false);
+      const r2 = await appointmentsGET(
+        req(`/api/appointments?doctorId=${encodeURIComponent(doctorB.doctorId)}&scope=all`, { cookie: doctorA.cookie })
+      );
+      assert.equal(r2.status, 200);
+      const d2 = await r2.json();
+      assert.equal(d2.appointments.some((a) => a.id === apptDocB.id), false);
+    },
+  },
+  {
+    method: "POST",
+    route: "/api/appointments",
+    run: async ({ patientA, patientB, doctorB, service, targetDate, targetSlot }) => {
+      const r = await appointmentsPOST(
+        req("/api/appointments", {
+          method: "POST",
+          cookie: patientA.cookie,
+          body: {
+            serviceId: service.id,
+            doctorId: doctorB.doctorId,
+            date: targetDate,
+            time: targetSlot,
+            patientName: "Cross User Booking Test",
+            email: patientB.email,
+            phone: "+201000000000",
+          },
+        })
+      );
+      assert.equal(r.status, 201);
+      const body = await r.json();
+      assert.equal(body.appointment.email, patientA.email, "Patient booking must pin session email, never patientB");
+      await prisma.appointment.delete({ where: { id: body.appointment.id } });
+    },
+  },
+  {
+    method: "PATCH",
+    route: "/api/doctor/appointments/[id]/status",
+    run: async ({ patientA, doctorA, apptDocB }) => {
+      const r1 = await doctorApptStatusPATCH(
+        req(`/api/doctor/appointments/${apptDocB.id}/status`, {
+          method: "PATCH",
+          cookie: doctorA.cookie,
+          body: { nextStatus: "in_progress" },
+        }),
+        { params: Promise.resolve({ id: apptDocB.id }) }
+      );
+      assert.equal(r1.status, 403);
+      const r2 = await doctorApptStatusPATCH(
+        req(`/api/doctor/appointments/${apptDocB.id}/status`, {
+          method: "PATCH",
+          cookie: patientA.cookie,
+          body: { nextStatus: "in_progress" },
+        }),
+        { params: Promise.resolve({ id: apptDocB.id }) }
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "POST",
+    route: "/api/doctor/checkups",
+    run: async ({ patientA, patientB, service, targetDate, targetSlot }) => {
+      const r = await doctorCheckupsPOST(
+        req("/api/doctor/checkups", {
+          method: "POST",
+          cookie: patientA.cookie,
+          body: {
+            serviceId: service.id,
+            date: targetDate,
+            time: targetSlot,
+            patientName: patientB.name,
+            email: patientB.email,
+            phone: "+201000000000",
+          },
+        })
+      );
+      assert.equal(r.status, 403);
+    },
+  },
+  {
+    method: "GET",
+    route: "/api/doctor/patients",
+    run: async ({ patientA, patientB, doctorA }) => {
+      const r1 = await doctorPatientsGET(
+        req(`/api/doctor/patients?patientId=${encodeURIComponent(patientB.id)}`, { cookie: doctorA.cookie })
+      );
+      assert.equal(r1.status, 403);
+      const r2 = await doctorPatientsGET(
+        req(`/api/doctor/patients?patientId=${encodeURIComponent(patientB.id)}`, { cookie: patientA.cookie })
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "POST",
+    route: "/api/doctor/patients/care",
+    run: async ({ patientB, doctorA, apptDocB }) => {
+      const r = await doctorCarePOST(
+        req(`/api/doctor/patients/care?patientId=${encodeURIComponent(patientB.id)}`, {
+          method: "POST",
+          cookie: doctorA.cookie,
+          body: {
+            appointmentId: apptDocB.id,
+            whatWasDone: "Unauthorized",
+            postOpInstructions: [],
+            prescriptions: [],
+          },
+        })
+      );
+      assert.equal(r.status, 403);
+    },
+  },
+  {
+    method: "PUT",
+    route: "/api/doctor/patients/teeth",
+    run: async ({ patientB, doctorA }) => {
+      const r = await doctorTeethPUT(
+        req(`/api/doctor/patients/teeth?patientId=${encodeURIComponent(patientB.id)}`, {
+          method: "PUT",
+          cookie: doctorA.cookie,
+          body: [{ toothNumber: 11, status: "urgent", condition: "Caries", proposedTreatment: "Filling" }],
+        })
+      );
+      assert.equal(r.status, 403);
+    },
+  },
+  {
+    method: "PUT",
+    route: "/api/doctor/patients/treatment-plan",
+    run: async ({ patientB, doctorA }) => {
+      const r = await doctorPlanPUT(
+        req(`/api/doctor/patients/treatment-plan?patientId=${encodeURIComponent(patientB.id)}`, {
+          method: "PUT",
+          cookie: doctorA.cookie,
+          body: { phases: [] },
+        })
+      );
+      assert.equal(r.status, 403);
+    },
+  },
+  {
+    method: "POST",
+    route: "/api/google/calendar",
+    run: async ({ patientA, doctorA, apptDocB }) => {
+      const r1 = await calendarPOST(
+        req("/api/google/calendar", {
+          method: "POST",
+          cookie: patientA.cookie,
+          body: { appointmentId: apptDocB.id },
+        })
+      );
+      assert.equal(r1.status, 404);
+      const r2 = await calendarPOST(
+        req("/api/google/calendar", {
+          method: "POST",
+          cookie: doctorA.cookie,
+          body: { appointmentId: apptDocB.id },
+        })
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "GET",
+    route: "/api/patient-files",
+    run: async ({ patientA, patientB, doctorA }) => {
+      const r1 = await patientFilesGET(
+        req(`/api/patient-files?email=${encodeURIComponent(patientB.email)}`, { cookie: patientA.cookie })
+      );
+      assert.equal(r1.status, 404);
+      const r2 = await patientFilesGET(
+        req(`/api/patient-files?patientId=${encodeURIComponent(patientB.id)}`, { cookie: patientA.cookie })
+      );
+      assert.equal(r2.status, 404);
+      const r3 = await patientFilesGET(
+        req(`/api/patient-files?patientId=${encodeURIComponent(patientB.id)}`, { cookie: doctorA.cookie })
+      );
+      assert.equal(r3.status, 403);
+    },
+  },
+  {
+    method: "POST",
+    route: "/api/patient-files",
+    run: async ({ patientA, patientB, doctorA }) => {
+      const makeUploadReq = (cookie) => {
+        const fd = new FormData();
+        fd.append("patientEmail", patientB.email);
+        fd.append("category", "medical_history");
+        fd.append("file", new File([TINY_PNG_BYTES], "scan.png", { type: "image/png" }));
+        return new Request("http://localhost:3000/api/patient-files", {
+          method: "POST",
+          headers: { cookie, "x-forwarded-for": RUN_IP },
+          body: fd,
+        });
+      };
+      const r1 = await patientFilesPOST(makeUploadReq(patientA.cookie));
+      assert.equal(r1.status, 404);
+      const r2 = await patientFilesPOST(makeUploadReq(doctorA.cookie));
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "GET",
+    route: "/api/patient-files/[id]/download",
+    run: async ({ patientA, doctorA, fileB }) => {
+      const r1 = await patientFileDownloadGET(
+        req(`/api/patient-files/${fileB.id}/download`, { cookie: patientA.cookie }),
+        { params: Promise.resolve({ id: fileB.id }) }
+      );
+      assert.equal(r1.status, 404);
+      const r2 = await patientFileDownloadGET(
+        req(`/api/patient-files/${fileB.id}/download`, { cookie: doctorA.cookie }),
+        { params: Promise.resolve({ id: fileB.id }) }
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "DELETE",
+    route: "/api/patient-files/[id]",
+    run: async ({ patientA, doctorA, fileB }) => {
+      const r1 = await patientFileDELETE(
+        req(`/api/patient-files/${fileB.id}`, { method: "DELETE", cookie: patientA.cookie }),
+        { params: Promise.resolve({ id: fileB.id }) }
+      );
+      assert.equal(r1.status, 404);
+      const r2 = await patientFileDELETE(
+        req(`/api/patient-files/${fileB.id}`, { method: "DELETE", cookie: doctorA.cookie }),
+        { params: Promise.resolve({ id: fileB.id }) }
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "GET",
+    route: "/api/receptionist/appointments",
+    run: async ({ patientA, doctorA, doctorB }) => {
+      const r1 = await recApptsGET(
+        req(`/api/receptionist/appointments?doctorId=${encodeURIComponent(doctorB.doctorId)}`, { cookie: patientA.cookie })
+      );
+      assert.equal(r1.status, 403);
+      const r2 = await recApptsGET(
+        req(`/api/receptionist/appointments?doctorId=${encodeURIComponent(doctorB.doctorId)}`, { cookie: doctorA.cookie })
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "GET",
+    route: "/api/receptionist/appointments/[id]",
+    run: async ({ patientA, doctorA, apptDocB }) => {
+      const r1 = await recApptByIdGET(
+        req(`/api/receptionist/appointments/${apptDocB.id}`, { cookie: patientA.cookie }),
+        { params: Promise.resolve({ id: apptDocB.id }) }
+      );
+      assert.equal(r1.status, 403);
+      const r2 = await recApptByIdGET(
+        req(`/api/receptionist/appointments/${apptDocB.id}`, { cookie: doctorA.cookie }),
+        { params: Promise.resolve({ id: apptDocB.id }) }
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "PATCH",
+    route: "/api/receptionist/appointments/[id]/status",
+    run: async ({ patientA, doctorA, apptDocB }) => {
+      const r1 = await recApptStatusPATCH(
+        req(`/api/receptionist/appointments/${apptDocB.id}/status`, {
+          method: "PATCH",
+          cookie: patientA.cookie,
+          body: { nextStatus: "checked_in" },
+        }),
+        { params: Promise.resolve({ id: apptDocB.id }) }
+      );
+      assert.equal(r1.status, 403);
+      const r2 = await recApptStatusPATCH(
+        req(`/api/receptionist/appointments/${apptDocB.id}/status`, {
+          method: "PATCH",
+          cookie: doctorA.cookie,
+          body: { nextStatus: "checked_in" },
+        }),
+        { params: Promise.resolve({ id: apptDocB.id }) }
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "GET",
+    route: "/api/receptionist/billing",
+    run: async ({ patientA, patientB, doctorA }) => {
+      const r1 = await recBillingGET(
+        req(`/api/receptionist/billing?email=${encodeURIComponent(patientB.email)}`, { cookie: patientA.cookie })
+      );
+      assert.equal(r1.status, 403);
+      const r2 = await recBillingGET(
+        req(`/api/receptionist/billing?email=${encodeURIComponent(patientB.email)}`, { cookie: doctorA.cookie })
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "GET",
+    route: "/api/receptionist/billing/[id]",
+    run: async ({ patientA, doctorA, invoiceB }) => {
+      const r1 = await recBillingByIdGET(
+        req(`/api/receptionist/billing/${invoiceB.id}`, { cookie: patientA.cookie }),
+        { params: Promise.resolve({ id: invoiceB.id }) }
+      );
+      assert.equal(r1.status, 403);
+      const r2 = await recBillingByIdGET(
+        req(`/api/receptionist/billing/${invoiceB.id}`, { cookie: doctorA.cookie }),
+        { params: Promise.resolve({ id: invoiceB.id }) }
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "PATCH",
+    route: "/api/receptionist/billing/[id]",
+    run: async ({ patientA, doctorA, invoiceB }) => {
+      const r1 = await recBillingByIdPATCH(
+        req(`/api/receptionist/billing/${invoiceB.id}`, {
+          method: "PATCH",
+          cookie: patientA.cookie,
+          body: { action: "void" },
+        }),
+        { params: Promise.resolve({ id: invoiceB.id }) }
+      );
+      assert.equal(r1.status, 403);
+      const r2 = await recBillingByIdPATCH(
+        req(`/api/receptionist/billing/${invoiceB.id}`, {
+          method: "PATCH",
+          cookie: doctorA.cookie,
+          body: { action: "void" },
+        }),
+        { params: Promise.resolve({ id: invoiceB.id }) }
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+  {
+    method: "GET",
+    route: "/api/receptionist/intake",
+    run: async ({ patientA, patientB, doctorA }) => {
+      const r1 = await recIntakeGET(
+        req(`/api/receptionist/intake?patientId=${encodeURIComponent(patientB.id)}`, { cookie: patientA.cookie })
+      );
+      assert.equal(r1.status, 403);
+      const r2 = await recIntakeGET(
+        req(`/api/receptionist/intake?patientId=${encodeURIComponent(patientB.id)}`, { cookie: doctorA.cookie })
+      );
+      assert.equal(r2.status, 403);
+    },
+  },
+];
+
+test("Layer 2 meta-test: every API route reading an owner-like identifier has a cross-user case in the matrix", () => {
+  const discovered = discoverOwnerIdentifierRoutes(path.resolve(process.cwd()));
+  assert.ok(discovered.length > 0, "Expected at least one owner-identifier API route");
+  const covered = new Set(CROSS_USER_MATRIX_CASES.map((c) => `${c.method} ${c.route}`));
+  const missing = discovered.filter((d) => !covered.has(d.key)).map((d) => `${d.key} (${d.file})`);
+  assert.deepEqual(
+    missing,
+    [],
+    `Discovered API routes missing cross-user matrix cases: ${missing.join(", ")}`
+  );
+});
+
+test("Cross-user matrix execution across all discovered owner-identifier routes", async () => {
+  const patientA = await createUserWithSession("patient", "xmat-pat-a");
+  const patientB = await createUserWithSession("patient", "xmat-pat-b");
+  const doctorA = await createUserWithSession("doctor", "xmat-doc-a");
+  const doctorB = await createUserWithSession("doctor", "xmat-doc-b");
+  const docService = await prisma.doctorService.findFirst({
+    where: { service: { durationMinutes: 45 } },
+    include: { service: true },
+  });
+  assert.ok(docService);
+  await prisma.doctorService.create({
+    data: { doctorId: doctorB.doctorId, serviceId: docService.service.id },
+  });
+  await prisma.doctorWorkingHours.createMany({
+    data: [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({
+      doctorId: doctorB.doctorId,
+      dayOfWeek,
+      isOff: dayOfWeek === 5,
+      startTime: "09:00",
+      endTime: "16:45",
+    })),
+  });
+
+  const { getAvailableDates, getAvailableSlots } = await import("../../src/lib/clinic-db.ts");
+  const dates = await getAvailableDates(docService.service.id, doctorB.doctorId);
+  assert.ok(dates.length > 0);
+  let targetDate = dates[0];
+  let targetSlot = "";
+  for (const d of dates) {
+    const slots = await getAvailableSlots(docService.service.id, doctorB.doctorId, d);
+    if (slots.length > 0) {
+      targetDate = d;
+      targetSlot = slots[0];
+      break;
+    }
+  }
+  assert.ok(targetSlot);
+
+  const apptDocB = await prisma.appointment.create({
+    data: {
+      id: `${RUN_ID}-xmat-appt-b`,
+      serviceId: docService.service.id,
+      doctorId: doctorB.doctorId,
+      date: targetDate,
+      time: targetSlot,
+      durationMinutes: docService.service.durationMinutes,
+      patientName: patientB.name,
+      email: patientB.email,
+      phone: "+201000000000",
+      status: "confirmed",
+    },
+  });
+
+  const planB = await prisma.treatmentPlan.create({
+    data: {
+      patientEmail: patientB.email,
+      doctorId: doctorB.doctorId,
+      status: "proposed",
+    },
+  });
+
+  const invoiceB = await prisma.patientInvoice.create({
+    data: {
+      id: `${RUN_ID}-xmat-inv-b`,
+      patientEmail: patientB.email,
+      doctorId: doctorB.doctorId,
+      issuedDate: "2026-11-01",
+      totalFeeEgp: 900,
+      balanceEgp: 900,
+      status: "balance_due",
+    },
+  });
+
+  const fileB = await prisma.patientFile.create({
+    data: {
+      id: `${RUN_ID}-xmat-file-b`,
+      patientEmail: patientB.email,
+      storageKey: `${RUN_ID}-xmat-key-b.png`,
+      fileName: "b-scan.png",
+      contentType: "image/png",
+      sizeBytes: TINY_PNG_BYTES.byteLength,
+      category: "medical_history",
+      uploadedById: patientB.id,
+      uploadedByRole: "patient",
+    },
+  });
+
+  // Pick a second open slot for POST /api/appointments test
+  const remainingSlots = await getAvailableSlots(docService.service.id, doctorB.doctorId, targetDate);
+  const bookingSlot = remainingSlots[0] || targetSlot;
+
+  try {
+    for (const entry of CROSS_USER_MATRIX_CASES) {
+      await entry.run({
+        patientA,
+        patientB,
+        doctorA,
+        doctorB,
+        service: docService.service,
+        targetDate,
+        targetSlot: bookingSlot,
+        apptDocB,
+        planB,
+        invoiceB,
+        fileB,
+      });
+    }
+  } finally {
+    await prisma.patientFile.deleteMany({ where: { id: fileB.id } });
+  }
 });
