@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 import { ZodError } from "zod";
@@ -48,6 +49,7 @@ function isZodError(err: unknown): err is ZodError {
 }
 
 export function toErrorResponse(err: unknown): NextResponse {
+  unstable_rethrow(err);
   if (err instanceof HttpError) {
     return NextResponse.json({ error: err.code }, { status: err.status });
   }

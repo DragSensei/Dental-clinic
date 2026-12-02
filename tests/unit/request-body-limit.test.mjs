@@ -107,3 +107,14 @@ test("route-specific higher limit accepts legitimate maximum signature payload",
   const validated = approveTreatmentPlanSchema.parse(parsed);
   assert.equal(validated.signatureDataUrl.length, 300_000);
 });
+
+test("toErrorResponse rethrows Next.js prerender bailout errors without returning 500", () => {
+  const bailout = Object.assign(
+    new Error("Route /api/receptionist/patients needs to bail out of prerendering at this point because it used request.headers."),
+    { digest: "NEXT_PRERENDER_INTERRUPTED" }
+  );
+  assert.throws(() => toErrorResponse(bailout), (thrown) => thrown === bailout);
+
+  const unexpected = toErrorResponse(new Error("boom"));
+  assert.equal(unexpected.status, 500);
+});
