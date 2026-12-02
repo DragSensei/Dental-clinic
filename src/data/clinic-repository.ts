@@ -444,6 +444,45 @@ export async function confirmAppointmentAttendance(id: string): Promise<Appointm
   return data.appointment;
 }
 
+export async function recordExpiredAttendance(id: string): Promise<Appointment> {
+  const appointment = snapshot.appointments.find((item) => item.id === id);
+  if (!appointment) throw new ClinicError("appointment_not_found");
+
+  const data = await apiJson<{ appointment: Appointment }>(`/api/appointments/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ action: "record_attended" }),
+  });
+
+  publish({
+    ...snapshot,
+    appointments: snapshot.appointments.map((item) =>
+      item.id === id ? data.appointment : item
+    ),
+  });
+  return data.appointment;
+}
+
+export async function markAppointmentNoShow(id: string): Promise<Appointment> {
+  const appointment = snapshot.appointments.find((item) => item.id === id);
+  if (!appointment) throw new ClinicError("appointment_not_found");
+
+  const data = await apiJson<{ appointment: Appointment }>(
+    `/api/receptionist/appointments/${encodeURIComponent(id)}/status`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ nextStatus: "no_show" }),
+    }
+  );
+
+  publish({
+    ...snapshot,
+    appointments: snapshot.appointments.map((item) =>
+      item.id === id ? data.appointment : item
+    ),
+  });
+  return data.appointment;
+}
+
 export async function markAppointmentCalendarSynced(
   id: string,
   googleEventId?: string

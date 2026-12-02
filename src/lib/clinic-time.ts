@@ -125,6 +125,22 @@ export function hoursUntil(date: string, time: string, now = Date.now()): number
 
 export const CANCEL_WINDOW_HOURS = 24;
 export const DEFAULT_ATTENDANCE_CONFIRM_WINDOW_HOURS = 24;
+export const DEFAULT_APPOINTMENT_DURATION_MINUTES = 45;
+
+/**
+ * Returns true when an unresolved "confirmed" appointment's scheduled slot end time has passed.
+ */
+export function isAppointmentExpired(
+  appointment: { status?: string; date: string; time: string; durationMinutes?: number },
+  now = Date.now(),
+  durationMinutes?: number
+): boolean {
+  if (appointment.status && appointment.status !== "confirmed") return false;
+  const mins =
+    durationMinutes ?? appointment.durationMinutes ?? DEFAULT_APPOINTMENT_DURATION_MINUTES;
+  const durationMs = Math.max(0, Number(mins) || 0) * 60_000;
+  return clinicInstant(appointment.date, appointment.time) + durationMs <= now;
+}
 
 export function canConfirmAttendanceWindow(
   date: string,

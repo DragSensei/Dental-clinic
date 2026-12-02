@@ -1,10 +1,12 @@
-import type { AppointmentStatus } from "@/data/clinic-contracts";
+import type { EffectiveAppointmentStatus } from "@/lib/appointment-transitions";
 import { cn } from "@/lib/utils";
 
-export function getAppointmentStatusBadgeClass(status: AppointmentStatus): string {
+export function getAppointmentStatusBadgeClass(status: EffectiveAppointmentStatus): string {
   switch (status) {
     case "confirmed":
       return "border-primary/30 bg-primary/15 text-foreground";
+    case "expired":
+      return "border-amber-500/45 bg-amber-500/15 text-amber-950 dark:text-amber-200";
     case "checked_in":
       return "border-amber-500/35 bg-amber-500/15 text-amber-900 dark:text-amber-200";
     case "in_progress":
@@ -20,7 +22,7 @@ export function getAppointmentStatusBadgeClass(status: AppointmentStatus): strin
 }
 
 export function getAppointmentCardClasses(
-  status: AppointmentStatus,
+  status: EffectiveAppointmentStatus,
   isSelected: boolean,
   isCheckup = false
 ): string {
@@ -31,6 +33,8 @@ export function getAppointmentCardClasses(
     switch (status) {
       case "confirmed":
         return "border-primary/40 bg-primary/12 text-foreground hover:border-primary/70 hover:bg-primary/18";
+      case "expired":
+        return "border-amber-500/50 bg-amber-500/12 text-foreground hover:border-amber-500/80 hover:bg-amber-500/18";
       case "checked_in":
         return "border-amber-500/45 bg-amber-500/12 text-foreground hover:border-amber-500/75 hover:bg-amber-500/18";
       case "in_progress":
@@ -50,10 +54,11 @@ export function getAppointmentCardClasses(
   );
 }
 
-export function getAppointmentStatusDotClass(status: AppointmentStatus): string {
+export function getAppointmentStatusDotClass(status: EffectiveAppointmentStatus): string {
   switch (status) {
     case "confirmed":
       return "bg-primary";
+    case "expired":
     case "checked_in":
       return "bg-amber-500";
     case "in_progress":

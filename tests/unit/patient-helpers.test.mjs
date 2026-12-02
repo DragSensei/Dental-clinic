@@ -92,7 +92,10 @@ describe("patient-appointments & patient-care-billing pure helpers", () => {
       ["apt-active", "apt-old"]
     );
 
-    const upcoming = getUpcomingPatientAppointments(userApts);
+    const upcoming = getUpcomingPatientAppointments(
+      userApts,
+      Date.parse("2026-11-24T12:00:00Z")
+    );
     assert.deepEqual(
       upcoming.map((a) => a.id),
       ["apt-active"]

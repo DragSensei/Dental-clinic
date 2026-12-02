@@ -1,4 +1,5 @@
 import { ClinicError } from "@/lib/clinic-errors";
+import { isAppointmentExpired } from "@/lib/clinic-time";
 
 export const APPOINTMENT_STATUSES = [
   "confirmed",
@@ -10,6 +11,7 @@ export const APPOINTMENT_STATUSES = [
 ] as const;
 
 export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
+export type EffectiveAppointmentStatus = AppointmentStatus | "expired";
 
 export const ACTIVE_APPOINTMENT_STATUSES = [
   "confirmed",
@@ -59,9 +61,25 @@ export const APPOINTMENT_TRANSITIONS: Readonly<
   doctor: DOCTOR_TRANSITIONS,
 };
 
+export function getEffectiveAppointmentStatus(
+  appointment: {
+    status: AppointmentStatus;
+    date: string;
+    time: string;
+    durationMinutes?: number;
+  },
+  now = Date.now(),
+  durationMinutes?: number
+): EffectiveAppointmentStatus {
+  return isAppointmentExpired(appointment, now, durationMinutes)
+    ? "expired"
+    : appointment.status;
+}
+
 export function getAllowedTransitions(
   role: string,
-  currentStatus: string
+  currentStatus: string,
+  options?: { isExpired?: boolean }
 ): readonly AppointmentStatus[] {
   if (role !== "admin" && role !== "receptionist" && role !== "doctor") {
     return [];
@@ -69,7 +87,15 @@ export function getAllowedTransitions(
   if (!APPOINTMENT_STATUSES.includes(currentStatus as AppointmentStatus)) {
     return [];
   }
-  return APPOINTMENT_TRANSITIONS[role][currentStatus as AppointmentStatus];
+  const base = APPOINTMENT_TRANSITIONS[role][currentStatus as AppointmentStatus];
+  if (
+    options?.isExpired &&
+    currentStatus === "confirmed" &&
+    (role === "admin" || role === "receptionist")
+  ) {
+    return ["completed", ...base];
+  }
+  return base;
 }
 
 export type AppointmentTransitionUpdate = {
@@ -88,13 +114,15 @@ export function resolveAppointmentTransition({
   currentStatus,
   nextStatus,
   now = new Date(),
+  isExpired = false,
 }: {
   role: string;
   currentStatus: string;
   nextStatus: AppointmentStatus;
   now?: Date;
+  isExpired?: boolean;
 }): AppointmentTransitionUpdate {
-  const allowed = getAllowedTransitions(role, currentStatus);
+  const allowed = getAllowedTransitions(role, currentStatus, { isExpired });
   if (!allowed.includes(nextStatus)) {
     throw new ClinicError("invalid_transition");
   }

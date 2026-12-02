@@ -4,6 +4,7 @@ import {
   cancelAppointment,
   rescheduleAppointment,
   confirmAppointmentAttendance,
+  recordExpiredAttendance,
 } from "@/lib/clinic-db";
 import { getAppointmentOwnershipInfo } from "@/server/clinic-db/appointments";
 import { requireSession, requireDoctorRecord, isStaff, HttpError } from "@/lib/authz";
@@ -40,6 +41,8 @@ export async function PATCH(
       appointment = await cancelAppointment(id, user.role, user.email, doctorId);
     } else if (parsed.action === "reschedule") {
       appointment = await rescheduleAppointment(id, parsed.date, parsed.time, user.role, user.email);
+    } else if (parsed.action === "record_attended") {
+      appointment = await recordExpiredAttendance(id, { email: user.email, isStaff: isStaff(user), role: user.role });
     } else {
       appointment = await confirmAppointmentAttendance(id, { email: user.email, isStaff: isStaff(user), role: user.role });
     }

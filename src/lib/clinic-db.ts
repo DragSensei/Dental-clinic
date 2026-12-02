@@ -28,6 +28,7 @@ export {
   cancelAppointment,
   rescheduleAppointment,
   confirmAppointmentAttendance,
+  recordExpiredAttendance,
   getAppointments,
   transitionAppointmentStatus,
 } from "@/server/clinic-db/appointments";

@@ -5,6 +5,7 @@ import type {
   VisitCareSummary,
 } from "@/data/clinic-contracts";
 import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
+import { isAppointmentExpired } from "@/lib/clinic-time";
 
 export const DEFAULT_PATIENT_EMAIL = "mariam.a@example.com";
 
@@ -34,10 +35,22 @@ export function getPatientUserAppointments(
 }
 
 export function getUpcomingPatientAppointments(
-  userAppointments: readonly Appointment[]
+  userAppointments: readonly Appointment[],
+  nowMs = Date.now()
 ): Appointment[] {
   const active: readonly string[] = ACTIVE_APPOINTMENT_STATUSES;
-  return userAppointments.filter((a) => active.includes(a.status));
+  return userAppointments.filter(
+    (a) => active.includes(a.status) && !isAppointmentExpired(a, nowMs)
+  );
+}
+
+export function getMissedPatientAppointments(
+  userAppointments: readonly Appointment[],
+  nowMs = Date.now()
+): Appointment[] {
+  return userAppointments.filter(
+    (a) => a.status === "no_show" || isAppointmentExpired(a, nowMs)
+  );
 }
 
 export function evaluateCancellationPolicy(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import {
@@ -16,7 +16,11 @@ import {
   Stethoscope,
 } from "lucide-react";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
-import type { ClinicAlertSummary } from "@/components/shared/clinic-big-calendar";
+import {
+  useHydrationSafeNow,
+  type ClinicAlertSummary,
+} from "@/components/shared/clinic-big-calendar";
+import { getEffectiveAppointmentStatus } from "@/lib/appointment-transitions";
 import { DASHBOARD_EASE, DashboardMotionRoot } from "@/components/shared/dashboard-motion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -47,6 +51,8 @@ import {
 
 export function ReceptionistAppointmentDetail({ id }: { id: string }) {
   const { locale, formatDate, formatTime, t } = useI18n();
+  const { mounted, now } = useHydrationSafeNow();
+  const nowMs = now.getTime();
   const copy = t.receptionist;
   const clinic = useClinic();
 
@@ -63,7 +69,7 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
   const [updating, setUpdating] = useState(false);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
 
-  const loadDetail = useCallback(async () => {
+  const loadDetail = async () => {
     setLoading(true);
     setErrorMsg("");
     setNotFoundError(false);
@@ -86,7 +92,7 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
     } finally {
       setLoading(false);
     }
-  }, [copy.loadFailed, id, t.errors]);
+  };
 
   useEffect(() => {
     let active = true;
@@ -141,7 +147,7 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
   };
 
   const handleTransition = async (
-    nextStatus: "checked_in" | "confirmed" | "no_show" | "cancelled"
+    nextStatus: "checked_in" | "confirmed" | "completed" | "no_show" | "cancelled"
   ) => {
     if (!appointment) return;
     setErrorMsg("");
@@ -278,7 +284,13 @@ export function ReceptionistAppointmentDetail({ id }: { id: string }) {
             <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
               {appointment.patientName}
             </h1>
-            <ReceptionistStatusBadge status={appointment.status} />
+            <ReceptionistStatusBadge
+              status={
+                mounted
+                  ? getEffectiveAppointmentStatus(appointment, nowMs, serviceInfo.durationMinutes)
+                  : appointment.status
+              }
+            />
             <ReceptionistConfirmationBadge attendanceConfirmed={appointment.attendanceConfirmed} />
             <ReceptionistMedicalHistoryBadge alert={alert} />
             {appointment.reasonCategory === "checkup" && (

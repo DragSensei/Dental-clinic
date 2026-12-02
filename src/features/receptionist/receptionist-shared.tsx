@@ -13,6 +13,7 @@ import {
   UserX,
 } from "lucide-react";
 import { CancelAppointmentDialog } from "@/components/shared/cancel-appointment-dialog";
+import { useHydrationSafeNow } from "@/components/shared/clinic-big-calendar/calendar-hooks";
 import { getAppointmentStatusBadgeClass } from "@/components/shared/clinic-big-calendar/calendar-styles";
 import type { ClinicAlertSummary } from "@/components/shared/clinic-big-calendar/calendar-types";
 import { Badge } from "@/components/ui/badge";
@@ -28,9 +29,13 @@ import type {
 } from "@/data/clinic-contracts";
 import { formatShortDate, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
-import { getAllowedTransitions } from "@/lib/appointment-transitions";
+import {
+  getAllowedTransitions,
+  type EffectiveAppointmentStatus,
+} from "@/lib/appointment-transitions";
 import { apiJson, createTtlLoader } from "@/lib/client-api";
 import { ClinicError, type ClinicErrorCode } from "@/lib/clinic-errors";
+import { hoursUntil, isAppointmentExpired } from "@/lib/clinic-time";
 import { normalizePhone } from "@/lib/utils";
 
 export type ReceptionistAppointmentsData = {
@@ -228,15 +233,24 @@ export async function saveReceptionistIntake(
 
 export async function transitionReceptionistAppointment(
   appointmentId: string,
-  nextStatus: "checked_in" | "confirmed" | "no_show" | "cancelled"
+  nextStatus: "checked_in" | "confirmed" | "completed" | "no_show" | "cancelled"
 ): Promise<Appointment> {
-  const body = await apiJson<{ appointment?: Appointment }>(
-    `/api/receptionist/appointments/${encodeURIComponent(appointmentId)}/status`,
-    {
-      method: "PATCH",
-      body: JSON.stringify({ nextStatus }),
-    }
-  );
+  const body =
+    nextStatus === "completed"
+      ? await apiJson<{ appointment?: Appointment }>(
+          `/api/appointments/${encodeURIComponent(appointmentId)}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ action: "record_attended" }),
+          }
+        )
+      : await apiJson<{ appointment?: Appointment }>(
+          `/api/receptionist/appointments/${encodeURIComponent(appointmentId)}/status`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ nextStatus }),
+          }
+        );
   if (!body.appointment) {
     throw new ClinicError("request_failed");
   }
@@ -449,7 +463,7 @@ export async function patchReceptionistInvoice(
   return body.invoice;
 }
 
-export function ReceptionistStatusBadge({ status }: { status: AppointmentStatus }) {
+export function ReceptionistStatusBadge({ status }: { status: EffectiveAppointmentStatus }) {
   const { t } = useI18n();
   return (
     <Badge variant="outline" className={getAppointmentStatusBadgeClass(status)}>
@@ -656,12 +670,25 @@ export function ReceptionistVisitActions({
 }: {
   appointment: Appointment;
   updating: boolean;
-  onTransition: (nextStatus: "checked_in" | "confirmed" | "no_show" | "cancelled") => Promise<void> | void;
+  onTransition: (
+    nextStatus: "checked_in" | "confirmed" | "completed" | "no_show" | "cancelled"
+  ) => Promise<void> | void;
   onConfirmAttendance?: () => Promise<void> | void;
 }) {
   const { formatDate, formatTime, t } = useI18n();
+  const { mounted, now } = useHydrationSafeNow();
+  const nowMs = now.getTime();
   const copy = t.receptionist;
-  const allowed = getAllowedTransitions("receptionist", appointment.status);
+  const isExpired = mounted && isAppointmentExpired(appointment, nowMs);
+  const canConfirmPreVisit =
+    mounted &&
+    appointment.status === "confirmed" &&
+    !appointment.attendanceConfirmed &&
+    Boolean(onConfirmAttendance) &&
+    hoursUntil(appointment.date, appointment.time, nowMs) > 0;
+  const allowed = getAllowedTransitions("receptionist", appointment.status, {
+    isExpired,
+  }).filter((nextStatus) => !(isExpired && nextStatus === "checked_in"));
   const [cancelOpen, setCancelOpen] = useState(false);
 
   if (allowed.length === 0) return null;
@@ -669,7 +696,7 @@ export function ReceptionistVisitActions({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        {appointment.status === "confirmed" && !appointment.attendanceConfirmed && onConfirmAttendance && (
+        {canConfirmPreVisit && onConfirmAttendance && (
           <Button
             type="button"
             variant="outline"
@@ -683,6 +710,22 @@ export function ReceptionistVisitActions({
           </Button>
         )}
         {allowed.map((nextStatus) => {
+          if (nextStatus === "completed") {
+            return (
+              <Button
+                key={nextStatus}
+                type="button"
+                variant="accent"
+                size="sm"
+                disabled={updating}
+                onClick={() => void onTransition("completed")}
+                className="min-h-11 rounded-xl px-3.5 text-xs font-semibold"
+              >
+                <CheckCircle2 aria-hidden="true" className="me-1.5 size-4" />
+                {updating ? copy.updatingStatus : copy.markAttended}
+              </Button>
+            );
+          }
           if (nextStatus === "checked_in") {
             return (
               <Button

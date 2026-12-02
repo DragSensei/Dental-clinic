@@ -1,12 +1,16 @@
 "use client";
 
 import { CheckCircle2, ExternalLink, RefreshCw, XCircle } from "lucide-react";
-import { getAppointmentStatusBadgeClass } from "@/components/shared/clinic-big-calendar";
+import {
+  getAppointmentStatusBadgeClass,
+  useHydrationSafeNow,
+} from "@/components/shared/clinic-big-calendar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { Appointment } from "@/data/clinic-contracts";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
+import { getEffectiveAppointmentStatus } from "@/lib/appointment-transitions";
 
 export function PatientVisitActionBar({
   appointment,
@@ -34,7 +38,12 @@ export function PatientVisitActionBar({
   className?: string;
 }) {
   const { t } = useI18n();
-  const isConfirmedStatus = appointment.status === "confirmed";
+  const { mounted, now } = useHydrationSafeNow();
+  const effectiveStatus = mounted
+    ? getEffectiveAppointmentStatus(appointment, now.getTime())
+    : appointment.status;
+  const isConfirmedStatus = effectiveStatus === "confirmed";
+  const isMissedOrExpired = effectiveStatus === "expired" || effectiveStatus === "no_show";
 
   return (
     <div className={className}>
@@ -60,19 +69,21 @@ export function PatientVisitActionBar({
         )
       )}
 
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={syncing}
-        onClick={onSyncCalendar}
-        className="min-h-11 rounded-xl text-xs font-medium"
-      >
-        <ExternalLink className="size-3.5 me-1 text-primary" />
-        {appointment.calendarSynced
-          ? t.patient.booking.resyncGoogle
-          : t.patient.booking.syncGoogle}
-      </Button>
+      {!isMissedOrExpired && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={syncing}
+          onClick={onSyncCalendar}
+          className="min-h-11 rounded-xl text-xs font-medium"
+        >
+          <ExternalLink className="size-3.5 me-1 text-primary" />
+          {appointment.calendarSynced
+            ? t.patient.booking.resyncGoogle
+            : t.patient.booking.syncGoogle}
+        </Button>
+      )}
 
       {isConfirmedStatus ? (
         <>
@@ -98,13 +109,34 @@ export function PatientVisitActionBar({
             {t.patient.booking.cancelBtn}
           </Button>
         </>
+      ) : isMissedOrExpired ? (
+        <>
+          {showNonConfirmedStatusBadge && (
+            <Badge
+              variant="outline"
+              className={getAppointmentStatusBadgeClass(effectiveStatus)}
+            >
+              {t.status[effectiveStatus] ?? effectiveStatus}
+            </Badge>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="accent"
+            onClick={onReschedule}
+            className="min-h-11 rounded-xl text-xs font-semibold shadow-xs"
+          >
+            <RefreshCw className="size-3.5 me-1" />
+            {t.patient.booking.requestRescheduleCta}
+          </Button>
+        </>
       ) : (
         showNonConfirmedStatusBadge && (
           <Badge
             variant="outline"
-            className={getAppointmentStatusBadgeClass(appointment.status)}
+            className={getAppointmentStatusBadgeClass(effectiveStatus)}
           >
-            {t.status[appointment.status] ?? appointment.status}
+            {t.status[effectiveStatus] ?? effectiveStatus}
           </Badge>
         )
       )}

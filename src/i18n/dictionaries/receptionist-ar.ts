@@ -18,6 +18,7 @@ export const receptionistAr: ReceptionistDict = {
   loading: "جارٍ تحميل مكتب الاستقبال…",
   checkIn: "تسجيل حضور",
   undoCheckIn: "تراجع عن تسجيل الحضور",
+  markAttended: "حضر المريض",
   markNoShow: "لم يحضر",
   cancelVisit: "إلغاء الموعد",
   bookForPatient: "حجز موعد لمريض",

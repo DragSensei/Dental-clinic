@@ -36,8 +36,8 @@ import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
 import { formatEgp, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
-import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
-import { getCairoTodayIso } from "@/lib/clinic-time";
+import { ACTIVE_APPOINTMENT_STATUSES, getEffectiveAppointmentStatus } from "@/lib/appointment-transitions";
+import { getCairoTodayIso, isAppointmentExpired } from "@/lib/clinic-time";
 import { cn } from "@/lib/utils";
 import {
   fetchReceptionistAppointments,
@@ -71,7 +71,8 @@ export function ReceptionistOverview() {
   const { locale, formatDate, formatTime, t } = useI18n();
   const copy = t.receptionist;
   const clinic = useClinic();
-  const { now } = useHydrationSafeNow();
+  const { mounted, now } = useHydrationSafeNow();
+  const nowMs = now.getTime();
   const todayIso = useMemo(() => getCairoTodayIso(now), [now]);
 
   const [appointments, setAppointments] = useState<Appointment[]>(
@@ -161,7 +162,7 @@ export function ReceptionistOverview() {
     const needsCheckIn = appointments.filter((a) => a.status === "confirmed").length;
     const checkedInWaiting = appointments.filter((a) => a.status === "checked_in").length;
     const needsCall = appointments.filter(
-      (a) => a.status === "confirmed" && !a.attendanceConfirmed
+      (a) => a.status === "confirmed" && !a.attendanceConfirmed && (!mounted || !isAppointmentExpired(a, nowMs))
     ).length;
     const unpaidInvoices = invoices.filter((inv) => inv.status === "balance_due");
     const unpaidBalance = unpaidInvoices.reduce((sum, inv) => sum + inv.balanceEgp, 0);
@@ -174,7 +175,7 @@ export function ReceptionistOverview() {
       unpaidBalance,
       unpaidCount: unpaidInvoices.length,
     };
-  }, [appointments, invoices]);
+  }, [appointments, invoices, mounted, nowMs]);
 
   const filteredAppointments = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -189,7 +190,7 @@ export function ReceptionistOverview() {
       } else if (filter === "today") {
         if (appt.date !== todayIso || appt.status === "cancelled") return false;
       } else if (filter === "needsCall") {
-        if (appt.status !== "confirmed" || appt.attendanceConfirmed) return false;
+        if (appt.status !== "confirmed" || appt.attendanceConfirmed || (mounted && isAppointmentExpired(appt, nowMs))) return false;
       } else if (filter === "checkedIn") {
         if (appt.status !== "checked_in") return false;
       } else if (filter === "all") {
@@ -204,11 +205,11 @@ export function ReceptionistOverview() {
       const haystack = `${appt.patientName} ${appt.email} ${appt.phone} ${srvTitle} ${docName}`.toLowerCase();
       return haystack.includes(q);
     });
-  }, [appointments, doctorFilter, filter, todayIso, searchQuery, serviceMap, doctorMap, locale]);
+  }, [appointments, doctorFilter, filter, todayIso, searchQuery, serviceMap, doctorMap, locale, mounted, nowMs]);
 
   const handleTransition = async (
     appointmentId: string,
-    nextStatus: "checked_in" | "confirmed" | "no_show" | "cancelled"
+    nextStatus: "checked_in" | "confirmed" | "completed" | "no_show" | "cancelled"
   ) => {
     setErrorMsg("");
     setUpdatingId(appointmentId);
@@ -521,7 +522,9 @@ export function ReceptionistOverview() {
                         <h2 className="text-base font-semibold text-foreground">
                           {appt.patientName}
                         </h2>
-                        <ReceptionistStatusBadge status={appt.status} />
+                        <ReceptionistStatusBadge
+                          status={mounted ? getEffectiveAppointmentStatus(appt, nowMs) : appt.status}
+                        />
                         <ReceptionistConfirmationBadge
                           attendanceConfirmed={appt.attendanceConfirmed}
                         />

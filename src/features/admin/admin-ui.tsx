@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { motion } from "motion/react";
 import { getAppointmentStatusBadgeClass } from "@/components/shared/clinic-big-calendar";
 import { Badge } from "@/components/ui/badge";
-import type { Appointment } from "@/data/clinic-contracts";
+import type { EffectiveAppointmentStatus } from "@/lib/appointment-transitions";
 import { formatShortDate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 
@@ -48,7 +48,7 @@ export function Panel({ children, className = "" }: { children: ReactNode; class
   );
 }
 export function Empty({ children }: { children: ReactNode }) { return <p className="py-8 text-center text-sm text-muted-foreground">{children}</p>; }
-export function Status({ status }: { status: Appointment["status"] }) {
+export function Status({ status }: { status: EffectiveAppointmentStatus }) {
   const { t } = useI18n();
   return (
     <Badge variant="outline" className={getAppointmentStatusBadgeClass(status)}>

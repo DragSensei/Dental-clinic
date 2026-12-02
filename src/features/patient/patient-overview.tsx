@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
+  AlertTriangle,
   CalendarCheck2,
   CalendarPlus,
   CheckCircle2,
@@ -14,6 +15,7 @@ import {
   CreditCard,
   FileCheck2,
   FileWarning,
+  RefreshCw,
   Sparkles,
   ShieldCheck,
   ChevronRight,
@@ -25,14 +27,19 @@ import { useClinic } from "@/data/use-clinic";
 import { formatEgp, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
-import { findNextActivePatientAppointment } from "@/lib/clinic-view-filters";
+import {
+  findLatestMissedPatientAppointment,
+  findNextActivePatientAppointment,
+} from "@/lib/clinic-view-filters";
 import { ClinicError } from "@/data/clinic-repository";
 import { apiJson } from "@/lib/client-api";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { CancelAppointmentDialog } from "@/components/shared/cancel-appointment-dialog";
+import { useHydrationSafeNow } from "@/components/shared/clinic-big-calendar";
 import { HistoryLink } from "@/components/shared/history-link";
 import { PatientGoogleCalendarBanner } from "./patient-google-banner";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -62,6 +69,8 @@ function PatientOverviewContent() {
   const { signedInEmail, name } = useSession();
   const clinic = useClinic();
   const { locale, formatDate, formatTime, t } = useI18n();
+  const { mounted, now } = useHydrationSafeNow();
+  const nowMs = now.getTime();
 
   const [bookingSuccess, setBookingSuccess] = useState<BookingSuccessToast | null>(null);
   const [syncingCalendar, setSyncingCalendar] = useState(false);
@@ -108,9 +117,23 @@ function PatientOverviewContent() {
 
   // Patient appointments
   const nextAppointment = useMemo(
-    () => findNextActivePatientAppointment(clinic.appointments, email),
-    [clinic.appointments, email]
+    () => findNextActivePatientAppointment(clinic.appointments, email, mounted ? nowMs : 0),
+    [clinic.appointments, email, mounted, nowMs]
   );
+
+  const missedAppointment = useMemo(
+    () => (mounted ? findLatestMissedPatientAppointment(clinic.appointments, email, nowMs) : null),
+    [clinic.appointments, email, mounted, nowMs]
+  );
+  const showMissedAlert =
+    Boolean(missedAppointment) &&
+    (missedAppointment?.status === "confirmed" || !nextAppointment);
+  const missedService = missedAppointment
+    ? clinic.services.find((s) => s.id === missedAppointment.serviceId)
+    : null;
+  const missedDoctor = missedAppointment
+    ? clinic.doctors.find((d) => d.id === missedAppointment.doctorId)
+    : null;
 
   // Only one solid (accent) button on the page: when attendance is pending, Confirm takes that role.
   const isNextConfirmedStatus = nextAppointment?.status === "confirmed";
@@ -255,7 +278,7 @@ function PatientOverviewContent() {
             <Link
               href="/patient/appointments?book=1"
               className={buttonVariants({
-                variant: nextAppointment ? "outline" : "accent",
+                variant: nextAppointment || showMissedAlert ? "outline" : "accent",
                 className: "min-h-11 shadow-sm rounded-xl px-4 font-semibold transition-transform active:scale-[0.98]",
               })}
             >
@@ -328,6 +351,46 @@ function PatientOverviewContent() {
             }}
             dismissLabel={t.patient.booking.dismiss}
           />
+        )}
+
+        {showMissedAlert && missedAppointment && (
+          <Alert className="rounded-2xl border-brand-border bg-accent/45 p-4 text-foreground">
+            <AlertTriangle className="size-5 shrink-0 text-foreground" />
+            <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <AlertTitle className="font-bold text-foreground">
+                  {t.patient.overview.missedVisitTitle}
+                </AlertTitle>
+                <AlertDescription className="text-xs leading-5 text-foreground/90 sm:text-sm">
+                  {interpolate(t.patient.overview.missedVisitDesc, {
+                    service: missedService
+                      ? localizedService(missedService, locale).title
+                      : t.patient.overview.careDefaultDone,
+                    doctor: missedDoctor
+                      ? localizedDoctor(missedDoctor, locale).name
+                      : "Dr. Clinician",
+                    date: formatDate(missedAppointment.date, dateOpts),
+                    time: formatTime(missedAppointment.time),
+                  })}
+                </AlertDescription>
+              </div>
+              <Link
+                href={
+                  missedAppointment.status === "confirmed"
+                    ? `/patient/appointments?reschedule=${encodeURIComponent(missedAppointment.id)}`
+                    : `/patient/appointments?book=1&serviceId=${encodeURIComponent(missedAppointment.serviceId)}`
+                }
+                className={buttonVariants({
+                  variant: "accent",
+                  size: "sm",
+                  className: "min-h-11 shrink-0 rounded-xl px-4 text-xs font-semibold",
+                })}
+              >
+                <RefreshCw className="size-3.5 me-1.5" />
+                {t.patient.overview.requestRescheduleCta}
+              </Link>
+            </div>
+          </Alert>
         )}
 
         {/* Quick Care Snapshot KPI Strip */}

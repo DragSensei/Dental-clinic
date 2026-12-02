@@ -50,6 +50,8 @@ export function useClinic() {
     getAvailableDatesForAnyDoctor: repository.getAvailableDatesForAnyDoctor,
     getAvailableSlotsForAnyDoctor: repository.getAvailableSlotsForAnyDoctor,
     confirmAppointmentAttendance: repository.confirmAppointmentAttendance,
+    recordExpiredAttendance: repository.recordExpiredAttendance,
+    markAppointmentNoShow: repository.markAppointmentNoShow,
     canConfirmAttendance: repository.canConfirmAttendance,
     updateClinicSettings: repository.updateClinicSettings,
     markAppointmentCalendarSynced: repository.markAppointmentCalendarSynced,

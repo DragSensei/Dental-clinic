@@ -16,6 +16,7 @@ export const receptionistEn = {
   loading: "Loading reception desk…",
   checkIn: "Check In",
   undoCheckIn: "Undo Check-In",
+  markAttended: "Patient Attended",
   markNoShow: "Mark No Show",
   cancelVisit: "Cancel Visit",
   bookForPatient: "Book Appointment",

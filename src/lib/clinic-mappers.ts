@@ -546,6 +546,7 @@ export function toAppointmentDTO(row: {
   doctorId: string;
   date: string;
   time: string;
+  durationMinutes?: number | null;
   patientName: string;
   email: string;
   phone: string;
@@ -565,6 +566,7 @@ export function toAppointmentDTO(row: {
     doctorId: row.doctorId,
     date: row.date,
     time: row.time,
+    ...(typeof row.durationMinutes === "number" ? { durationMinutes: row.durationMinutes } : {}),
     patientName: row.patientName,
     email: row.email,
     phone: row.phone,

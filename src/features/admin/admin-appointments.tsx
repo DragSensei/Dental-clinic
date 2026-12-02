@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CalendarCheck2, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, CalendarCheck2, CheckCircle2, Clock, UserX } from "lucide-react";
 import { getAvailableDates, getAvailableSlots, hydrateAppointments } from "@/data/clinic-repository";
 import type { Appointment } from "@/data/clinic-contracts";
 import { useClinic } from "@/data/use-clinic";
@@ -12,6 +12,7 @@ import { formatShortDate, interpolate } from "@/i18n/format";
 import type { ErrorKey } from "@/i18n/dictionaries";
 import { useI18n } from "@/i18n/locale-provider";
 import { DataTable, type DataTableColumn, type DataTableSort } from "@/components/shared/data-table";
+import { useHydrationSafeNow } from "@/components/shared/clinic-big-calendar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
@@ -23,6 +24,8 @@ import { HistoryLink } from "@/components/shared/history-link";
 import { ScheduleCheckupDialog } from "@/components/shared/schedule-checkup-dialog";
 import { SearchInput } from "@/components/shared/search-input";
 import { Empty, PageTitle, Panel, Status } from "@/features/admin/admin-ui";
+import { getEffectiveAppointmentStatus } from "@/lib/appointment-transitions";
+import { hoursUntil } from "@/lib/clinic-time";
 import { filterAndSortAppointments } from "@/lib/clinic-view-filters";
 import { filterClinicalAlertItems } from "@/lib/intake-constants";
 
@@ -40,6 +43,8 @@ export function AppointmentRows({
   onSortChange?: (next: DataTableSort) => void;
 }) {
   const { locale, t } = useI18n();
+  const { mounted, now } = useHydrationSafeNow();
+  const nowMs = now.getTime();
 
   const columns = useMemo<DataTableColumn<Appointment>[]>(() => [
     {
@@ -96,7 +101,11 @@ export function AppointmentRows({
     {
       id: "status",
       header: t.admin.appointments.columns[4],
-      cell: (item) => <Status status={item.status} />,
+      cell: (item) => (
+        <Status
+          status={mounted ? getEffectiveAppointmentStatus(item, nowMs) : item.status}
+        />
+      ),
     },
     {
       id: "actions",
@@ -111,7 +120,7 @@ export function AppointmentRows({
         </Link>
       ),
     },
-  ], [t.admin.appointments.columns, t.admin.appointments.view, t.checkups.badge, serviceFor, doctorFor, locale, onSortChange]);
+  ], [t.admin.appointments.columns, t.admin.appointments.view, t.checkups.badge, serviceFor, doctorFor, locale, onSortChange, mounted, nowMs]);
 
   return (
     <DataTable
@@ -155,7 +164,7 @@ export function AppointmentRows({
                 </Badge>
               )}
             </div>
-            <Status status={item.status} />
+            <Status status={mounted ? getEffectiveAppointmentStatus(item, nowMs) : item.status} />
           </div>
 
           <dl className="mt-3 grid min-w-0 gap-2 text-sm">
@@ -170,7 +179,7 @@ export function AppointmentRows({
             <div className="flex min-w-0 justify-between gap-3">
               <dt className="shrink-0 text-muted-foreground">{t.labels.dateTime}</dt>
               <dd className="min-w-0 text-end tabular-nums">
-                {formatShortDate(item.date, locale)} · {interpolate(t.labels.utc, { time: item.time })}
+                {formatShortDate(item.date, locale)} · {interpolate(t.labels.cairoTime, { time: item.time })}
               </dd>
             </div>
             {item.note && (
@@ -403,6 +412,8 @@ export function AppointmentDetail({
   doctorFor: (id: string) => string;
 }) {
   const { locale, t } = useI18n();
+  const { mounted, now } = useHydrationSafeNow();
+  const nowMs = now.getTime();
   const clinic = useClinic();
   const item = appointments.find((appointment) => appointment.id === id);
   const [date, setDate] = useState(item?.date ?? "");
@@ -411,7 +422,9 @@ export function AppointmentDetail({
   const dates = item ? getAvailableDates(item.serviceId, item.doctorId) : [];
   const slots = item && date ? getAvailableSlots(item.serviceId, item.doctorId, date) : [];
   const [error, setError] = useState<ErrorKey | "">("");
-  const [notice, setNotice] = useState<"cancelled" | "rescheduled" | "">("");
+  const [notice, setNotice] = useState<
+    "cancelled" | "rescheduled" | "attendedRecorded" | "markedNoShow" | ""
+  >("");
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
 
   if (!item) {
@@ -425,6 +438,17 @@ export function AppointmentDetail({
     );
   }
 
+  const serviceDuration = clinic.services.find((srv) => srv.id === item.serviceId)?.durationMinutes;
+  const effectiveStatus = mounted
+    ? getEffectiveAppointmentStatus(item, nowMs, serviceDuration)
+    : item.status;
+  const isExpired = effectiveStatus === "expired";
+  const canConfirmPreVisit =
+    mounted &&
+    item.status === "confirmed" &&
+    !item.attendanceConfirmed &&
+    hoursUntil(item.date, item.time, nowMs) > 0;
+
   const intake = clinic.getPatientIntakeForm(item.email);
   const clinicalAllergies = intake ? filterClinicalAlertItems(intake.allergies) : [];
   const clinicalConditions = intake ? filterClinicalAlertItems(intake.conditions) : [];
@@ -436,7 +460,7 @@ export function AppointmentDetail({
     [t.labels.phone, item.phone],
     [t.labels.service, serviceFor(item.serviceId)],
     [t.labels.doctor, doctorFor(item.doctorId)],
-    [t.labels.dateTime, `${formatShortDate(item.date, locale)} · ${interpolate(t.labels.utc, { time: item.time })}`],
+    [t.labels.dateTime, `${formatShortDate(item.date, locale)} · ${interpolate(t.labels.cairoTime, { time: item.time })}`],
     ...(item.note ? [[locale === "ar" ? "ملاحظة المريض" : "Patient Note", item.note] as [string, string]] : []),
   ];
 
@@ -552,14 +576,28 @@ export function AppointmentDetail({
             <div className="min-w-0">
               <dt className="text-xs uppercase tracking-wide text-muted-foreground">{t.labels.status}</dt>
               <dd className="mt-1">
-                <Status status={item.status} />
+                <Status status={effectiveStatus} />
               </dd>
             </div>
           </dl>
 
+          {isExpired && (
+            <Alert className="mt-5 border-brand-border bg-accent/45 text-foreground">
+              <Clock className="size-4 shrink-0 text-foreground" />
+              <div>
+                <AlertTitle className="font-semibold text-foreground">
+                  {t.admin.detail.expiredNoticeTitle}
+                </AlertTitle>
+                <AlertDescription className="mt-1 text-xs leading-5 text-muted-foreground">
+                  {t.admin.detail.expiredNoticeBody}
+                </AlertDescription>
+              </div>
+            </Alert>
+          )}
+
           {item.status === "confirmed" && (
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              {!item.attendanceConfirmed && (
+              {canConfirmPreVisit && (
                 <Button
                   type="button"
                   variant="accent"
@@ -581,6 +619,54 @@ export function AppointmentDetail({
                   <CheckCircle2 className="size-4 me-1.5" />
                   {t.patient.banners.confirmAttendance}
                 </Button>
+              )}
+              {isExpired && (
+                <>
+                  <Button
+                    type="button"
+                    variant="accent"
+                    className="min-h-11 transition-transform active:scale-[0.98]"
+                    disabled={pending}
+                    onClick={async () => {
+                      setError("");
+                      setNotice("");
+                      setPending(true);
+                      try {
+                        await clinic.recordExpiredAttendance(item.id);
+                        setNotice("attendedRecorded");
+                      } catch (cause) {
+                        setError(errorKeyFrom(cause, "invalid_transition"));
+                      } finally {
+                        setPending(false);
+                      }
+                    }}
+                  >
+                    <CheckCircle2 className="size-4 me-1.5" />
+                    {t.admin.detail.markAttended}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11 transition-transform active:scale-[0.98]"
+                    disabled={pending}
+                    onClick={async () => {
+                      setError("");
+                      setNotice("");
+                      setPending(true);
+                      try {
+                        await clinic.markAppointmentNoShow(item.id);
+                        setNotice("markedNoShow");
+                      } catch (cause) {
+                        setError(errorKeyFrom(cause, "invalid_transition"));
+                      } finally {
+                        setPending(false);
+                      }
+                    }}
+                  >
+                    <UserX className="size-4 me-1.5" />
+                    {t.admin.detail.markNoShow}
+                  </Button>
+                </>
               )}
               <Button
                 type="button"

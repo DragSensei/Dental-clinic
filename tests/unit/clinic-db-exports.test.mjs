@@ -25,6 +25,7 @@ const EXPECTED_RUNTIME_EXPORTS = [
   "cancelAppointment",
   "rescheduleAppointment",
   "confirmAppointmentAttendance",
+  "recordExpiredAttendance",
   "getAppointments",
   "transitionAppointmentStatus",
   "getPatientIntakeForm",

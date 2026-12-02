@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ClinicError } from "@/data/clinic-repository";
+import { useHydrationSafeNow } from "@/components/shared/clinic-big-calendar/calendar-hooks";
 import { apiJson } from "@/lib/client-api";
 import { useClinic } from "@/data/use-clinic";
 import { useSession } from "@/data/use-session";
@@ -11,10 +12,12 @@ import {
   type Appointment,
   type VisitReasonCategory,
 } from "@/data/clinic-contracts";
+import { errorKeyFrom } from "@/i18n/errors";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import {
   evaluateCancellationPolicy,
+  getMissedPatientAppointments,
   getPatientUserAppointments,
   getUpcomingPatientAppointments,
   resolvePatientBookingDoctorId,
@@ -26,6 +29,8 @@ export function usePatientAppointmentsState() {
   const { signedInEmail, name } = useSession();
   const clinic = useClinic();
   const { locale, formatDate, formatTime, t } = useI18n();
+  const { mounted, now } = useHydrationSafeNow();
+  const nowMs = now.getTime();
 
   const { email } = resolvePatientEmail(signedInEmail);
   const userAccount = clinic.accounts.find((a) => a.email.toLowerCase() === email.toLowerCase());
@@ -110,14 +115,15 @@ export function usePatientAppointmentsState() {
       if (rescheduleId) {
         const found = clinic.appointments.find((a) => a.id === rescheduleId);
         if (found) {
+          const openDates = clinic.getAvailableDates(found.serviceId, found.doctorId);
           setRescheduleTarget(found);
-          setRescheduleDate(found.date);
-          setRescheduleTime(found.time);
+          setRescheduleDate(openDates.includes(found.date) ? found.date : "");
+          setRescheduleTime(openDates.includes(found.date) ? found.time : "");
         }
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [searchParams, clinic.appointments]);
+  }, [searchParams, clinic]);
 
   const handleCategoryChange = (val: VisitReasonCategory) => {
     setSelectedReasonCategory(val);
@@ -170,8 +176,13 @@ export function usePatientAppointmentsState() {
   );
 
   const upcomingAppointments = useMemo(
-    () => getUpcomingPatientAppointments(userAppointments),
-    [userAppointments]
+    () => (mounted ? getUpcomingPatientAppointments(userAppointments, nowMs) : getUpcomingPatientAppointments(userAppointments, 0)),
+    [userAppointments, mounted, nowMs]
+  );
+
+  const missedAppointments = useMemo(
+    () => (mounted ? getMissedPatientAppointments(userAppointments, nowMs) : []),
+    [userAppointments, mounted, nowMs]
   );
 
   const selectedCalendarApt = useMemo(
@@ -242,11 +253,13 @@ export function usePatientAppointmentsState() {
   const handleRescheduleSubmit = async () => {
     if (!rescheduleTarget || !rescheduleDate || !rescheduleTime) return;
     setReschedulePending(true);
+    setCalendarSyncError("");
     try {
       await clinic.rescheduleAppointment(rescheduleTarget.id, rescheduleDate, rescheduleTime);
       setRescheduleTarget(null);
     } catch (err) {
-      console.error("Reschedule error:", err);
+      const key = errorKeyFrom(err, "reschedule_failed");
+      setCalendarSyncError(t.errors[key] || t.errors.reschedule_failed);
     } finally {
       setReschedulePending(false);
     }
@@ -276,9 +289,14 @@ export function usePatientAppointmentsState() {
   );
 
   const openRescheduleDialog = (apt: Appointment) => {
+    if (apt.status === "no_show") {
+      setActiveTab("book");
+      return;
+    }
+    const openDates = clinic.getAvailableDates(apt.serviceId, apt.doctorId);
     setRescheduleTarget(apt);
-    setRescheduleDate(apt.date);
-    setRescheduleTime(apt.time);
+    setRescheduleDate(openDates.includes(apt.date) ? apt.date : "");
+    setRescheduleTime(openDates.includes(apt.date) ? apt.time : "");
   };
 
   const openCancelDialog = (apt: Appointment) => {
@@ -317,6 +335,7 @@ export function usePatientAppointmentsState() {
     submitQuickBooking,
     userAppointments,
     upcomingAppointments,
+    missedAppointments,
     selectedCalendarApt,
     setSelectedCalendarId,
     syncingId,

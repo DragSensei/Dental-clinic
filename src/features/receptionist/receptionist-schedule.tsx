@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import {
   syncAppointmentToGoogle,
+  useHydrationSafeNow,
   type ClinicAlertSummary,
 } from "@/components/shared/clinic-big-calendar";
 import { DashboardCalendarSection } from "@/components/shared/dashboard-calendar-section";
@@ -34,6 +35,8 @@ import { useClinic } from "@/data/use-clinic";
 import { errorKeyFrom } from "@/i18n/errors";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
+import { getEffectiveAppointmentStatus } from "@/lib/appointment-transitions";
+import { isAppointmentExpired } from "@/lib/clinic-time";
 import {
   DeskBookAppointmentDialog,
   DeskRescheduleDialog,
@@ -53,6 +56,8 @@ import {
 
 export function ReceptionistSchedule() {
   const { locale, formatDate, formatTime, t } = useI18n();
+  const { mounted, now } = useHydrationSafeNow();
+  const nowMs = now.getTime();
   const copy = t.receptionist;
   const clinic = useClinic();
 
@@ -138,7 +143,7 @@ export function ReceptionistSchedule() {
 
   const handleTransition = async (
     appointmentId: string,
-    nextStatus: "checked_in" | "confirmed" | "no_show" | "cancelled"
+    nextStatus: "checked_in" | "confirmed" | "completed" | "no_show" | "cancelled"
   ) => {
     setErrorMsg("");
     setSuccessMsg("");
@@ -333,7 +338,9 @@ export function ReceptionistSchedule() {
                       {t.checkups.badge}
                     </Badge>
                   )}
-                  <ReceptionistStatusBadge status={appt.status} />
+                  <ReceptionistStatusBadge
+                    status={mounted ? getEffectiveAppointmentStatus(appt, nowMs) : appt.status}
+                  />
                   <ReceptionistConfirmationBadge
                     attendanceConfirmed={appt.attendanceConfirmed}
                   />
@@ -348,11 +355,13 @@ export function ReceptionistSchedule() {
 
                 <p className="text-sm font-medium text-brand-link">{selectedServiceTitle}</p>
 
-                {!appt.attendanceConfirmed && appt.status === "confirmed" && (
-                  <p className="text-xs text-muted-foreground">
-                    {copy.callToConfirmHint}
-                  </p>
-                )}
+                {!appt.attendanceConfirmed &&
+                  appt.status === "confirmed" &&
+                  (!mounted || !isAppointmentExpired(appt, nowMs)) && (
+                    <p className="text-xs text-muted-foreground">
+                      {copy.callToConfirmHint}
+                    </p>
+                  )}
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1">

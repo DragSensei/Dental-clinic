@@ -285,6 +285,9 @@ export const patchAppointmentSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("confirm_attendance"),
   }),
+  z.object({
+    action: z.literal("record_attended"),
+  }),
 ]);
 
 export const doctorStatusTransitionSchema = z.object({

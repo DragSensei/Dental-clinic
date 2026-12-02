@@ -1,5 +1,5 @@
 import prisma from "@/lib/prisma";
-import { hoursUntil, CANCEL_WINDOW_HOURS } from "@/lib/clinic-time";
+import { hoursUntil, isAppointmentExpired, CANCEL_WINDOW_HOURS } from "@/lib/clinic-time";
 import { type Role } from "@/lib/authz";
 import {
   resolveAppointmentTransition,
@@ -195,14 +195,9 @@ export async function rescheduleAppointment(
       throw new ClinicError("invalid_transition");
     }
 
-    if (!staff) {
-      const remainingOld = hoursUntil(initial.date, initial.time);
-      if (remainingOld <= 0) {
-        throw new ClinicError("invalid_transition");
-      }
-      if (remainingOld < CANCEL_WINDOW_HOURS) {
-        throw new ClinicError("cancellation_window");
-      }
+    const remainingOld = hoursUntil(initial.date, initial.time);
+    if (!staff && remainingOld > 0 && remainingOld < CANCEL_WINDOW_HOURS) {
+      throw new ClinicError("cancellation_window");
     }
 
     await lockServiceSchedule(tx, initial.serviceId, "shared");
@@ -230,9 +225,14 @@ export async function rescheduleAppointment(
       throw new ClinicError("slot_unavailable");
     }
 
+    const wasExpired = remainingOld <= 0;
     const updated = await tx.appointment.updateMany({
       where: { id, status: "confirmed", date: initial.date },
-      data: { date, time },
+      data: {
+        date,
+        time,
+        ...(wasExpired ? { attendanceConfirmed: false, confirmedAt: null } : {}),
+      },
     });
     if (updated.count === 0) {
       throw new ClinicError("invalid_transition");
@@ -279,6 +279,56 @@ export async function confirmAppointmentAttendance(
     const updated = await tx.appointment.updateMany({
       where: { id, status: "confirmed", attendanceConfirmed: false },
       data: { attendanceConfirmed: true, confirmedAt: new Date() },
+    });
+    if (updated.count === 0) {
+      throw new ClinicError("invalid_transition");
+    }
+
+    return (await tx.appointment.findUnique({
+      where: { id },
+      include: APPOINTMENT_WITH_RELATIONS_INCLUDE,
+    }))!;
+  });
+}
+
+/**
+ * Retroactively records a past-due ("expired") confirmed visit as completed/attended
+ * when front-desk staff verify the patient attended despite missed logging or downtime.
+ */
+export async function recordExpiredAttendance(
+  id: string,
+  caller?: { email: string; isStaff: boolean; role?: Role },
+  now = new Date()
+) {
+  if (!caller?.isStaff || caller.role === "doctor") {
+    throw new ClinicForbiddenError("forbidden");
+  }
+
+  return await prisma.$transaction(async (tx) => {
+    const appointment = await tx.appointment.findUnique({ where: { id } });
+    if (!appointment) throw new ClinicError("appointment_not_found");
+
+    const isExpired = isAppointmentExpired(
+      appointment,
+      now.getTime(),
+      appointment.durationMinutes
+    );
+    const transition = resolveAppointmentTransition({
+      role: caller.role ?? "admin",
+      currentStatus: appointment.status,
+      nextStatus: "completed",
+      now,
+      isExpired,
+    });
+
+    const updated = await tx.appointment.updateMany({
+      where: { id, status: "confirmed" },
+      data: {
+        status: transition.status,
+        completedAt: transition.completedAt ?? now,
+        attendanceConfirmed: true,
+        confirmedAt: appointment.confirmedAt ?? now,
+      },
     });
     if (updated.count === 0) {
       throw new ClinicError("invalid_transition");
@@ -347,11 +397,17 @@ export async function transitionAppointmentStatus({
       throw new ClinicForbiddenError();
     }
 
+    const isExpired = isAppointmentExpired(
+      existing,
+      now.getTime(),
+      existing.durationMinutes
+    );
     const transition = resolveAppointmentTransition({
       role,
       currentStatus: existing.status,
       nextStatus,
       now,
+      isExpired,
     });
 
     const data: {
@@ -359,12 +415,18 @@ export async function transitionAppointmentStatus({
       checkedInAt?: Date | null;
       startedAt?: Date | null;
       completedAt?: Date | null;
+      attendanceConfirmed?: boolean;
+      confirmedAt?: Date | null;
     } = {
       status: transition.status,
     };
     if ("checkedInAt" in transition) data.checkedInAt = transition.checkedInAt;
     if ("startedAt" in transition) data.startedAt = transition.startedAt;
     if ("completedAt" in transition) data.completedAt = transition.completedAt;
+    if (existing.status === "confirmed" && transition.status === "completed") {
+      data.attendanceConfirmed = true;
+      data.confirmedAt = existing.confirmedAt ?? now;
+    }
 
     const updated = await tx.appointment.updateMany({
       where: {

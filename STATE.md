@@ -36,6 +36,14 @@
 
 > Archived October/November 2026 resolved triage entries (`BUG-2026-ADMIN-LOGIN-REDIRECT`, `BUG-2026-CTA-NAV`, `BUG-2026-001`, `BUG-2026-002`) live in [docs/state-archive/2026-10.md](docs/state-archive/2026-10.md) and [docs/state-archive/2026-11.md](docs/state-archive/2026-11.md).
 
+### BUG-2026-012 — Past-Due Confirmed Appointments Shown as Active & Allowed Pre-Visit Confirm Attendance
+- STATUS: GUARDED
+- ROOT CAUSE: Unresolved `"confirmed"` appointments whose scheduled `Africa/Cairo` slot had passed remained active in UI views (`admin-appointments.tsx`, `receptionist-shared.tsx`, `admin-overview.tsx`, `clinic-view-filters.ts`, `patient-helpers.ts`, `patient-overview.tsx`, `patient-appointments.tsx`) without temporal expiry checks, keeping `"Confirm Attendance"` visible even though `confirmAppointmentAttendance` rejects `hoursUntil <= 0`, offering no retroactive attended/no-show recovery for missed logging/downtime, and surfacing past visits as upcoming on the patient dashboard instead of missed + reschedulable.
+- CANONICAL OWNER: src/lib/clinic-time.ts, src/lib/appointment-transitions.ts, src/server/clinic-db/appointments.ts, src/lib/clinic-view-filters.ts, src/features/admin/admin-appointments.tsx, src/features/receptionist/receptionist-shared.tsx, src/features/patient/{patient-overview,patient-appointments,patient-visit-action-bar,patient-helpers}.ts
+- PREVENTION CLASS: LINT + TEST
+- GUARD / TEST PATH: `tests/unit/expired-appointment-lifecycle.test.mjs`, `agent-workflows/_shared-skills/ast-rules/25-upcoming-selector-requires-temporal-check.yml`
+- VERIFICATION OWNER: `npm run test:unit`, `npx tsc --noEmit`, `npm run lint`, `npx ast-grep test`
+
 ### BUG-2026-011 — Service Duration Edits Missed Later Appointment Overlaps
 - STATUS: GUARDED
 - ROOT CAUSE: Duration edits used 100/100/500-row appointment scans, while booking and rescheduling used only doctor/day locks; later appointments could be missed or race the edit.

@@ -18,3 +18,4 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Keep all dashboards smoothly animated (`MotionConfig reducedMotion="user"`, smooth accordion/tab/card/list transitions) while respecting `prefers-reduced-motion`.
 - Paginate tables, patient queues, and directories where applicable (auto-reset on filter/sort changes; hide pagination controls when `<= 1` page).
 - Never expose patient email or domain in URLs; select patients via opaque `?patientId=` query parameters resolved and authorized server-side.
+- Apply Ponytail pragmatism (YAGNI, codebase reuse, minimum working code, no unrequested abstractions) on all code changes.

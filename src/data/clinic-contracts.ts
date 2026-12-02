@@ -226,6 +226,7 @@ export type Appointment = {
   doctorId: string;
   date: string;
   time: string;
+  durationMinutes?: number;
   patientName: string;
   email: string;
   phone: string;

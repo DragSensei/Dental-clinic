@@ -3,8 +3,11 @@
 import { Suspense, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { MotionConfig, motion } from "motion/react";
-import { CalendarCheck2, CalendarPlus, Check } from "lucide-react";
-import { getAppointmentStatusBadgeClass } from "@/components/shared/clinic-big-calendar";
+import { AlertTriangle, CalendarCheck2, CalendarPlus, Check, RefreshCw } from "lucide-react";
+import {
+  getAppointmentStatusBadgeClass,
+  useHydrationSafeNow,
+} from "@/components/shared/clinic-big-calendar";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { DashboardCalendarSection } from "@/components/shared/dashboard-calendar-section";
 import { HistoryLink } from "@/components/shared/history-link";
@@ -16,7 +19,10 @@ import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { interpolate } from "@/i18n/format";
-import { ACTIVE_APPOINTMENT_STATUSES } from "@/lib/appointment-transitions";
+import {
+  ACTIVE_APPOINTMENT_STATUSES,
+  getEffectiveAppointmentStatus,
+} from "@/lib/appointment-transitions";
 import { findNextActivePatientAppointment } from "@/lib/clinic-view-filters";
 import { PatientCancelDialog, PatientRescheduleDialog } from "./patient-appointment-dialogs";
 import { PatientBookingWizard } from "./patient-booking-wizard";
@@ -30,10 +36,12 @@ function PatientAppointmentsContent() {
   const { beginNavigation } = usePortalNavigation();
   const state = usePatientAppointmentsState();
   const { clinic, locale, formatDate, formatTime, t, email, name, patientPhone } = state;
+  const { mounted, now } = useHydrationSafeNow();
+  const nowMs = now.getTime();
 
   const nextBookedApt = useMemo(
-    () => findNextActivePatientAppointment(clinic.appointments, email),
-    [clinic.appointments, email]
+    () => findNextActivePatientAppointment(clinic.appointments, email, mounted ? nowMs : 0),
+    [clinic.appointments, email, mounted, nowMs]
   );
   const { doctorName: nextBookedDoctorName, serviceTitle: nextBookedServiceTitle } =
     useResolvedConsultationDetails(nextBookedApt);
@@ -142,7 +150,10 @@ function PatientAppointmentsContent() {
                   ? localizedService(selService, locale).title
                   : t.patient.overview.careDefaultDone;
                 const selDoctorName = selDoctor ? localizedDoctor(selDoctor, locale).name : "Dr. Clinician";
-                const isConfirmedStatus = apt.status === "confirmed";
+                const effectiveStatus = mounted
+                  ? getEffectiveAppointmentStatus(apt, nowMs, selService?.durationMinutes)
+                  : apt.status;
+                const isConfirmedStatus = effectiveStatus === "confirmed";
                 return (
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div className="min-w-0 space-y-1.5">
@@ -158,9 +169,9 @@ function PatientAppointmentsContent() {
                         )}
                         <Badge
                           variant="outline"
-                          className={getAppointmentStatusBadgeClass(apt.status)}
+                          className={getAppointmentStatusBadgeClass(effectiveStatus)}
                         >
-                          {t.status[apt.status] ?? apt.status}
+                          {t.status[effectiveStatus] ?? effectiveStatus}
                         </Badge>
                         {apt.attendanceConfirmed && (
                           <Badge variant="success" className="gap-1 text-xs">
@@ -182,12 +193,13 @@ function PatientAppointmentsContent() {
                         </span>
                       </p>
                       {!isConfirmedStatus &&
+                        effectiveStatus !== "expired" &&
                         (ACTIVE_APPOINTMENT_STATUSES as readonly string[]).includes(
                           apt.status
                         ) && (
                           <p className="text-xs text-muted-foreground">
                             {interpolate(t.patient.booking.visitLockedInClinic, {
-                              status: t.status[apt.status] ?? apt.status,
+                              status: t.status[effectiveStatus] ?? effectiveStatus,
                             })}
                           </p>
                         )}
@@ -345,6 +357,75 @@ function PatientAppointmentsContent() {
                 </div>
               )}
             </div>
+
+            {state.missedAppointments.length > 0 && (
+              <div>
+                <h2 className="mb-4 flex items-center gap-2 text-lg font-bold text-foreground">
+                  <AlertTriangle className="size-5 text-destructive" />
+                  <span>{t.patient.booking.missedSectionTitle}</span>
+                </h2>
+                <div className="grid gap-4">
+                  {state.missedAppointments.map((apt) => {
+                    const s = clinic.services.find((it) => it.id === apt.serviceId);
+                    const d = clinic.doctors.find((it) => it.id === apt.doctorId);
+                    const sTitle = s
+                      ? localizedService(s, locale).title
+                      : t.patient.overview.careDefaultDone;
+                    const dName = d ? localizedDoctor(d, locale).name : "Dr. Clinician";
+                    const effectiveStatus = getEffectiveAppointmentStatus(
+                      apt,
+                      nowMs,
+                      s?.durationMinutes
+                    );
+                    return (
+                      <Card
+                        key={apt.id}
+                        className="rounded-3xl border border-brand-border bg-accent/30 p-5 sm:p-6 shadow-xs"
+                      >
+                        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="font-bold text-base text-foreground">{sTitle}</h3>
+                              <Badge
+                                variant="outline"
+                                className={getAppointmentStatusBadgeClass(effectiveStatus)}
+                              >
+                                {t.status[effectiveStatus] ?? effectiveStatus}
+                              </Badge>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                              {dName} ·{" "}
+                              <span className="tabular-nums font-medium text-foreground">
+                                {formatDate(apt.date, {
+                                  weekday: "short",
+                                  month: "short",
+                                  day: "numeric",
+                                  year: "numeric",
+                                })}{" "}
+                                · {formatTime(apt.time)}
+                              </span>
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {t.patient.booking.missedVisitHint}
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="accent"
+                            onClick={() => state.openRescheduleDialog(apt)}
+                            className="min-h-11 shrink-0 rounded-xl px-4 text-xs font-semibold"
+                          >
+                            <RefreshCw className="size-3.5 me-1.5" />
+                            {t.patient.booking.requestRescheduleCta}
+                          </Button>
+                        </div>
+                      </Card>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </motion.div>
         </TabsContent>
 

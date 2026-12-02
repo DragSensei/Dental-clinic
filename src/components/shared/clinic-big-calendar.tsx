@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useI18n } from "@/i18n/locale-provider";
+import { getEffectiveAppointmentStatus } from "@/lib/appointment-transitions";
 import { cn } from "@/lib/utils";
 import { MiniCalendarContext, TransposedConfigContext } from "./clinic-big-calendar/calendar-contexts";
 import {
@@ -406,7 +407,10 @@ export function ClinicBigCalendar({
       const durationMinutes = srv?.durationMinutes ?? 45;
       const { start, end } = buildWallClockInterval(appt.date, appt.time, durationMinutes);
       const alert = alertsByEmail?.[appt.email.toLowerCase()];
-      const statusLabel = t.status[appt.status] ?? appt.status;
+      const effectiveStatus = mounted
+        ? getEffectiveAppointmentStatus(appt, now.getTime(), durationMinutes)
+        : appt.status;
+      const statusLabel = t.status[effectiveStatus] ?? effectiveStatus;
       const formattedTime = formatTime(appt.time);
       const isCheckup = appt.reasonCategory === "checkup";
 
@@ -449,6 +453,8 @@ export function ClinicBigCalendar({
     alertsByEmail,
     t.status,
     t.checkups.badge,
+    mounted,
+    now,
     formatTime,
     primaryLabel,
     showDoctor,

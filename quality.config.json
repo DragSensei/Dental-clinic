@@ -72,14 +72,16 @@
     {
       "source": "src/lib/appointment-transitions.ts",
       "tests": [
-        "tests/unit/appointment-transitions.test.mjs"
+        "tests/unit/appointment-transitions.test.mjs",
+        "tests/unit/expired-appointment-lifecycle.test.mjs"
       ]
     },
     {
       "source": "src/lib/clinic-time.ts",
       "tests": [
         "tests/unit/attendance-window.test.mjs",
-        "tests/unit/booking-integrity.test.mjs"
+        "tests/unit/booking-integrity.test.mjs",
+        "tests/unit/expired-appointment-lifecycle.test.mjs"
       ]
     },
     {

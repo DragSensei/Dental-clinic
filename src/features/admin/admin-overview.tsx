@@ -10,8 +10,10 @@ import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import type { Appointment, Doctor, Service } from "@/data/clinic-contracts";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
+import { useHydrationSafeNow } from "@/components/shared/clinic-big-calendar";
 import { AppointmentRows } from "@/features/admin/admin-appointments";
 import { PageTitle, Panel, useDateLabel } from "@/features/admin/admin-ui";
+import { isAppointmentExpired } from "@/lib/clinic-time";
 
 type OverviewProps = { appointments: readonly Appointment[]; services: readonly Service[]; doctors: readonly Doctor[] };
 
@@ -52,6 +54,8 @@ function ActivityChart({ appointments, dates }: { appointments: readonly Appoint
 
 export function AdminOverview({ appointments, services, doctors }: OverviewProps) {
   const { locale, t } = useI18n();
+  const { mounted, now } = useHydrationSafeNow();
+  const nowMs = now.getTime();
   const dateLabel = useDateLabel();
   const confirmed = appointments.filter((item) => item.status === "confirmed");
   const cancelled = appointments.filter((item) => item.status === "cancelled").length;
@@ -69,7 +73,11 @@ export function AdminOverview({ appointments, services, doctors }: OverviewProps
     { label: t.admin.overview.doctors, value: doctors.length, Icon: Stethoscope },
     { label: t.admin.overview.services, value: services.length, Icon: ClipboardList },
   ];
-  const upcoming = confirmed.slice().sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)).slice(0, 6);
+  const upcoming = confirmed
+    .filter((item) => !mounted || !isAppointmentExpired(item, nowMs))
+    .slice()
+    .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`))
+    .slice(0, 6);
   const serviceTitle = (id: string) => services.find((item) => item.id === id);
   const doctorName = (id: string) => doctors.find((item) => item.id === id);
 

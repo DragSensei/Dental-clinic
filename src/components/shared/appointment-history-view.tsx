@@ -16,7 +16,10 @@ import {
   Stethoscope,
   X,
 } from "lucide-react";
-import { getAppointmentStatusBadgeClass } from "@/components/shared/clinic-big-calendar";
+import {
+  getAppointmentStatusBadgeClass,
+  useHydrationSafeNow,
+} from "@/components/shared/clinic-big-calendar";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { HistoryLink } from "@/components/shared/history-link";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
@@ -29,6 +32,7 @@ import { Label } from "@/components/ui/label";
 import type { Appointment, Doctor, Service } from "@/data/clinic-contracts";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useI18n } from "@/i18n/locale-provider";
+import { getEffectiveAppointmentStatus } from "@/lib/appointment-transitions";
 import { cn } from "@/lib/utils";
 
 type HistoryPortalRole = "admin" | "receptionist" | "doctor" | "patient";
@@ -65,6 +69,8 @@ export function AppointmentHistoryView({
   compactTable?: boolean;
 }) {
   const { locale, formatDate, formatTime, t } = useI18n();
+  const { mounted, now } = useHydrationSafeNow();
+  const nowMs = now.getTime();
   const copy = t.history;
   const isStaff = role !== "patient";
 
@@ -313,11 +319,16 @@ export function AppointmentHistoryView({
     cols.push({
       id: "status",
       header: copy.colStatus,
-      cell: (appt) => (
-        <Badge variant="outline" className={getAppointmentStatusBadgeClass(appt.status)}>
-          {t.status[appt.status] ?? appt.status}
-        </Badge>
-      ),
+      cell: (appt) => {
+        const effectiveStatus = mounted
+          ? getEffectiveAppointmentStatus(appt, nowMs)
+          : appt.status;
+        return (
+          <Badge variant="outline" className={getAppointmentStatusBadgeClass(effectiveStatus)}>
+            {t.status[effectiveStatus] ?? effectiveStatus}
+          </Badge>
+        );
+      },
     });
     if (detailHrefFor) {
       cols.push({
@@ -358,6 +369,8 @@ export function AppointmentHistoryView({
     formatTime,
     t.checkups.badge,
     t.status,
+    mounted,
+    nowMs,
     detailHrefFor,
     detailLabel,
   ]);
@@ -649,12 +662,19 @@ export function AppointmentHistoryView({
                             {t.checkups.badge}
                           </Badge>
                         )}
-                        <Badge
-                          variant="outline"
-                          className={getAppointmentStatusBadgeClass(appt.status)}
-                        >
-                          {t.status[appt.status] ?? appt.status}
-                        </Badge>
+                        {(() => {
+                          const effectiveStatus = mounted
+                            ? getEffectiveAppointmentStatus(appt, nowMs)
+                            : appt.status;
+                          return (
+                            <Badge
+                              variant="outline"
+                              className={getAppointmentStatusBadgeClass(effectiveStatus)}
+                            >
+                              {t.status[effectiveStatus] ?? effectiveStatus}
+                            </Badge>
+                          );
+                        })()}
                       </div>
                     </div>
 

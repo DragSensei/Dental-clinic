@@ -1,6 +1,7 @@
 import type { Account, Appointment, PatientInvoice } from "@/data/clinic-contracts";
 import type { DataTableSort } from "@/components/shared/data-table";
 import { ACTIVE_APPOINTMENT_STATUSES } from "./appointment-transitions";
+import { isAppointmentExpired } from "./clinic-time";
 
 export function filterActiveBillingInvoices(
   invoices: readonly PatientInvoice[],
@@ -97,7 +98,8 @@ export function filterAndSortAppointments(
 
 export function findNextActivePatientAppointment(
   appointments: readonly Appointment[],
-  email: string
+  email: string,
+  nowMs = Date.now()
 ): Appointment | null {
   const normalizedEmail = email.trim().toLowerCase();
   if (!normalizedEmail) return null;
@@ -107,8 +109,27 @@ export function findNextActivePatientAppointment(
       .filter(
         (a) =>
           a.email.trim().toLowerCase() === normalizedEmail &&
-          activeStatuses.includes(a.status)
+          activeStatuses.includes(a.status) &&
+          !isAppointmentExpired(a, nowMs)
       )
       .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`))[0] ?? null
+  );
+}
+
+export function findLatestMissedPatientAppointment(
+  appointments: readonly Appointment[],
+  email: string,
+  nowMs = Date.now()
+): Appointment | null {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail) return null;
+  return (
+    appointments
+      .filter(
+        (a) =>
+          a.email.trim().toLowerCase() === normalizedEmail &&
+          (a.status === "no_show" || isAppointmentExpired(a, nowMs))
+      )
+      .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`))[0] ?? null
   );
 }

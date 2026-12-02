@@ -12,7 +12,11 @@ import {
   Phone,
   Stethoscope,
 } from "lucide-react";
-import { getAppointmentStatusBadgeClass } from "@/components/shared/clinic-big-calendar";
+import {
+  getAppointmentStatusBadgeClass,
+  useHydrationSafeNow,
+} from "@/components/shared/clinic-big-calendar";
+import { getEffectiveAppointmentStatus } from "@/lib/appointment-transitions";
 import { DashboardCalendarSection } from "@/components/shared/dashboard-calendar-section";
 import { HistoryLink } from "@/components/shared/history-link";
 import { ScheduleCheckupDialog } from "@/components/shared/schedule-checkup-dialog";
@@ -37,6 +41,8 @@ export function Calendar({
 }) {
   const { services, doctors } = useClinic();
   const { formatTime, t } = useI18n();
+  const { mounted, now } = useHydrationSafeNow();
+  const nowMs = now.getTime();
   const dateLabel = useDateLabel();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [syncedOverrides, setSyncedOverrides] = useState<Record<string, string | null>>({});
@@ -142,12 +148,19 @@ export function Calendar({
                     {t.checkups.badge}
                   </Badge>
                 )}
-                <Badge
-                  variant="outline"
-                  className={getAppointmentStatusBadgeClass(appt.status)}
-                >
-                  {t.status[appt.status]}
-                </Badge>
+                {(() => {
+                  const effectiveStatus = mounted
+                    ? getEffectiveAppointmentStatus(appt, nowMs)
+                    : appt.status;
+                  return (
+                    <Badge
+                      variant="outline"
+                      className={getAppointmentStatusBadgeClass(effectiveStatus)}
+                    >
+                      {t.status[effectiveStatus]}
+                    </Badge>
+                  );
+                })()}
                 {appt.attendanceConfirmed && (
                   <Badge variant="success" className="text-xs">
                     <CheckCircle2 aria-hidden="true" className="size-3.5" />
