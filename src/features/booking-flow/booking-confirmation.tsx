@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { Appointment } from "@/data/clinic-contracts";
 import { useSession } from "@/data/use-session";
+import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import { authClient } from "@/lib/auth-client";
 import { buildGoogleCalendarTemplateUrl } from "./booking-helpers";
@@ -116,7 +117,7 @@ export function BookingConfirmation({
           />
           <BookingInfoItem
             label={t.labels.time}
-            value={t.labels.utc.replace("{time}", formatTime(appointment.time))}
+            value={interpolate(t.labels.cairoTime, { time: formatTime(appointment.time) })}
           />
           <BookingInfoItem label={t.labels.name} value={appointment.patientName} />
           <BookingInfoItem label={t.labels.email} value={appointment.email} />

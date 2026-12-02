@@ -1,5 +1,6 @@
 "use client";
 
+import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/locale-provider";
 import type { BookingContact } from "./booking-helpers";
 
@@ -36,7 +37,7 @@ export function BookingReview({
           label={t.labels.date}
           value={formatDate(date, { weekday: "long", month: "long", day: "numeric" })}
         />
-        <BookingInfoItem label={t.labels.time} value={t.labels.utc.replace("{time}", formatTime(time))} />
+        <BookingInfoItem label={t.labels.time} value={interpolate(t.labels.cairoTime, { time: formatTime(time) })} />
         <BookingInfoItem label={t.labels.name} value={contact.patientName} />
         <BookingInfoItem label={t.labels.email} value={contact.email} />
         <BookingInfoItem label={t.labels.phone} value={contact.phone} />
