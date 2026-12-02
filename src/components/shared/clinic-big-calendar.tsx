@@ -5,9 +5,9 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
+import { Popover } from "@base-ui/react/popover";
 import {
   Navigate,
   type NavigateAction,
@@ -20,9 +20,8 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
 import ShadcnBigCalendar from "@/components/shadcn-big-calendar/shadcn-big-calendar";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { AlertErrorWithEverything } from "@/components/shared/alert-error";
 import { localizedDoctor, localizedService } from "@/data/mock/localized-copy";
 import { useI18n } from "@/i18n/locale-provider";
@@ -93,29 +92,9 @@ function CalendarToolbar(props: ToolbarProps<ClinicCalendarEvent>) {
   const ctx = useContext(TransposedConfigContext);
   const miniCal = useContext(MiniCalendarContext);
   const messages = props.localizer.messages;
-  const popoverRef = useRef<HTMLDivElement | null>(null);
   const isMiniCalOpen = Boolean(miniCal?.open);
   const onCloseMiniCal = miniCal?.onClose;
-
-  useEffect(() => {
-    if (!isMiniCalOpen || !onCloseMiniCal) return;
-    const handlePointerDown = (e: MouseEvent) => {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
-        onCloseMiniCal();
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onCloseMiniCal();
-      }
-    };
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isMiniCalOpen, onCloseMiniCal]);
+  const onToggleMiniCal = ctx?.onToggleMiniCalendar;
 
   return (
     <div className="relative z-30 rounded-t-2xl border-b border-border bg-card">
@@ -155,15 +134,24 @@ function CalendarToolbar(props: ToolbarProps<ClinicCalendarEvent>) {
           </div>
 
           {ctx?.showMiniCalendarButton ? (
-            <div ref={popoverRef} className="relative inline-flex">
-              <Button
+            <Popover.Root
+              open={isMiniCalOpen}
+              onOpenChange={(nextOpen) => {
+                if (!nextOpen) {
+                  onCloseMiniCal?.();
+                } else if (!isMiniCalOpen) {
+                  onToggleMiniCal?.();
+                }
+              }}
+            >
+              <Popover.Trigger
                 type="button"
-                variant="outline"
-                size="sm"
-                aria-expanded={ctx.miniCalOpen}
-                aria-haspopup="dialog"
-                onClick={ctx.onToggleMiniCalendar}
-                className="ms-1 min-h-11 gap-2 rounded-xl px-3.5 text-sm font-semibold tracking-tight text-foreground sm:text-base"
+                className={buttonVariants({
+                  variant: "outline",
+                  size: "sm",
+                  className:
+                    "ms-1 min-h-11 gap-2 rounded-xl px-3.5 text-sm font-semibold tracking-tight text-foreground sm:text-base",
+                })}
               >
                 <CalendarDays aria-hidden="true" className="size-4 text-primary" />
                 <span>{props.label}</span>
@@ -175,33 +163,33 @@ function CalendarToolbar(props: ToolbarProps<ClinicCalendarEvent>) {
                     ctx.miniCalOpen && "rotate-180"
                   )}
                 />
-              </Button>
+              </Popover.Trigger>
 
-              <AnimatePresence initial={false}>
-                {miniCal?.open && (
-                  <motion.div
-                    key="mini-calendar-popover"
-                    role="dialog"
-                    aria-label={ctx.toggleMiniCalendarLabel}
-                    data-slot="mini-calendar-popover"
-                    initial={{ opacity: 0, y: -6, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                    transition={{ duration: 0.16, ease: "easeOut" }}
-                    className="absolute start-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2.5rem)]"
+              {miniCal && (
+                <Popover.Portal>
+                  <Popover.Positioner
+                    sideOffset={8}
+                    align="start"
+                    className="z-[70] outline-none"
                   >
-                    <MiniCalendarPanel
-                      currentDate={miniCal.currentDate}
-                      todayIso={miniCal.todayIso}
-                      mounted={miniCal.mounted}
-                      locale={miniCal.locale}
-                      appointmentDates={miniCal.appointmentDates}
-                      onSelectDate={miniCal.onSelectDate}
-                    />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+                    <Popover.Popup
+                      aria-label={ctx.toggleMiniCalendarLabel}
+                      data-slot="mini-calendar-popover"
+                      className="w-80 max-w-[calc(100vw-2.5rem)] outline-none data-[open]:animate-in data-[open]:fade-in-0 data-[open]:zoom-in-95"
+                    >
+                      <MiniCalendarPanel
+                        currentDate={miniCal.currentDate}
+                        todayIso={miniCal.todayIso}
+                        mounted={miniCal.mounted}
+                        locale={miniCal.locale}
+                        appointmentDates={miniCal.appointmentDates}
+                        onSelectDate={miniCal.onSelectDate}
+                      />
+                    </Popover.Popup>
+                  </Popover.Positioner>
+                </Popover.Portal>
+              )}
+            </Popover.Root>
           ) : (
             <h2 className="ms-1 text-base font-semibold tracking-tight text-foreground sm:text-lg">
               {props.label}

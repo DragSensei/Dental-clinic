@@ -658,7 +658,7 @@ button.rbc-input::-moz-focus-inner {
 .rbc-calendar {
   background-color: var(--background);
   color: var(--foreground);
-  overflow: hidden;
+  overflow: visible;
 }
 .rbc-toolbar button {
   display: inline-flex;

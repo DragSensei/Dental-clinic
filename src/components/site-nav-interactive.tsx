@@ -364,7 +364,6 @@ export function SiteNavInteractive() {
               <>
                 <Link
                   href="/login"
-                  prefetch
                   className={buttonVariants({
                     variant: "outline",
                     className: "hidden sm:inline-flex min-h-11 rounded-full bg-background/80 px-4 py-2 text-xs sm:text-sm font-semibold hover:bg-secondary whitespace-nowrap",

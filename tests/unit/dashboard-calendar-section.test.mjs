@@ -80,10 +80,13 @@ describe("DashboardCalendarSection unified layout, smooth scroll & patient booki
     assert.match(bookingFlowSource, /router\.push\(`\/patient\/overview\?\$\{params\.toString\(\)\}`\)/);
   });
 
-  it("renders the mini-calendar in ClinicBigCalendar as an anchored floating popup instead of an in-flow slidedown", () => {
+  it("renders the mini-calendar in ClinicBigCalendar as a portaled floating popup that cannot clip inside overflow-hidden containers", () => {
     const bigCalSource = readSrc("src/components/shared/clinic-big-calendar.tsx");
+    const bigCalCss = readSrc("src/components/shadcn-big-calendar/shadcn-big-calendar.css");
     assert.match(bigCalSource, /data-slot="mini-calendar-popover"/);
-    assert.match(bigCalSource, /absolute start-0 top-full z-50/);
+    assert.match(bigCalSource, /Popover\.Portal/);
+    assert.match(bigCalSource, /Popover\.Positioner/);
+    assert.doesNotMatch(bigCalCss, /\.rbc-calendar\s*\{[^}]*overflow:\s*hidden/);
     assert.ok(
       !bigCalSource.includes("mini-calendar-slidedown"),
       "ClinicBigCalendar must not render the mini-calendar as an in-flow slidedown that pushes the calendar grid down"
